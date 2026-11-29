@@ -1,0 +1,87 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// S1: lays out the user root and exposes it as `user_root`. U4: the root is
+// the logged-in user's volume, from the accounts daemon through the user
+// layer, which routes narrowed pieces of it: each app's two folders as
+// storage, the media folders read-only. See
+// //src/camellia/documentation/s1_files_service.md and u4_user_layer.md.
+// S2: serves the privileged `camellia.files.OpenWith` and delivers each
+// document through the app host (s2_open_with.md).
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_files_service",
+    },
+    capabilities: [
+        {
+            // The user root, laid out before it is served, so the storage
+            // and media routes, which start this component, never see it
+            // half-made.
+            directory: "user_root",
+            rights: [ "rw*" ],
+            path: "/user_root",
+        },
+        {
+            // S3.2a: the backing directories of the apps' `data` and
+            // `documents` storage. An app's folder on disk is `apps/<app id>`
+            // and `files/AppData/<app id>`, not CF's moniker layout
+            // (s3_file_chooser.md section 4.10).
+            directory: "app_data",
+            rights: [ "rw*" ],
+            path: "/app_data",
+        },
+        {
+            directory: "app_documents",
+            rights: [ "rw*" ],
+            path: "/app_documents",
+        },
+        {
+            // S6a: the Trash's items, read-only, for the Files app alone
+            // (s6_trash_recents_dnd.md section 4.1).
+            directory: "trash",
+            rights: [ "r*" ],
+            path: "/trash",
+        },
+        { protocol: "camellia.files.OpenWith" },
+        { protocol: "camellia.files.Trash" },
+
+        // P3: an uninstalled app's folders; for the app host (on the store's
+        // behalf), through the user layer's exposed directory.
+        { protocol: "camellia.files.AppStorage" },
+    ],
+    use: [
+        {
+            // U4: the logged-in user's volume root, from the accounts daemon
+            // through the user layer.
+            directory: "user_root",
+            rights: [ "rw*" ],
+            path: "/user_root",
+        },
+        {
+            // S2: start the app or bring it forward, and hand it documents.
+            protocol: "camellia.apps.Launcher",
+        },
+    ],
+    expose: [
+        {
+            directory: [
+                "app_data",
+                "app_documents",
+                "trash",
+                "user_root",
+            ],
+            from: "self",
+        },
+        {
+            protocol: [
+                "camellia.files.AppStorage",
+                "camellia.files.OpenWith",
+                "camellia.files.Trash",
+            ],
+            from: "self",
+        },
+    ],
+}

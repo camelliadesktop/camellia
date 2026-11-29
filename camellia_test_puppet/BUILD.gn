@@ -1,0 +1,45 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# T5: the test puppet (documentation/t4_t5_hermetic_e2e.md section 2).
+# Test-only: reached through //src/camellia:tests, as a subpackage of
+# camellia_e2e_tests, and never part of the product.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("bin") {
+  testonly = true
+  edition = "2024"
+  output_name = "camellia_test_puppet"
+  source_root = "src/main.rs"
+  sources = [
+    "src/chooser.rs",
+    "src/commands.rs",
+    "src/main.rs",
+  ]
+  deps = [
+    "//src/camellia/fidl/camellia.test.puppet:camellia.test.puppet_rust",
+    "//src/camellia/winit_fuchsia_runtime",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:libcosmic",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:url",
+  ]
+}
+
+fuchsia_component("component") {
+  testonly = true
+  component_name = "camellia_test_puppet"
+  manifest = "meta/camellia_test_puppet.cml"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_test_puppet") {
+  testonly = true
+  deps = [ ":component" ]
+}

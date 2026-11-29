@@ -1,0 +1,46 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+# F3: the panel's power applet (static child "power" of camellia_panel).
+rustc_binary("camellia_power_applet_bin") {
+  edition = "2024"
+  source_root = "src/main.rs"
+  with_unit_tests = true
+  sources = [
+    "src/main.rs",
+    "src/power.rs",
+    "src/source.rs",
+  ]
+  deps = [
+    "//sdk/fidl/fuchsia.power.battery:fuchsia.power.battery_rust",
+    "//src/camellia/winit_fuchsia_runtime",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:libcosmic",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_component("camellia_power_applet_component") {
+  component_name = "camellia_power_applet"
+  manifest = "meta/camellia_power_applet.cml"
+  deps = [ ":camellia_power_applet_bin" ]
+}
+
+fuchsia_package("camellia_power_applet") {
+  package_name = "camellia_power_applet"
+  deps = [ ":camellia_power_applet_component" ]
+}
+
+fuchsia_unittest_package("camellia_power_applet_tests") {
+  deps = [ ":camellia_power_applet_bin_test" ]
+}

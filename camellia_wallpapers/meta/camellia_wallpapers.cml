@@ -1,0 +1,28 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// K3: exposes the bundled wallpaper set (data/wallpapers/, credits in NOTICE)
+// as a read-only `wallpapers` directory, so the wallpaper layer reads
+// /wallpapers/<file> and the Settings application /wallpapers/index.ron and
+// /wallpapers/thumbs/<file>. camellia_icons's manifest, for a second asset set.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_wallpapers_bin",
+    },
+    capabilities: [
+        {
+            directory: "wallpapers",
+            rights: [ "r*" ],
+            path: "/wallpapers",
+        },
+    ],
+    expose: [
+        {
+            directory: "wallpapers",
+            from: "self",
+        },
+    ],
+}

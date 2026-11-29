@@ -1,0 +1,46 @@
+diff --git a/src/security/policy/component_manager_policy_eng.json5 b/src/security/policy/component_manager_policy_eng.json5
+index 5dadc9d40bc..a6f33a4e8f8 100644
+--- a/src/security/policy/component_manager_policy_eng.json5
++++ b/src/security/policy/component_manager_policy_eng.json5
+@@ -42,6 +42,19 @@
+             ],
+         },
+         capability_policy: [
++            {
++                // Camellia (P0a): the installed-app store calls
++                // SetUpgradableUrls at boot. Merged with the base policy's
++                // entry for the same source. Blessed in
++                // //src/camellia/third_party_patches.
++                source_moniker: "/bootstrap/pkg-cache",
++                source: "component",
++                source_name: "fuchsia.pkg.PackageCache",
++                capability: "protocol",
++                target_monikers: [
++                    "/core/session-manager/session:session/camellia_store",
++                ],
++            },
+             {
+                 source_moniker: "/",
+                 source: "framework",
+@@ -367,6 +380,10 @@
+                     "/core/test_manager",
+                     "/core/testing/component-framework-tests:**",
+                     "/core/testing/test-arch-tests:**",
++                    // Camellia (P0 §4.5): camellia_store serves pkg-cache's full
++                    // resolver to the app collections (upgradable packages).
++                    // Eng only. Blessed in //src/camellia/third_party_patches.
++                    "/core/session-manager/session:session/camellia_store",
+                 ],
+             },
+             {
+@@ -426,6 +443,10 @@
+                     // dash shells. It uses PackageResolver to add tool package directories
+                     // into the dash environment.
+                     "/core/debug-dash-launcher",
++                    // Camellia (P0 §4.5): camellia_store serves pkg-cache's full
++                    // resolver to the app collections (upgradable packages).
++                    // Eng only. Blessed in //src/camellia/third_party_patches.
++                    "/core/session-manager/session:session/camellia_store",
+                 ],
+             },
+             {

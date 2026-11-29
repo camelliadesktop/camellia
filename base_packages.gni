@@ -1,0 +1,94 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# The Camellia packages a standalone or live image carries, read by
+# //local/BUILD.gn (assembly overrides may only live under //local, so the
+# lists live here and //local imports them).
+#
+# P0 (documentation/p0_software_delivery_spike.md §3.4): everything a
+# working image needs is **base** and updates by OTA; the applications are
+# **cache**: preinstalled, `fuchsia-pkg://camelliadesktop.org/...`, and
+# updatable from Camellia's repository by camellia_store.
+#
+# A package belongs in base only if something launches it by its absolute
+# `fuchsia-pkg://` URL: the session, the shell fleet, the `*_ctl` tools. A
+# subpackage of camellia_session (the files service, for one) ships inside the
+# session package and needs no entry. Labels are package targets, not groups
+# (assembly reads their manifests).
+camellia_base_packages = [
+  # The session. Its static children are also its subpackages and need no
+  # entry; these predate that rule and are harmless.
+  "//src/camellia/session:camellia_session",
+  "//src/camellia/camellia_wm:camellia_wm_pkg",
+  "//src/camellia/camellia_settings:camellia_settings_pkg",
+  "//src/camellia/camellia_icons:camellia_icons_pkg",
+  "//src/camellia/camellia_wallpapers:camellia_wallpapers_pkg",
+  "//src/camellia/camellia_notifications:camellia_notifications_pkg",
+  "//src/camellia/camellia_font_server:camellia_font_server_pkg",
+
+  # The shell fleet, launched by the WM.
+  "//src/camellia/camellia_bg:camellia_bg_pkg",
+  "//src/camellia/camellia_panel:camellia_panel",
+  "//src/camellia/camellia_dock:camellia_dock",
+  "//src/camellia/camellia_launcher:camellia_launcher",
+
+  # F5: the on-screen display for the volume keys.
+  "//src/camellia/camellia_osd:camellia_osd",
+  "//src/camellia/camellia_greeter:camellia_greeter",
+  "//src/camellia/camellia_audio_applet:camellia_audio_applet",
+  "//src/camellia/camellia_network_applet:camellia_network_applet",
+  "//src/camellia/camellia_power_applet:camellia_power_applet",
+  "//src/camellia/camellia_clock_applet:camellia_clock_applet",
+  "//src/camellia/camellia_notifications_applet:camellia_notifications_applet",
+
+  # E1/E6: the shell-surface test fixture, launched only by a scenario's
+  # `shell_surface` entry (an admin's setting, SEC1). Leaves the image with
+  # the release build (P0d).
+  "//src/camellia/shell_stub:camellia_shell_stub_pkg",
+  "//src/camellia/camellia_settings_app:camellia_settings_app",
+
+  # P5: the Store, launched by the WM into its privileged collection.
+  "//src/camellia/camellia_store_app:camellia_store_app",
+
+  # About Camellia, launched by the WM into its `#about` collection.
+  "//src/camellia/camellia_about:camellia_about",
+
+  # The media playback service (a session child; not an app).
+  "//src/camellia/camellia-media-player:camellia-media-player",
+
+  # The `ffx component explore --tools` helpers, so they work without a
+  # package server too.
+  "//src/camellia/camellia_settings_ctl:camellia_settings_ctl_pkg",
+  "//src/camellia/camellia_wm_ctl:camellia_wm_ctl_pkg",
+  "//src/camellia/camellia_notifications_ctl:camellia_notifications_ctl_pkg",
+  "//src/camellia/camellia_power_ctl:camellia_power_ctl_pkg",
+  "//src/camellia/camellia_files_ctl:camellia_files_ctl_pkg",
+  "//src/camellia/camellia_accounts_ctl:camellia_accounts_ctl_pkg",
+  "//src/camellia/camellia_store_ctl:camellia_store_ctl_pkg",
+]
+
+# The applications: preinstalled and updatable. Each sets
+# `repository = "camelliadesktop.org"` on its fuchsia_package, and its URL in
+# apps.ron (and anywhere else) names that host.
+camellia_cache_packages = [
+  # The library (camellia_settings/data/apps.ron).
+  "//src/camellia/camellia_files",
+  "//src/camellia/camellia_edit",
+  "//src/camellia/camellia_play:camellia_play_pkg",
+  "//src/camellia/web_view_app:camellia_web_view_app_pkg",
+  "//src/camellia/cosmic_gallery_app:cosmic_gallery_app_pkg",
+
+  # W3a/W5: "Gallery (GPU)", cpu+gpu.
+  "//src/camellia/cosmic_gallery_app:cosmic_gallery_gpu_app_pkg",
+  "//src/camellia/cosmic_hello_app:cosmic_hello_app_pkg",
+  "//src/camellia/cosmic_multi_window_app:cosmic_multi_window_app_pkg",
+
+  # W4/W5: the multi-window fixture, cpu+gpu ("Windows (GPU)").
+  "//src/camellia/cosmic_multi_window_app:cosmic_multi_window_gpu_app_pkg",
+  "//src/camellia/hello_world_app:hello_world_app_pkg",
+
+  # S3.5: libcosmic's open-dialog example, the file chooser's acceptance app
+  # (launched by URL; not in the library).
+  "//src/camellia/cosmic_open_dialog",
+]

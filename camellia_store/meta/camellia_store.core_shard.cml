@@ -1,0 +1,40 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// P0 §4.5: carry pkg-cache's full resolver (the one that honours the
+// upgradable packages) from core into session-manager. Since F33 that is
+// upstream's own routing: pkg-cache exposes `Resolver-full` and
+// `PackageResolver-full` from bootstrap, root offers both to core, and
+// pkg-cache takes `fuchsia.pkg.Authority` and `fuchsia.pkg.http.Client` from
+// its parent (upstream ddd2aaffc4e). This shard renames them to the
+// `-pkg-cache` names Camellia's session and camellia_store use;
+// session_manager.cml offers those on into #session
+// (third_party_patches/pkg-cache-full-resolver.patch), and camellia_session to
+// camellia_store alone, which serves the app collections' resolver. The eng
+// component policy allows camellia_store to use them
+// (third_party_patches/component-policy-package-cache.patch).
+//
+// Injected by the `camellia_standalone` and `camellia_live` assembly
+// overrides in //local/BUILD.gn. See
+// //src/camellia/documentation/p0_software_delivery_spike.md.
+{
+    offer: [
+        {
+            protocol: "fuchsia.component.resolution.Resolver-full",
+            from: "parent",
+            as: "fuchsia.component.resolution.Resolver-pkg-cache",
+            to: "#session-manager",
+            availability: "optional",
+            source_availability: "unknown",
+        },
+        {
+            protocol: "fuchsia.pkg.PackageResolver-full",
+            from: "parent",
+            as: "fuchsia.pkg.PackageResolver-pkg-cache",
+            to: "#session-manager",
+            availability: "optional",
+            source_availability: "unknown",
+        },
+    ],
+}

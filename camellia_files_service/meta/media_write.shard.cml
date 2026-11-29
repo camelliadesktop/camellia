@@ -1,0 +1,30 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// P7b: the media folders, read-write, for an app that declares
+// `files.<folder>.write`: include it with user_files_core.shard.cml instead
+// of user_files.shard.cml. A folder granted only read-only does not route to
+// a read-write use, so declare `.write` for every folder this app uses.
+{
+    use: [
+        {
+            directory: "media_music",
+            rights: [ "rw*" ],
+            path: "/media/Music",
+            availability: "optional",
+        },
+        {
+            directory: "media_pictures",
+            rights: [ "rw*" ],
+            path: "/media/Pictures",
+            availability: "optional",
+        },
+        {
+            directory: "media_videos",
+            rights: [ "rw*" ],
+            path: "/media/Videos",
+            availability: "optional",
+        },
+    ],
+}

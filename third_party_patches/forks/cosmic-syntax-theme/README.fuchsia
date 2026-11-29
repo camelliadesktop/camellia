@@ -1,0 +1,13 @@
+Name: cosmic-syntax-theme
+Version: 0.1.0 (git b1e1eb0234568911e59888f092dfc779c609b499)
+License: MPL-2.0
+Upstream: https://github.com/pop-os/cosmic-syntax-theme
+
+Camellia (S3.6): cosmic-edit's syntax themes. Cargo.toml drops the build
+script and its build-dependencies (handlebars, serde, toml): build.rs renders
+templates/cosmic_{dark,light}.tmTheme with themes/*.toml into OUT_DIR, and GN
+runs no build scripts. Its output, from upstream's build.rs at this revision,
+is checked in at //third_party/rust_crates/compat/cosmic-syntax-theme/, which
+the [gn.package] section sets as OUT_DIR (as palette's named.rs). Regenerate
+both files with `cargo build` of this revision on a bump.
+Blessed copy: //src/camellia/third_party_patches/forks/cosmic-syntax-theme.

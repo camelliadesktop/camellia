@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="190 190 620 620" width="64" height="64">
+  <defs>
+    <!-- Pink petal gradients -->
+    <linearGradient id="grad-pink-front" gradientUnits="userSpaceOnUse" x1="255" y1="220" x2="425" y2="780">
+      <stop offset="0%" stop-color="#F53586"/>
+      <stop offset="55%" stop-color="#E41871"/>
+      <stop offset="100%" stop-color="#BE0658"/>
+    </linearGradient>
+    <linearGradient id="grad-pink-fold" gradientUnits="userSpaceOnUse" x1="400" y1="280" x2="360" y2="505">
+      <stop offset="0%" stop-color="#920247"/>
+      <stop offset="45%" stop-color="#B8075B"/>
+      <stop offset="100%" stop-color="#D1146D"/>
+    </linearGradient>
+
+    <!-- Yellow / Orange petal gradients -->
+    <linearGradient id="grad-yellow-light" gradientUnits="userSpaceOnUse" x1="680" y1="215" x2="445" y2="785">
+      <stop offset="0%" stop-color="#FFD046"/>
+      <stop offset="55%" stop-color="#FCAE2B"/>
+      <stop offset="100%" stop-color="#F08A17"/>
+    </linearGradient>
+    <linearGradient id="grad-yellow-dark" gradientUnits="userSpaceOnUse" x1="680" y1="220" x2="455" y2="785">
+      <stop offset="0%" stop-color="#FBB22E"/>
+      <stop offset="50%" stop-color="#F5991F"/>
+      <stop offset="100%" stop-color="#E57A11"/>
+    </linearGradient>
+
+    <!-- Green petal gradients -->
+    <linearGradient id="grad-green-light" gradientUnits="userSpaceOnUse" x1="750" y1="230" x2="465" y2="750">
+      <stop offset="0%" stop-color="#8DC254"/>
+      <stop offset="55%" stop-color="#649F43"/>
+      <stop offset="100%" stop-color="#447E32"/>
+    </linearGradient>
+    <linearGradient id="grad-green-dark" gradientUnits="userSpaceOnUse" x1="755" y1="235" x2="510" y2="600">
+      <stop offset="0%" stop-color="#73A947"/>
+      <stop offset="55%" stop-color="#5C933B"/>
+      <stop offset="100%" stop-color="#4A7E32"/>
+    </linearGradient>
+
+    <!-- Purple / Indigo petal gradients -->
+    <linearGradient id="grad-purple-light" gradientUnits="userSpaceOnUse" x1="765" y1="425" x2="485" y2="785">
+      <stop offset="0%" stop-color="#6F5DB4"/>
+      <stop offset="55%" stop-color="#53499E"/>
+      <stop offset="100%" stop-color="#3B3684"/>
+    </linearGradient>
+    <linearGradient id="grad-purple-dark" gradientUnits="userSpaceOnUse" x1="765" y1="435" x2="485" y2="785">
+      <stop offset="0%" stop-color="#5B4CA2"/>
+      <stop offset="55%" stop-color="#443B8B"/>
+      <stop offset="100%" stop-color="#312D76"/>
+    </linearGradient>
+  </defs>
+
+  <g>
+    <path id="pink-fold" fill="url(#grad-pink-fold)"
+          d="M 464 297
+             C 412 348, 376 418, 352 505
+             C 346 432, 354 380, 348 358
+             C 343 343, 326 348, 316 372
+             C 340 282, 405 262, 464 297 Z"/>
+    <path id="pink-front" fill="url(#grad-pink-front)"
+          d="M 429 784
+             C 262 695, 200 520, 234 300
+             C 246 218, 365 182, 464 297
+             C 402 272, 344 292, 318 368
+             C 292 448, 305 630, 429 784 Z"/>
+
+    <path id="yellow-base" fill="url(#grad-yellow-light)"
+          d="M 459 790
+             C 365 705, 338 565, 398 425
+             C 448 308, 560 225, 688 210
+             C 674 300, 622 362, 558 415
+             C 462 495, 412 615, 459 790 Z"/>
+    <path id="yellow-shade" fill="url(#grad-yellow-dark)"
+          d="M 688 210
+             C 674 300, 622 362, 558 415
+             C 462 495, 412 615, 459 790
+             C 392 645, 396 510, 472 405
+             C 528 328, 602 272, 688 210 Z"/>
+
+    <path id="green-upper" fill="url(#grad-green-light)"
+          d="M 464 755
+             C 442 618, 480 495, 588 410
+             C 658 355, 718 302, 755 227
+             C 748 286, 735 338, 704 384
+             C 660 442, 582 478, 535 552
+             C 495 615, 475 680, 464 755 Z"/>
+    <path id="green-lower" fill="url(#grad-green-dark)"
+          d="M 755 227
+             C 782 328, 762 442, 682 508
+             C 632 549, 558 566, 505 603
+             C 548 525, 610 478, 668 428
+             C 684 414, 696 400, 704 384
+             C 734 335, 748 282, 755 227 Z"/>
+
+    <path id="purple-base" fill="url(#grad-purple-light)"
+          d="M 483 790
+             C 476 692, 514 622, 610 582
+             C 686 550, 740 492, 770 420
+             C 796 518, 765 628, 650 672
+             C 572 702, 512 712, 483 790 Z"/>
+    <path id="purple-shade" fill="url(#grad-purple-dark)"
+          d="M 770 420
+             C 796 518, 765 628, 650 672
+             C 572 702, 512 712, 483 790
+             C 508 708, 558 662, 640 628
+             C 716 596, 756 520, 770 420 Z"/>
+  </g>
+</svg>

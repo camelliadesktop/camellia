@@ -1,0 +1,929 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// Drop-in replacement for workbench_session.cml that swaps tiling_wm
+// for camellia_wm. Routing is intentionally bit-for-bit identical so
+// child elements (e.g. hello_world_app) see the same capability
+// surface they would in workbench_session — only the layout policy
+// changes.
+{
+    include: [
+        "//sdk/lib/inspect/client.shard.cml",
+        "inspect/offer.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    children: [
+        {
+            name: "camellia_wm",
+            url: "camellia_wm#meta/camellia_wm.cm",
+            startup: "eager",
+        },
+
+        // G3: the settings and theme provider. The window manager's
+        // configuration comes from here by hanging get, not from a file;
+        // eager so the first `Config.Watch` at WM bring-up answers at once.
+        {
+            name: "camellia_settings",
+            url: "camellia_settings#meta/camellia_settings.cm",
+            startup: "eager",
+        },
+        {
+            name: "camellia_media_player",
+            url: "camellia-media-player#meta/camellia-media-player.cm",
+        },
+
+        // E5: the notification daemon. Static, because a protocol cannot be
+        // routed from a collection and the senders live in `#elements`; eager
+        // so a toast posted at bring-up is not lost to a cold start. The
+        // history is session-scoped, so it uses no storage.
+        {
+            name: "camellia_notifications",
+            url: "camellia_notifications#meta/camellia_notifications.cm",
+            startup: "eager",
+        },
+
+        // B36: the clipboard (b36_clipboard.md). A static child for the same
+        // reason as the notifications store: the shell and Settings must
+        // reach it, and nothing routes from the dynamic user layer.
+        {
+            name: "camellia_clipboard",
+            url: "camellia_clipboard#meta/camellia_clipboard.cm",
+            startup: "eager",
+        },
+
+        // E5: the namespace `notify-ctl` runs in via `ffx component explore
+        // --tools`. Never eager. Holds both halves of the protocol so QA can
+        // post as a sender and act as the shell from one place.
+        {
+            name: "camellia_notifications_ctl",
+            url: "camellia_notifications_ctl#meta/camellia_notifications_ctl.cm",
+        },
+
+        // K4a: Camellia's font server. Every Camellia client gets
+        // `fuchsia.fonts.Provider` (and the experimental listing protocol)
+        // from here, not from the platform's core/font_provider. Eager so the
+        // collection is indexed before the first app asks.
+        {
+            name: "camellia_font_server",
+            url: "camellia_font_server#meta/camellia_font_server.cm",
+            startup: "eager",
+        },
+
+        // Shared icon source: exposes the bundled cosmic-icons symbolic set as a
+        // read-only `icons` directory (see //src/camellia/camellia_icons).
+        {
+            name: "camellia_icons",
+            url: "camellia_icons#meta/camellia_icons.cm",
+            startup: "eager",
+        },
+
+        // K3: the bundled wallpapers, exposed as a read-only `wallpapers`
+        // directory (see //src/camellia/camellia_wallpapers) for the G5
+        // wallpaper layer and the Settings application.
+        {
+            name: "camellia_wallpapers",
+            url: "camellia_wallpapers#meta/camellia_wallpapers.cm",
+            startup: "eager",
+        },
+
+        // G3: the namespace the debug `settings-ctl` runs in via
+        // `ffx component explore --tools`. Never eager; the only place the
+        // privileged managers are routed until the settings app exists.
+        {
+            name: "camellia_settings_ctl",
+            url: "camellia_settings_ctl#meta/camellia_settings_ctl.cm",
+        },
+
+        // E0 QA probe for the privileged WindowManager surface. Deliberately
+        // NOT eager: nothing starts it in normal operation. Run by hand with
+        // `ffx component start .../camellia_shell_probe`.
+        {
+            name: "camellia_shell_probe",
+            url: "camellia_shell_probe#meta/camellia_shell_probe.cm",
+        },
+
+        // H7: restarts the window manager when it dies and relaunches the
+        // apps that were open. Eager: it is what notices.
+        {
+            name: "camellia_supervisor",
+            url: "camellia_supervisor#meta/camellia_supervisor.cm",
+            startup: "eager",
+        },
+
+        // P0a: the owner of the installed-app set. Eager: pkg-cache's full
+        // resolver (the apps' resolver, §4.5) and GC wait for its first
+        // `SetUpgradableUrls` (p0 §3.2).
+        {
+            name: "camellia_store",
+            url: "camellia_store#meta/camellia_store.cm",
+            startup: "eager",
+        },
+
+        // P0 step 3: `store-ctl` for `ffx component explore --tools`, until
+        // the Store app. Never eager; a namespace, like camellia_files_ctl.
+        {
+            name: "camellia_store_ctl",
+            url: "camellia_store_ctl#meta/camellia_store_ctl.cm",
+        },
+
+        // U2: local accounts on per-user encrypted volumes. The only holder
+        // of the data container's `Volumes` (see the offer below). Started by
+        // the first connection; U4 makes it the gate to the user layer.
+        {
+            name: "camellia_accounts",
+            url: "camellia_accounts#meta/camellia_accounts.cm",
+        },
+
+        // U2: `accounts-ctl` (the accounts daemon from ffx, until the greeter
+        // and Settings pages). A namespace, like camellia_files_ctl.
+        {
+            name: "camellia_accounts_ctl",
+            url: "camellia_accounts_ctl#meta/camellia_accounts_ctl.cm",
+        },
+
+        // P1a step 2: the one launch path by app id. Launches through
+        // element_manager, brings running apps forward through the WM.
+        {
+            name: "camellia_app_host",
+            url: "camellia_app_host#meta/camellia_app_host.cm",
+        },
+    ],
+    collections: [
+        {
+            // U4: the user layer, `user:session`, created by camellia_accounts
+            // at login and destroyed at logout (u4_user_layer.md). The
+            // volume's root reaches it by dynamic offer.
+            name: "user",
+            durability: "transient",
+            allowed_offers: "static_and_dynamic",
+        },
+    ],
+    offer: [
+        // K4a: fonts, from Camellia's own server, to everything that draws.
+        // The WM offers them onward into its shell, privileged and applet
+        // collections.
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            from: "#camellia_font_server",
+            to: [
+                "#camellia_wm",
+                "#user",
+            ],
+        },
+
+        // W5: the Vulkan loader, to the WM only to offer onward into
+        // `#settings` and `#store` (the Settings and Store apps are cpu+gpu);
+        // the shell collection gets none (shell surfaces draw on the CPU).
+        {
+            protocol: [ "fuchsia.vulkan.loader.Loader" ],
+            from: "parent",
+            to: [ "#camellia_wm" ],
+        },
+
+        // K4d: installing and removing fonts is privileged: to the WM only
+        // to offer onward into `#privileged` (Settings), and to the
+        // `settings-ctl` namespace.
+        {
+            protocol: [ "camellia.fonts.Manager" ],
+            from: "#camellia_font_server",
+            to: [
+                "#camellia_settings_ctl",
+                "#camellia_wm",
+            ],
+        },
+
+        // Dependencies for elements
+        {
+            protocol: [ "camellia.media.playback.Player" ],
+            from: "#camellia_media_player",
+            to: "#user",
+        },
+
+        // E0: the privileged observe/control surface goes to shell components
+        // only — today just the QA probe, tomorrow the E2 panel and E3 dock.
+        // It is never offered to `#elements`; that omission is the privilege
+        // boundary (see the `#elements` offer block below).
+        {
+            protocol: [ "camellia.window.WindowManager" ],
+            from: "#camellia_wm",
+            to: [ "#camellia_shell_probe" ],
+        },
+
+        // H7: the supervisor's three capabilities. `WindowManager` is
+        // privileged (shell only); the supervisor reads only `WatchWindows`.
+        {
+            protocol: "fuchsia.component.Binder",
+            from: "#camellia_wm",
+            as: "camellia_wm.Binder",
+            to: [ "#camellia_supervisor" ],
+        },
+        {
+            protocol: [ "camellia.window.WindowManager" ],
+            from: "#camellia_wm",
+            to: [ "#camellia_supervisor" ],
+        },
+        {
+            protocol: [ "camellia.apps.Launcher" ],
+            from: "#camellia_app_host",
+            to: [ "#camellia_supervisor" ],
+        },
+
+        // U0/U2: the data Fxfs container's volume manager. It reaches every
+        // volume in the container (`data` and `blob` included), so it goes to
+        // the accounts daemon and nothing else. Optional: only eng builds
+        // route it into core (the test-realm root shard), then `//local`'s
+        // core shard and session_manager carry it.
+        {
+            protocol: [ "fuchsia.fs.startup.Volumes" ],
+            from: "parent",
+            to: [ "#camellia_accounts" ],
+            availability: "optional",
+        },
+        {
+            directory: "volumes",
+            from: "parent",
+            to: [ "#camellia_accounts" ],
+            availability: "optional",
+        },
+
+        // E5: posting is unprivileged and goes to every application; the
+        // window manager gets both halves **only to offer them onward** into
+        // `#shell` (the panel, which offers `Notifications` on to its applets)
+        // and never connects itself. `Notifications` is deliberately NOT
+        // offered to `#elements`: seeing and dismissing every application's
+        // notifications is a shell capability, and this omission is the
+        // privilege boundary.
+        {
+            protocol: [ "camellia.notifications.Notifier" ],
+            from: "#camellia_notifications",
+            to: "#user",
+        },
+
+        // B36: who has the keyboard, to the clipboard alone; the clipboard
+        // to the user's apps and, through the window manager (which never
+        // connects to it: a weak edge, since the clipboard depends on the
+        // WM's focus feed), to the shell and Settings. Not the greeter.
+        {
+            protocol: [ "camellia.window.FocusObserver" ],
+            from: "#camellia_wm",
+            to: [ "#camellia_clipboard" ],
+        },
+        {
+            protocol: [ "camellia.clipboard.Clipboard" ],
+            from: "#camellia_clipboard",
+            to: [ "#user" ],
+        },
+        {
+            protocol: [ "camellia.clipboard.Clipboard" ],
+            from: "#camellia_clipboard",
+            to: [ "#camellia_wm" ],
+            dependency: "weak",
+        },
+        {
+            protocol: [
+                "camellia.notifications.Notifications",
+                "camellia.notifications.Notifier",
+            ],
+            from: "#camellia_notifications",
+            to: [
+                "#camellia_notifications_ctl",
+                "#camellia_wm",
+            ],
+        },
+
+        // Shared bundled icons (read /icons/<name>.svg at runtime). Offered to
+        // both the shell apps (#elements) and the WM chrome.
+        {
+            directory: "icons",
+            from: "#camellia_icons",
+            to: [
+                "#camellia_wm",
+                "#user",
+            ],
+        },
+
+        // K3/G5: the wallpapers go to the window manager only so it can offer
+        // them onward into `#shell` (the wallpaper layer) and `#privileged`
+        // (the Settings application); no element reads them.
+        {
+            directory: "wallpapers",
+            from: "#camellia_wallpapers",
+            to: [ "#camellia_wm" ],
+        },
+        {
+            protocol: [
+                "fuchsia.logger.LogSink",
+                "fuchsia.media.Audio",
+                "fuchsia.media.AudioCore",
+                "fuchsia.mediacodec.CodecFactory",
+                "fuchsia.scheduler.ProfileProvider",
+                "fuchsia.scheduler.RoleManager",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+            ],
+            from: "parent",
+            to: "#camellia_media_player",
+            availability: "same_as_target",
+        },
+        {
+            protocol: [
+                "camellia.window.WindowGeometryRegistry",
+
+                // E0: the unprivileged self-request surface (activate self,
+                // request a window state, learn whether we are focused, ask
+                // for another toplevel). Every request is scoped to a window
+                // the caller already owns.
+                //
+                // `camellia.window.WindowManager` is deliberately NOT here:
+                // enumerating and controlling *other* applications' windows
+                // is a shell capability, and the privilege boundary is this
+                // routing decision rather than a check inside the WM.
+                "camellia.window.WindowSelf",
+                "fuchsia.element.GraphicalPresenter",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+            from: "#camellia_wm",
+            to: "#user",
+        },
+        {
+            protocol: [
+                "fuchsia.accessibility.semantics.SemanticsManager",
+                "fuchsia.diagnostics.ArchiveAccessor",
+                "fuchsia.intl.PropertyProvider",
+                "fuchsia.media.Audio",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.composition.internal.ScreenCapture",
+                "fuchsia.ui.composition.ScreenCapture",
+                "fuchsia.ui.display.singleton.Info",
+                "fuchsia.ui.input.ImeService",
+                "fuchsia.vulkan.loader.Loader",
+            ],
+            from: "parent",
+            to: "#user",
+        },
+        {
+            // TODO(https://fxbug.dev/406844662) - remove this when SDK shard is updated
+            protocol: [ "fuchsia.logger.LogSink" ],
+            from: "parent/diagnostics",
+            to: "#user",
+        },
+
+        // G3: the window manager reads its configuration from the provider.
+        // G6: the two managers go to the window manager **only so it can
+        // offer them onward** into its `#privileged` collection, where the
+        // Settings application lives; the WM itself never calls them.
+        {
+            protocol: [
+                "camellia.settings.Config",
+                "camellia.settings.ConfigManager",
+
+                // E4: the app library and its manager, offered onward by the
+                // WM to `#shell` (read) and `#privileged` (write).
+                "camellia.settings.Library",
+                "camellia.settings.LibraryManager",
+                "camellia.settings.ThemeManager",
+            ],
+            from: "#camellia_settings",
+            to: [ "#camellia_wm" ],
+        },
+
+        // G3 phase 1b: the theme, to everything that draws. The WM paints
+        // chrome from it; every element's runtime feeds it to libcosmic; the
+        // WM offers it onward to #shell, and the panel to #applets.
+        {
+            protocol: [ "camellia.settings.Theme" ],
+            from: "#camellia_settings",
+            to: [
+                "#camellia_wm",
+                "#user",
+            ],
+        },
+
+        // U6: the machine's theme, which the WM offers to the greeter.
+        {
+            protocol: [ "camellia.settings.MachineTheme" ],
+            from: "#camellia_settings",
+            to: [ "#camellia_wm" ],
+        },
+
+        // U6: per-user state. Each system component that keeps state for
+        // the logged-in account opens its own directory on that account's
+        // volume through `UserState` (one name per component; a routed
+        // directory would be cached and die at the first logout), and
+        // follows the account through the read-only `SessionObserver`.
+        // Weak, as every offer from the daemon to the system layer: the
+        // daemon reaches the WM (`CloseApps`), which reads settings.
+        {
+            protocol: "camellia.accounts.UserState.settings",
+            from: "#camellia_accounts",
+            as: "camellia.accounts.UserState",
+            to: "#camellia_settings",
+            dependency: "weak",
+        },
+        {
+            // P7c: the store's per-account permission decisions.
+            protocol: "camellia.accounts.UserState.store",
+            from: "#camellia_accounts",
+            as: "camellia.accounts.UserState",
+            to: "#camellia_store",
+            dependency: "weak",
+        },
+        {
+            protocol: "camellia.accounts.UserState.wm",
+            from: "#camellia_accounts",
+            as: "camellia.accounts.UserState",
+            to: "#camellia_wm",
+            dependency: "weak",
+        },
+
+        // U7: account management, for the Settings application alone (the
+        // WM offers it to `#privileged` and nowhere else).
+        {
+            protocol: "camellia.accounts.AccountManager",
+            from: "#camellia_accounts",
+            to: "#camellia_wm",
+            dependency: "weak",
+        },
+
+        // The clock applet's, through the WM and the panel.
+        {
+            protocol: "camellia.accounts.UserState.clock",
+            from: "#camellia_accounts",
+            to: "#camellia_wm",
+            dependency: "weak",
+        },
+        {
+            protocol: [ "camellia.accounts.SessionObserver" ],
+            from: "#camellia_accounts",
+            to: [
+                "#camellia_clipboard",
+                "#camellia_font_server",
+                "#camellia_notifications",
+                "#camellia_settings",
+                "#camellia_wm",
+            ],
+            dependency: "weak",
+        },
+        {
+            protocol: "camellia.accounts.UserState.fonts",
+            from: "#camellia_accounts",
+            as: "camellia.accounts.UserState",
+            to: "#camellia_font_server",
+            dependency: "weak",
+        },
+        {
+            protocol: [
+                "camellia.settings.Config",
+                "camellia.settings.ConfigManager",
+                "camellia.settings.Library",
+                "camellia.settings.LibraryManager",
+                "camellia.settings.Theme",
+                "camellia.settings.ThemeManager",
+            ],
+            from: "#camellia_settings",
+            to: [ "#camellia_settings_ctl" ],
+        },
+        {
+            storage: "tmp",
+            from: "parent",
+            to: "#user",
+        },
+
+        // P7b: what the user layer's apps may get: audio and codecs for
+        // all, and the network pieces the `network` permission grants (the
+        // user layer offers those only to an app granted it). The workbench
+        // list this replaced also passed Paver, the system-update Installer,
+        // net.stack.Stack, Wlanix, Bluetooth, battery, routes and interfaces
+        // into the user layer, for no one.
+        {
+            protocol: [
+                "fuchsia.audio.device.ControlCreator",
+                "fuchsia.audio.device.Provider",
+                "fuchsia.audio.device.Registry",
+                "fuchsia.media.AudioCore",
+                "fuchsia.media.AudioDeviceEnumerator",
+                "fuchsia.media.ProfileProvider",
+                "fuchsia.mediacodec.CodecFactory",
+                "fuchsia.net.interfaces.State",
+                "fuchsia.net.name.Lookup",
+                "fuchsia.posix.socket.Provider",
+            ],
+            from: "parent",
+            to: "#user",
+            availability: "same_as_target",
+        },
+        {
+            directory: "root-ssl-certificates",
+            from: "parent",
+            to: "#user",
+            availability: "same_as_target",
+        },
+
+        // Dependencies for camellia_wm
+        {
+            protocol: [
+                "fuchsia.session.scene.Manager",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.focus.FocusChainListenerRegistry",
+                "fuchsia.ui.input3.Keyboard",
+
+                // G4.2: the pointer interposer. session_manager already offers
+                // this into #session (session_manager.cml:423), so no
+                // out-of-tree change is needed to reach it. Privileged: the
+                // holder can synthesize pointer input into its own subtree, so
+                // it goes to the WM only and is never offered to #elements.
+                "fuchsia.ui.pointerinjector.Registry",
+            ],
+            from: "parent",
+            to: "#camellia_wm",
+        },
+        {
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+            to: "#camellia_app_host",
+        },
+
+        // S4: the user's default app per file type, written by the Files app
+        // (in the user layer) and settings-ctl; P7b: and Settings > Apps
+        // (through the WM into its privileged collection).
+        {
+            protocol: "camellia.settings.AssociationsManager",
+            from: "#camellia_settings",
+            to: [
+                "#camellia_settings_ctl",
+                "#camellia_wm",
+                "#user",
+            ],
+        },
+        {
+            protocol: "camellia.settings.Library",
+            from: "#camellia_settings",
+
+            // S3.2: and the user layer, for the Files app's folder names.
+            to: [
+                "#camellia_app_host",
+                "#user",
+            ],
+        },
+        {
+            protocol: "camellia.window.AppActivator",
+            from: "#camellia_wm",
+            to: "#camellia_app_host",
+            dependency: "weak",
+        },
+        {
+            protocol: "camellia.apps.Launcher",
+            from: "#camellia_app_host",
+            to: [
+                "#camellia_wm",
+                "#user",
+            ],
+        },
+        {
+            // SEC3 §6: installed apps' panel applets. The window manager
+            // offers it to the panel's child alone, by a dynamic offer.
+            protocol: "camellia.apps.AppletHost",
+            from: "#camellia_app_host",
+            to: [ "#camellia_wm" ],
+        },
+        {
+            // P7b: Settings > Apps restarts an app after a permission change
+            // (through the WM into its privileged collection).
+            protocol: "camellia.apps.AppRestarter",
+            from: "#camellia_app_host",
+            to: [ "#camellia_wm" ],
+        },
+
+        // U2: the accounts protocols and the unlocked volume's root go to
+        // the developer tool only, until U4 (the user layer), U5 (the
+        // greeter) and U7 (Settings) route them to their real holders.
+        {
+            protocol: [
+                "camellia.accounts.AccountManager",
+                "camellia.accounts.Greeter",
+                "camellia.accounts.Session",
+            ],
+            from: "#camellia_accounts",
+            to: "#camellia_accounts_ctl",
+        },
+        {
+            directory: "user_root",
+            from: "#camellia_accounts",
+            to: "#camellia_accounts_ctl",
+            rights: [ "rw*" ],
+        },
+
+        // A20a: local time for the panel's clock applet, offered through the
+        // window manager and the panel. `session_manager` already offers both
+        // into `#session` (served by `core/intl`).
+        {
+            protocol: [
+                "fuchsia.intl.PropertyProvider",
+                "fuchsia.intl.TimeZones",
+            ],
+            from: "parent",
+            to: "#camellia_wm",
+            availability: "optional",
+        },
+
+        // F5: the system volume (setui's Audio, enabled by Camellia's
+        // assembly override), the volume keys (the input pipeline's media
+        // buttons) and the outputs (audio_core), for the on-screen display
+        // and the panel's audio applet. `session_manager` offers all three.
+        {
+            protocol: [
+                "fuchsia.media.AudioDeviceEnumerator",
+                "fuchsia.settings.Audio",
+                "fuchsia.ui.policy.DeviceListenerRegistry",
+            ],
+            from: "parent",
+            to: "#camellia_wm",
+            availability: "optional",
+        },
+
+        // F4: the network applet's: netstack's interfaces and the
+        // reachability check (read-only), and wlancfg's client provider
+        // (F4b). `session_manager` offers all three; it does not offer
+        // wlancfg's `ClientListener` (f4 §9).
+        {
+            protocol: [
+                "fuchsia.net.interfaces.State",
+                "fuchsia.net.reachability.Monitor",
+                "fuchsia.wlan.policy.ClientProvider",
+            ],
+            from: "parent",
+            to: "#camellia_wm",
+            availability: "optional",
+        },
+
+        // F3: the display's power, for the window manager's screen off when
+        // idle. `session_manager` offers it.
+        {
+            protocol: [ "fuchsia.ui.display.singleton.DisplayPower" ],
+            from: "parent",
+            to: "#camellia_wm",
+            availability: "optional",
+        },
+
+        // F3: the battery, for the panel's power applet. `session_manager`
+        // offers it.
+        {
+            protocol: [ "fuchsia.power.battery.BatteryManager" ],
+            from: "parent",
+            to: "#camellia_wm",
+            availability: "optional",
+        },
+
+        // Each system component's own `data`. The user's apps and files
+        // service store on the user's volume instead (camellia_user_session),
+        // and since U6 so does everything the system layer keeps for a
+        // person: only the accounts records and the machine's settings stay.
+        {
+            storage: "data",
+            from: "parent",
+            to: [
+                "#camellia_accounts",
+                "#camellia_settings",
+                "#camellia_settings_ctl",
+                "#camellia_store",
+            ],
+        },
+
+        // P0a: pkg-cache, to the store alone. session-manager offers it
+        // only when the image enables upgradable packages; void otherwise.
+        // P0 §4.5: and pkg-cache's full resolver, which the store serves on
+        // as the user layer's `fuchsia-pkg` resolver for apps.
+        {
+            protocol: [
+                "fuchsia.component.resolution.Resolver-pkg-cache",
+                "fuchsia.pkg.PackageCache",
+                "fuchsia.pkg.PackageResolver-pkg-cache",
+            ],
+            from: "parent",
+            to: [ "#camellia_store" ],
+            availability: "optional",
+        },
+        {
+            resolver: "camellia_app_resolver",
+            from: "#camellia_store",
+            to: "#user",
+        },
+        {
+            protocol: [
+                "camellia.apps.Apps",
+                "camellia.apps.Catalog",
+                "camellia.apps.Installer",
+            ],
+            from: "#camellia_store",
+            to: [ "#camellia_store_ctl" ],
+        },
+
+        // P3: uninstall's clean-up in the user layer, which only the app host
+        // reaches; and who is logged in, for the store's per-account lists.
+        {
+            protocol: [ "camellia.apps.AppRemover" ],
+            from: "#camellia_app_host",
+            to: [ "#camellia_store" ],
+        },
+        {
+            protocol: [ "camellia.accounts.SessionObserver" ],
+            from: "#camellia_accounts",
+            to: [ "#camellia_store" ],
+        },
+        {
+            // F7: "Restart to update" ends the session first.
+            protocol: [ "camellia.accounts.Session" ],
+            from: "#camellia_accounts",
+            to: [ "#camellia_store" ],
+        },
+        {
+            // P3b: the app host checks whose user layer it is before an
+            // uninstall touches it. Weak: the accounts daemon reaches the
+            // window manager, which reaches the app host.
+            protocol: [ "camellia.accounts.SessionObserver" ],
+            from: "#camellia_accounts",
+            to: [ "#camellia_app_host" ],
+            dependency: "weak",
+        },
+        {
+            // P1: the pinned apps' metadata, to the settings service alone,
+            // which composes the library. Weak: settings runs without it
+            // (apps.ron alone), and the store reaches the notifications
+            // daemon, which reaches the accounts daemon.
+            protocol: [ "camellia.apps.PackagedApps" ],
+            from: "#camellia_store",
+            to: [ "#camellia_settings" ],
+            dependency: "weak",
+        },
+        {
+            // P1: the apps' own icons, to the window manager, which offers
+            // them on to the shell; P5: and to the user layer, for Files' Open
+            // With. Weak: neither opens them at start.
+            directory: "app_icons",
+            from: "#camellia_store",
+            to: [
+                "#camellia_wm",
+                "#user",
+            ],
+            dependency: "weak",
+        },
+        {
+            // P7: what an app is granted, read by the app host at each
+            // launch. Weak: the store reaches the app host (AppRemover).
+            protocol: [ "camellia.apps.Grants" ],
+            from: "#camellia_store",
+            to: [ "#camellia_app_host" ],
+            dependency: "weak",
+        },
+        {
+            // P7: the permission decisions, for Settings > Apps (through the
+            // WM into its privileged collection) and store-ctl. Weak to the
+            // WM, as the Store's protocols.
+            protocol: [ "camellia.apps.Apps" ],
+            from: "#camellia_store",
+            to: [ "#camellia_wm" ],
+            dependency: "weak",
+        },
+        {
+            // P5: the Store application, in the WM's privileged collection;
+            // P6b: StoreInstaller, never the URL-taking Installer.
+            // Weak: the WM only passes them on, and the store reaches the WM
+            // (through the app host).
+            protocol: [
+                "camellia.apps.Catalog",
+                "camellia.apps.StoreInstaller",
+            ],
+            from: "#camellia_store",
+            to: [ "#camellia_wm" ],
+            dependency: "weak",
+        },
+
+        // P0b: Camellia is the update checker (p0 §3.5). The store stages
+        // the system update and asks with a notification; F7: it restarts
+        // through `Session.Shutdown`, never `Admin` itself.
+        {
+            protocol: [ "fuchsia.update.installer.Installer" ],
+            from: "parent",
+            to: [ "#camellia_store" ],
+            availability: "optional",
+        },
+
+        // F7: the session's only holder of `Admin`: `Session.Shutdown` ends
+        // the session first, then restarts or powers off the device.
+        {
+            protocol: [ "fuchsia.hardware.power.statecontrol.Admin" ],
+            from: "parent",
+            to: [ "#camellia_accounts" ],
+            availability: "optional",
+        },
+
+        // F3: the power button, to the same holder: the daemon takes it and
+        // publishes presses to the panel and the greeter through `Session`.
+        {
+            protocol: [ "fuchsia.power.button.Monitor" ],
+            from: "parent",
+            to: [ "#camellia_accounts" ],
+            availability: "optional",
+        },
+        {
+            // P6: the running release, against the catalogue's (and for About Camellia).
+            protocol: [ "fuchsia.buildinfo.Provider" ],
+            from: "parent",
+            to: [
+                "#camellia_store",
+                "#camellia_wm",
+            ],
+            availability: "optional",
+        },
+        {
+            // Chromium WebEngine (`fuchsia.web.ContextProvider`) and its
+            // non-network platform dependencies for web_view_app.
+            protocol: [
+                "fuchsia.buildinfo.Provider",
+                "fuchsia.device.NameProvider",
+                "fuchsia.kernel.VmexResource",
+                "fuchsia.memorypressure.Provider",
+                "fuchsia.process.Launcher",
+                "fuchsia.scheduler.RoleManager",
+                "fuchsia.web.ContextProvider",
+            ],
+            from: "parent",
+            to: [ "#user" ],
+            availability: "same_as_target",
+        },
+        {
+            protocol: [ "camellia.notifications.Notifier" ],
+            from: "#camellia_notifications",
+            to: [ "#camellia_store" ],
+        },
+
+        // U4: the user layer's element_manager watches its own elements
+        // stop (it presents through the `camellia.window` block above).
+        {
+            event_stream: [ "stopped" ],
+            from: "parent",
+            to: "#user",
+        },
+
+        // U4: login and logout. The accounts daemon creates and destroys the
+        // user layer through the session's Realm (whose only collection is
+        // `user`), and asks the window manager to close the apps first. The
+        // window manager follows the account to relaunch the shell; weak,
+        // because the daemon already depends on the window manager.
+        {
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+            as: "camellia.session.Realm",
+            to: "#camellia_accounts",
+        },
+        {
+            protocol: "camellia.window.WindowManager",
+            from: "#camellia_wm",
+            to: "#camellia_accounts",
+        },
+        {
+            // U5: `Greeter` only to be offered on, to the WM's `#greeter`.
+            protocol: [
+                "camellia.accounts.Greeter",
+                "camellia.accounts.Session",
+            ],
+            from: "#camellia_accounts",
+            to: "#camellia_wm",
+            dependency: "weak",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.component.Binder",
+            from: "framework",
+        },
+        {
+            protocol: [ "fuchsia.element.GraphicalPresenter" ],
+            from: "#camellia_wm",
+        },
+        {
+            // U4: forwarded by the app host to the logged-in user's
+            // element_manager (`ffx session add`).
+            protocol: [ "fuchsia.element.Manager" ],
+            from: "#camellia_app_host",
+        },
+        {
+            protocol: [ "fuchsia.session.window.Manager" ],
+            from: "#camellia_wm",
+        },
+    ],
+}

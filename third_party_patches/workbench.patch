@@ -1,0 +1,104 @@
+diff --git a/products/workbench/BUILD.bazel b/products/workbench/BUILD.bazel
+index 13de3bd2fea..7c526f87ef7 100644
+--- a/products/workbench/BUILD.bazel
++++ b/products/workbench/BUILD.bazel
+@@ -117,6 +117,9 @@ fuchsia_virtual_device(
+ 
+ fuchsia_product_configuration(
+     name = "assembly_config_eng",
++    base_packages = [
++        "//src/fonts/asset_providers:open-fonts-collection",
++    ],
+     cache_packages = [
+         ":workbench_session",
+     ],
+@@ -126,6 +129,10 @@ fuchsia_product_configuration(
+             "battery": {
+                 "enabled": True,
+             },
++            "fonts": {
++                "enabled": True,
++                "font_collection": "open-fonts-collection",
++            },
+             "connectivity": {
+                 "network": {
+                     "netcfg_config_path": "LABEL(//src/connectivity/policy/netcfg/config:netcfg_default.json5)",
+@@ -161,8 +168,9 @@ fuchsia_product_configuration(
+             },
+             "media": {
+                 "audio": {
+-                    "device_registry": {},
++                    "full_stack": {},
+                 },
++                "enable_codecs": True,
+             },
+             "starnix": {
+                 "enabled": True,
+diff --git a/products/workbench/BUILD.gn b/products/workbench/BUILD.gn
+index b1116545f59..b629002a020 100644
+--- a/products/workbench/BUILD.gn
++++ b/products/workbench/BUILD.gn
+@@ -43,6 +43,7 @@ if (current_cpu == "x64") {
+     bazel_inputs_from_gn = [
+       "//boards/x64:x64.bazel_input",
+       "//products/workbench/workbench_session:workbench_session_bazel_inputs",
++      "//src/fonts/asset_providers:open-fonts-collection-bazel",
+     ]
+   }
+ }
+@@ -62,6 +63,7 @@ if (current_cpu == "arm64") {
+     bazel_inputs_from_gn = [
+       "//boards/arm64:arm64.bazel_input",
+       "//products/workbench/workbench_session:workbench_session_bazel_inputs",
++      "//src/fonts/asset_providers:open-fonts-collection-bazel",
+     ]
+   }
+ 
+@@ -76,6 +78,7 @@ if (current_cpu == "arm64") {
+     bazel_inputs_from_gn = [
+       "//products/workbench/workbench_session:workbench_session_bazel_inputs",
+       "//boards/vim3:bazel_inputs",
++      "//src/fonts/asset_providers:open-fonts-collection-bazel",
+     ]
+   }
+ }
+diff --git a/products/workbench/workbench_session/meta/workbench_session.cml b/products/workbench/workbench_session/meta/workbench_session.cml
+index 508e6fc0903..6fa7b57e994 100644
+--- a/products/workbench/workbench_session/meta/workbench_session.cml
++++ b/products/workbench/workbench_session/meta/workbench_session.cml
+@@ -56,6 +56,35 @@
+             from: "parent",
+             to: "#elements",
+         },
++        {
++            protocol: [
++                "fuchsia.buildinfo.Provider",
++                "fuchsia.device.NameProvider",
++                "fuchsia.hardware.power.statecontrol.Admin",
++                "fuchsia.hwinfo.Product",
++                "fuchsia.identity.account.AccountManager",
++                "fuchsia.input.virtualkeyboard.ControllerCreator",
++                "fuchsia.kernel.VmexResource",
++                "fuchsia.media.AudioCore",
++                "fuchsia.media.AudioDeviceEnumerator",
++                "fuchsia.media.ProfileProvider",
++                "fuchsia.media.SessionAudioConsumerFactory",
++                "fuchsia.mediacodec.CodecFactory",
++                "fuchsia.memorypressure.Provider",
++                "fuchsia.net.mdns.Publisher",
++                "fuchsia.net.mdns.Subscriber",
++                "fuchsia.net.name.Lookup",
++                "fuchsia.posix.socket.Provider",
++                "fuchsia.process.Launcher",
++                "fuchsia.scheduler.RoleManager",
++                "fuchsia.tracing.perfetto.ProducerConnector",
++                "fuchsia.ui.input3.KeyEventInjector",
++                "fuchsia.web.ContextProvider",
++            ],
++            from: "parent",
++            to: "#elements",
++            availability: "same_as_target",
++        },
+         {
+             // TODO(https://fxbug.dev/406844662) - remove this when SDK shard is updated
+             protocol: [ "fuchsia.logger.LogSink" ],

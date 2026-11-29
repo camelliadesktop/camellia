@@ -1,0 +1,13 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+import("//build/fidl/fidl.gni")
+
+fidl("camellia.notifications") {
+  sources = [ "notifications.fidl" ]
+  public_deps = [ "//zircon/vdso/zx" ]
+  excluded_checks = [
+    "wrong-prefix-for-platform-source-library",
+    "invalid-copyright-for-platform-source-library",
+  ]
+}

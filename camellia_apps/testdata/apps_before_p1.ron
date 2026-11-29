@@ -1,0 +1,98 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// E4: the application library -- the one list of what a user can start.
+// Fuchsia has no `.desktop` analogue and `element.Manager` cannot
+// enumerate, so names and icons come from here. Served by camellia_settings
+// as `camellia.settings.Library` with per-user overrides layered on top
+// (`LibraryManager.Set`, lists replaced whole), exactly like defaults.ron.
+//
+// `id` is the app id (P1a): `org.camelliadesktop.<Name>`, the same string a
+// libcosmic app declares as its `APP_ID`. Launches name the element with it,
+// so the app gets the same storage every time, and the window manager
+// reports it as each window's `app_id`, so a running window and its entry
+// meet on one key. `icon` is a name from the bundled icon set (K1). `url` is a
+// component URL for `ProposeElement`, or a `camellia:` verb the window
+// manager performs itself (`camellia:settings` opens the Settings
+// application into the privileged collection, G6). `keywords` are searched
+// with the name; `hidden` keeps an entry out of the launcher.
+// S4: `mime_types` are the file types an app opens through Open With
+// (`text/plain`, or a family, `text/*`); `default_apps` (empty here) holds
+// the user's choice per type, written only by
+// `camellia.settings.AssociationsManager`.
+(
+    apps: [
+        (
+            id: "org.camelliadesktop.CosmicGallery",
+            name: "Demo: Widget Gallery",
+            icon: "applications-graphics",
+            url: "fuchsia-pkg://camelliadesktop.org/cosmic_gallery_app_pkg#meta/cosmic_gallery_app.cm",
+            keywords: ["widgets", "demo"],
+        ),
+        (
+            // S3.2: cosmic-files. element_manager launches it into the user
+            // layer's `files_app` collection (the user's files, read/write).
+            id: "org.camelliadesktop.Files",
+            name: "Files",
+            icon: "system-file-manager",
+            url: "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm",
+            keywords: ["folders", "documents", "music", "pictures", "videos"],
+        ),
+        (
+            // S3.6: cosmic-edit. It opens and saves through the system file
+            // chooser, over its own folder and the shared media folders.
+            id: "org.camelliadesktop.Edit",
+            name: "Text Editor",
+            icon: "accessories-text-editor",
+            url: "fuchsia-pkg://camelliadesktop.org/camellia_edit#meta/camellia_edit.cm",
+            keywords: ["text", "editor", "code", "notes"],
+            // S4: upstream's MimeType= plus every text type.
+            mime_types: ["text/plain", "text/*", "application/json", "application/x-zerosize"],
+        ),
+        (
+            id: "org.camelliadesktop.CosmicHello",
+            name: "Demo: Hello World Counter",
+            icon: "applications-engineering",
+            url: "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm",
+            keywords: ["counter"],
+            // S2's sample document handler.
+            mime_types: ["text/plain"],
+        ),
+        (
+            id: "org.camelliadesktop.CosmicMultiWindow",
+            name: "Demo: Multi-Window App",
+            icon: "preferences-desktop",
+            url: "fuchsia-pkg://camelliadesktop.org/cosmic_multi_window_app_pkg#meta/cosmic_multi_window_app.cm",
+            keywords: ["multi", "test"],
+        ),
+        (
+            id: "org.camelliadesktop.Play",
+            name: "Camellia Play",
+            icon: "applications-multimedia",
+            url: "fuchsia-pkg://camelliadesktop.org/camellia_play#meta/camellia_play.cm",
+            keywords: ["video", "media"],
+            mime_types: ["video/mp4", "video/*", "audio/*"],
+        ),
+        (
+            id: "org.camelliadesktop.HelloWorld",
+            name: "Demo: Iced Counter",
+            icon: "accessories-calculator",
+            url: "fuchsia-pkg://camelliadesktop.org/hello_world_app_pkg#meta/hello_world_app.cm",
+            keywords: ["iced"],
+        ),
+        (
+            id: "org.camelliadesktop.Settings",
+            name: "Settings",
+            icon: "preferences-system",
+            url: "camellia:settings",
+            keywords: ["preferences", "theme", "keyboard", "wallpaper"],
+        ),
+    ],
+    // The dock's favourites, in order, by id.
+    favorites: [
+        "org.camelliadesktop.CosmicGallery",
+        "org.camelliadesktop.CosmicHello",
+        "org.camelliadesktop.Play",
+    ],
+)

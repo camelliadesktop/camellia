@@ -1,0 +1,32 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# U2: `accounts-ctl`, the accounts daemon from `ffx` until the greeter and
+# the Settings pages exist.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("bin") {
+  output_name = "accounts-ctl"
+  edition = "2024"
+  sources = [ "src/main.rs" ]
+  deps = [
+    "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+  ]
+}
+
+fuchsia_component("component") {
+  manifest = "meta/camellia_accounts_ctl.cml"
+  component_name = "camellia_accounts_ctl"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_accounts_ctl_pkg") {
+  package_name = "camellia_accounts_ctl"
+  deps = [ ":component" ]
+}

@@ -1,0 +1,45 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+# The vendored cosmic-icons symbolic SVGs (CC-BY-SA-4.0). Regenerate with
+# //src/camellia/third_party_patches/gen_camellia_icons.py.
+import("icon_sources.gni")
+rustc_binary("camellia_icons_bin") {
+  edition = "2024"
+  source_root = "src/main.rs"
+  sources = [ "src/main.rs" ]
+  deps = [
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-fs",
+    "//third_party/rust_crates:futures",
+  ]
+}
+
+# All icons land at /pkg/data/icons/<name>.svg; main.rs forwards that dir as the
+# `icons` capability.
+resource("camellia_icons_resources") {
+  sources = camellia_icon_sources
+  outputs = [ "data/icons/{{source_file_part}}" ]
+}
+
+fuchsia_component("camellia_icons_component") {
+  component_name = "camellia_icons"
+  manifest = "meta/camellia_icons.cml"
+  deps = [
+    ":camellia_icons_bin",
+    ":camellia_icons_resources",
+  ]
+}
+
+# package_name is bare "camellia_icons" so the session child URL
+# `camellia_icons#meta/camellia_icons.cm` resolves (mirrors camellia_wm).
+fuchsia_package("camellia_icons_pkg") {
+  package_name = "camellia_icons"
+  deps = [ ":camellia_icons_component" ]
+}

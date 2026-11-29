@@ -1,0 +1,40 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// E1's shell-surface fixture: one solid-colour Flatland view, launched by
+// camellia_wm into its `shell` collection. Deliberately the *minimum* client
+// contract a shell surface has -- ViewProvider and nothing else -- so it also
+// documents what E2's panel will need beyond it.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_shell_stub",
+
+        // The surface colour, so several distinguishable stubs can share one
+        // binary. This is `[theme] focused_color` -- the same background the WM
+        // draws behind a title bar, and libcosmic's own header colour -- so the
+        // bar matches the chrome around it.
+        args: [ "#1b1b1b" ],
+    },
+    capabilities: [
+        {
+            protocol: [ "fuchsia.ui.app.ViewProvider" ],
+        },
+    ],
+    use: [
+        {
+            protocol: [ "fuchsia.ui.composition.Flatland" ],
+        },
+    ],
+    expose: [
+        {
+            protocol: [ "fuchsia.ui.app.ViewProvider" ],
+            from: "self",
+        },
+    ],
+}

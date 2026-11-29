@@ -1,0 +1,76 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("bin") {
+  output_name = "camellia_settings"
+  with_unit_tests = true
+  edition = "2024"
+
+  deps = [
+    "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+    "//sdk/rust/zx",
+
+    # S4: the library schema, to check a default names a listed app.
+    "//src/camellia/camellia_apps:schema",
+    "//src/camellia/camellia_hanging_get",
+    "//src/camellia/camellia_session_client",
+
+    # C16: the bundled wallpaper index, for each wallpaper's hint colour.
+    "//src/camellia/camellia_wallpapers",
+    "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+    "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
+    "//src/lib/diagnostics/inspect/runtime/rust",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:cosmic-theme",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:ron",
+    "//third_party/rust_crates:serde",
+  ]
+
+  sources = [
+    "src/account.rs",
+    "src/associations.rs",
+    "src/convert.rs",
+    "src/files.rs",
+    "src/lint.rs",
+    "src/machine_keys.rs",
+    "src/main.rs",
+    "src/packaged.rs",
+    "src/persist.rs",
+    "src/store.rs",
+    "src/theme.rs",
+  ]
+
+  inputs = [
+    # C10: the lint checks the spec sheet it generates against this doc.
+    "../documentation/c10_theme_spec_and_lint.md",
+    "data/defaults.ron",
+    "data/apps.ron",
+    "data/themes/camellia-dark.ron",
+    "data/themes/camellia-light.ron",
+  ]
+}
+
+fuchsia_component("component") {
+  manifest = "meta/camellia_settings.cml"
+  component_name = "camellia_settings"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_settings_pkg") {
+  package_name = "camellia_settings"
+  deps = [ ":component" ]
+}
+
+fuchsia_unittest_package("camellia_settings_tests") {
+  deps = [ ":bin_test" ]
+}

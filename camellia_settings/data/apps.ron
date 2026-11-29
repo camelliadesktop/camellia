@@ -1,0 +1,60 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// E4: the application library -- the one list of what a user can start --
+// served by camellia_settings as `camellia.settings.Library` with per-user
+// overrides layered on top (`LibraryManager.Set`, lists replaced whole).
+//
+// P1 (documentation/p1_app_metadata.md): each application describes itself
+// in its own package (`data/app.ron`: name, icon, keywords, MIME types, ...),
+// which camellia_store reads from the version it pinned. This file is the
+// **system** part: what no package can say. camellia_settings composes the
+// library from it and the packages (`camellia_apps::metadata::compose`).
+//
+// - `apps`: entries that are not packages -- `camellia:` verbs the window
+//   manager performs itself (`camellia:settings` opens the Settings
+//   application into the privileged collection, G6). Same schema as before
+//   (`camellia_apps::AppEntry`); `id` is the app id (P1a).
+// - `favorites`: the dock's, in order, by id.
+// - `order`: the library's default order, by id; apps not listed follow,
+//   by name.
+// - `default_apps` (S4, empty here): the user's choice per file type,
+//   written only by `camellia.settings.AssociationsManager`.
+(
+    apps: [
+        (
+            id: "org.camelliadesktop.Settings",
+            name: "Settings",
+            icon: "preferences-system",
+            url: "camellia:settings",
+            keywords: ["preferences", "theme", "keyboard", "wallpaper"],
+        ),
+        (
+            // P5: the Store, launched by the window manager into its
+            // privileged collection (Installer, Catalog).
+            id: "org.camelliadesktop.Store",
+            name: "Application Store",
+            icon: "system-software-install",
+            url: "camellia:store",
+            keywords: ["apps", "install", "update", "software"],
+        ),
+    ],
+    // The dock's favourites, in order, by id (after the Launcher icon).
+    favorites: [
+        "org.camelliadesktop.Files",
+        "org.camelliadesktop.Edit",
+        "org.camelliadesktop.Play",
+    ],
+    order: [
+        "org.camelliadesktop.CosmicGallery",
+        "org.camelliadesktop.Files",
+        "org.camelliadesktop.Edit",
+        "org.camelliadesktop.CosmicHello",
+        "org.camelliadesktop.CosmicMultiWindow",
+        "org.camelliadesktop.Play",
+        "org.camelliadesktop.HelloWorld",
+        "org.camelliadesktop.Store",
+        "org.camelliadesktop.Settings",
+    ],
+)

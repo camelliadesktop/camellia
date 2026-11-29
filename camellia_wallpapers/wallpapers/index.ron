@@ -1,0 +1,195 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// K3/K9: the bundled wallpaper set. `name` is what `background.wallpaper_dark`
+// / `wallpaper_light` in the configuration refer to; `file` is the original in
+// this directory and its thumbnail is `thumbs/<file stem>.jpg`. `variant`
+// (K9: "dark" or "light") says which mode's chooser lists it -- absent means
+// both -- and `pair` names its other-mode sibling, which choosing it selects
+// for the other mode too. Credits are per file (see README.md here and the
+// top-level NOTICE) -- the set is not under one licence. `panel_strip` (C14)
+// is the luminance range under the panel and `hint` (C16) the wallpaper's
+// colour, both measured from the packaged file by camellia_bg's decode test;
+// never edit them by hand.
+[
+    // Camellia's own.
+    (
+        name: "camellia-dark",
+        file: "camellia-strips-d.jpg",
+        title: "Camellia",
+        credit: "Camellia Project contributors, CC BY-SA 4.0",
+        variant: "dark",
+        pair: "camellia-light",
+        panel_strip: Some((0.0043, 0.6806)),
+        hint: "#6c4f70",
+    ),
+    (
+        name: "camellia-light",
+        file: "camellia-strips-l.jpg",
+        title: "Camellia",
+        credit: "Camellia Project contributors, CC BY-SA 4.0",
+        variant: "light",
+        pair: "camellia-dark",
+        panel_strip: Some((0.1506, 0.6489)),
+        hint: "#a58fa8",
+    ),
+
+    // GNOME backgrounds (K9), Jakub Steiner unless noted, CC BY-SA 3.0.
+    (
+        name: "curvy-dark",
+        file: "curvaturingster-d.jpg",
+        title: "Curvy",
+        credit: "Jakub Steiner / GNOME, CC BY-SA 3.0",
+        variant: "dark",
+        pair: "curvy-light",
+        panel_strip: Some((0.0023, 0.3236)),
+        hint: "#b33534",
+    ),
+    (
+        name: "curvy-light",
+        file: "curvaturingster-l.jpg",
+        title: "Curvy",
+        credit: "Jakub Steiner / GNOME, CC BY-SA 3.0",
+        variant: "light",
+        pair: "curvy-dark",
+        panel_strip: Some((0.0086, 0.4728)),
+        hint: "#c96f77",
+    ),
+    (
+        name: "series-of-tubes-dark",
+        file: "tubes-d.jpg",
+        title: "Series of Tubes",
+        credit: "Jakub Steiner / GNOME, CC BY-SA 3.0",
+        variant: "dark",
+        pair: "series-of-tubes-light",
+        panel_strip: Some((0.0000, 0.0079)),
+        hint: "#160806",
+    ),
+    (
+        name: "series-of-tubes-light",
+        file: "tubes-l.jpg",
+        title: "Series of Tubes",
+        credit: "Jakub Steiner / GNOME, CC BY-SA 3.0",
+        variant: "light",
+        pair: "series-of-tubes-dark",
+        panel_strip: Some((0.0000, 0.0559)),
+        hint: "#1a0c09",
+    ),
+    (
+        name: "amber-dark",
+        file: "amber-d.jpg",
+        title: "Amber",
+        credit: "David Lapshin / GNOME, CC BY-SA 3.0",
+        variant: "dark",
+        panel_strip: Some((0.0691, 0.2136)),
+        hint: "#a4428f",
+    ),
+    (
+        name: "blendpills-dark",
+        file: "blendpills-d.jpg",
+        title: "Blendpills",
+        credit: "Jakub Steiner / GNOME, CC BY-SA 3.0",
+        variant: "dark",
+        pair: "blendpills-light",
+        panel_strip: Some((0.0944, 0.6839)),
+        hint: "#8e7175",
+    ),
+    (
+        name: "blendpills-light",
+        file: "blendpills-l.jpg",
+        title: "Blendpills",
+        credit: "Jakub Steiner / GNOME, CC BY-SA 3.0",
+        variant: "light",
+        pair: "blendpills-dark",
+        panel_strip: Some((0.1168, 0.7642)),
+        hint: "#c1966f",
+    ),
+    (
+        name: "drool-light",
+        file: "drool-l.jpg",
+        title: "Drool",
+        credit: "Jakub Steiner / GNOME, CC BY-SA 3.0",
+        variant: "light",
+        panel_strip: Some((0.3472, 0.4316)),
+        hint: "#78aee7",
+    ),
+    (
+        name: "fold-dark",
+        file: "glass-chip-d.jpg",
+        title: "Fold",
+        credit: "Jakub Steiner / GNOME, CC BY-SA 3.0",
+        variant: "dark",
+        pair: "fold-light",
+        panel_strip: Some((0.0000, 0.5551)),
+        hint: "#759799",
+    ),
+    (
+        name: "fold-light",
+        file: "glass-chip-l.jpg",
+        title: "Fold",
+        credit: "Jakub Steiner / GNOME, CC BY-SA 3.0",
+        variant: "light",
+        pair: "fold-dark",
+        panel_strip: Some((0.0247, 0.3026)),
+        hint: "#3e6282",
+    ),
+    (
+        name: "pixel-pusher-dark",
+        file: "pixel-pusher-d.jpg",
+        title: "Pixel Pusher",
+        credit: "Jakub Steiner / GNOME, CC BY-SA 3.0",
+        variant: "dark",
+        pair: "pixel-pusher-light",
+        panel_strip: Some((0.0019, 0.4503)),
+        hint: "#803626",
+    ),
+    (
+        name: "pixel-pusher-light",
+        file: "pixel-pusher-l.jpg",
+        title: "Pixel Pusher",
+        credit: "Jakub Steiner / GNOME, CC BY-SA 3.0",
+        variant: "light",
+        pair: "pixel-pusher-dark",
+        panel_strip: Some((0.0068, 0.6892)),
+        hint: "#9e4533",
+    ),
+    (
+        name: "rounded-rectangles-dark",
+        file: "design-is-rounded-rectangles-d.jpg",
+        title: "Design is Rounded Rectangles",
+        credit: "Jakub Steiner / GNOME, CC BY-SA 3.0",
+        variant: "dark",
+        pair: "rounded-rectangles-light",
+        panel_strip: Some((0.0738, 0.3200)),
+        hint: "#bb5962",
+    ),
+    (
+        name: "rounded-rectangles-light",
+        file: "design-is-rounded-rectangles-l.jpg",
+        title: "Design is Rounded Rectangles",
+        credit: "Jakub Steiner / GNOME, CC BY-SA 3.0",
+        variant: "light",
+        pair: "rounded-rectangles-dark",
+        panel_strip: Some((0.1531, 0.3730)),
+        hint: "#8da8f4",
+    ),
+
+    // NASA photographs via pop-os/cosmic-wallpapers (K3): either mode.
+    (
+        name: "otherworldly-earth",
+        file: "otherworldly_earth_nasa_ISS064-E-29444.jpg",
+        title: "Otherworldly Earth",
+        credit: "NASA Earth Observatory",
+        panel_strip: Some((0.0000, 0.3022)),
+        hint: "#8c7878",
+    ),
+    (
+        name: "phytoplankton-bloom",
+        file: "phytoplankton_bloom_nasa_oli2_20240121.jpg",
+        title: "Phytoplankton bloom",
+        credit: "NASA Earth Observatory",
+        panel_strip: Some((0.1095, 0.2326)),
+        hint: "#036a6c",
+    ),
+]

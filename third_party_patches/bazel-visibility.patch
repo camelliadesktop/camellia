@@ -1,0 +1,226 @@
+diff --git a/sdk/fidl/fuchsia.power.battery/BUILD.bazel b/sdk/fidl/fuchsia.power.battery/BUILD.bazel
+index 7a1cc9e7b54..6e712838cc3 100644
+--- a/sdk/fidl/fuchsia.power.battery/BUILD.bazel
++++ b/sdk/fidl/fuchsia.power.battery/BUILD.bazel
+@@ -12,6 +12,8 @@ fidl_library(
+         "battery.fidl",
+     ],
+     visibility = [
++        # Camellia (F33 uptake). Blessed in //src/camellia/third_party_patches.
++        "//src/camellia:__subpackages__",
+         "//sdk/fidl:__subpackages__",
+         "//src/connectivity:__subpackages__",
+         "//src/developer:__subpackages__",
+diff --git a/sdk/fidl/fuchsia.power.battery/BUILD.gn b/sdk/fidl/fuchsia.power.battery/BUILD.gn
+index f834c8d8b64..edcded69e8c 100644
+--- a/sdk/fidl/fuchsia.power.battery/BUILD.gn
++++ b/sdk/fidl/fuchsia.power.battery/BUILD.gn
+@@ -32,6 +32,7 @@ fidl("fuchsia.power.battery") {
+   visibility = [
+     ":*",
+     "//sdk/fidl/*",
++    "//src/camellia/*",
+     "//src/connectivity/*",
+     "//src/developer/*",
+     "//src/devices/*",
+diff --git a/src/lib/fuchsia-url/BUILD.bazel b/src/lib/fuchsia-url/BUILD.bazel
+index 177454ad098..a8c351bedee 100644
+--- a/src/lib/fuchsia-url/BUILD.bazel
++++ b/src/lib/fuchsia-url/BUILD.bazel
+@@ -36,6 +36,8 @@ rustc_library(
+         "//third_party/rust_crates/vendor:serde_json",
+     ],
+     visibility = [
++        # Camellia (F33 uptake). Blessed in //src/camellia/third_party_patches.
++        "//src/camellia:__subpackages__",
+         "//build/assembly:__subpackages__",
+         "//src/developer/ffx:__subpackages__",
+         "//src/diagnostics/archivist:__subpackages__",
+diff --git a/src/lib/fuchsia-url/BUILD.gn b/src/lib/fuchsia-url/BUILD.gn
+index 8cda681df2a..a302673d3cb 100644
+--- a/src/lib/fuchsia-url/BUILD.gn
++++ b/src/lib/fuchsia-url/BUILD.gn
+@@ -72,6 +72,7 @@ rustc_library("fuchsia-url") {
+   visibility = [
+     ":*",
+     "//build/assembly/*",
++    "//src/camellia/*",
+     "//src/developer/ffx/*",
+     "//src/diagnostics/archivist/*",
+     "//src/fonts/*",
+diff --git a/src/lib/mapped-vmo/BUILD.bazel b/src/lib/mapped-vmo/BUILD.bazel
+index 8b496b38159..792518e17d0 100644
+--- a/src/lib/mapped-vmo/BUILD.bazel
++++ b/src/lib/mapped-vmo/BUILD.bazel
+@@ -17,6 +17,8 @@ rustc_library(
+     ],
+     edition = "2024",
+     visibility = [
++        # Camellia (F33 uptake). Blessed in //src/camellia/third_party_patches.
++        "//src/camellia:__subpackages__",
+         "//src/bringup:__subpackages__",
+         "//src/connectivity:__subpackages__",
+         "//src/devices:__subpackages__",
+diff --git a/src/lib/mapped-vmo/BUILD.gn b/src/lib/mapped-vmo/BUILD.gn
+index 360e8003ea9..7e63c77c8ae 100644
+--- a/src/lib/mapped-vmo/BUILD.gn
++++ b/src/lib/mapped-vmo/BUILD.gn
+@@ -48,6 +48,7 @@ rustc_library("mapped-vmo") {
+   visibility = [
+     ":*",
+     "//src/bringup/*",
++    "//src/camellia/*",
+     "//src/connectivity/*",
+     "//src/devices/*",
+     "//src/graphics/*",
+diff --git a/src/lib/network/fidl_fuchsia_net_interfaces_ext/BUILD.bazel b/src/lib/network/fidl_fuchsia_net_interfaces_ext/BUILD.bazel
+index dad3c4dd0f6..33510717ad0 100644
+--- a/src/lib/network/fidl_fuchsia_net_interfaces_ext/BUILD.bazel
++++ b/src/lib/network/fidl_fuchsia_net_interfaces_ext/BUILD.bazel
+@@ -53,6 +53,8 @@ rustc_library(
+     edition = "2024",
+     proc_macro_deps = _COMMON_PROC_MACRO_DEPS,
+     visibility = [
++        # Camellia (F33 uptake). Blessed in //src/camellia/third_party_patches.
++        "//src/camellia:__subpackages__",
+         "//src/connectivity:__subpackages__",
+         "//src/developer:__subpackages__",
+         "//src/lib/network:__subpackages__",
+diff --git a/src/lib/network/fidl_fuchsia_net_interfaces_ext/BUILD.gn b/src/lib/network/fidl_fuchsia_net_interfaces_ext/BUILD.gn
+index 5284db4b956..7034344bce9 100644
+--- a/src/lib/network/fidl_fuchsia_net_interfaces_ext/BUILD.gn
++++ b/src/lib/network/fidl_fuchsia_net_interfaces_ext/BUILD.gn
+@@ -89,6 +89,7 @@ rustc_library("fidl_fuchsia_net_interfaces_ext") {
+   proc_macro_deps = _COMMON_PROC_MACRO_DEPS
+   visibility = [
+     ":*",
++    "//src/camellia/*",
+     "//src/connectivity/*",
+     "//src/developer/*",
+     "//src/lib/network/*",
+diff --git a/src/lib/ui/fuchsia-scenic/BUILD.bazel b/src/lib/ui/fuchsia-scenic/BUILD.bazel
+index df089a2fea9..52ab9286cb6 100644
+--- a/src/lib/ui/fuchsia-scenic/BUILD.bazel
++++ b/src/lib/ui/fuchsia-scenic/BUILD.bazel
+@@ -19,6 +19,9 @@ rustc_library(
+     ],
+     edition = "2024",
+     visibility = [
++        # Camellia (F33 uptake): its compositor and client runtime build views
++        # with these helpers. Blessed in //src/camellia/third_party_patches.
++        "//src/camellia:__subpackages__",
+         "//src/lib/ui/carnelian:__pkg__",
+         "//src/lib/ui/fidl_fuchsia_ui_focus_ext:__pkg__",
+         "//src/lib/ui/fidl_fuchsia_ui_views_ext:__pkg__",
+diff --git a/src/lib/ui/fuchsia-scenic/BUILD.gn b/src/lib/ui/fuchsia-scenic/BUILD.gn
+index 82b757c84e3..2b96be93d80 100644
+--- a/src/lib/ui/fuchsia-scenic/BUILD.gn
++++ b/src/lib/ui/fuchsia-scenic/BUILD.gn
+@@ -49,6 +49,7 @@ rustc_library("fuchsia-scenic") {
+   edition = "2024"
+   visibility = [
+     ":*",
++    "//src/camellia/*",
+     "//src/lib/ui/carnelian:*",
+     "//src/lib/ui/fidl_fuchsia_ui_focus_ext:*",
+     "//src/lib/ui/fidl_fuchsia_ui_views_ext:*",
+diff --git a/src/lib/ui/keymaps/BUILD.bazel b/src/lib/ui/keymaps/BUILD.bazel
+index d958ad9e5c5..e6939375b28 100644
+--- a/src/lib/ui/keymaps/BUILD.bazel
++++ b/src/lib/ui/keymaps/BUILD.bazel
+@@ -19,6 +19,8 @@ rustc_library(
+     ],
+     edition = "2024",
+     visibility = [
++        # Camellia (F33 uptake). Blessed in //src/camellia/third_party_patches.
++        "//src/camellia:__subpackages__",
+         "//src/lib/ui:__subpackages__",
+         "//src/ui/bin/text:__pkg__",
+         "//src/ui/lib/input_pipeline:__pkg__",
+diff --git a/src/lib/ui/keymaps/BUILD.gn b/src/lib/ui/keymaps/BUILD.gn
+index ef3a68d374e..24b34895a93 100644
+--- a/src/lib/ui/keymaps/BUILD.gn
++++ b/src/lib/ui/keymaps/BUILD.gn
+@@ -52,6 +52,7 @@ rustc_library("keymaps") {
+   edition = "2024"
+   visibility = [
+     ":*",
++    "//src/camellia/*",
+     "//src/lib/ui/*",
+     "//src/ui/bin/text:*",
+     "//src/ui/lib/input_pipeline:*",
+diff --git a/src/storage/fidl/fuchsia.fs.startup/BUILD.bazel b/src/storage/fidl/fuchsia.fs.startup/BUILD.bazel
+index 714696c873f..74bbe009ea4 100644
+--- a/src/storage/fidl/fuchsia.fs.startup/BUILD.bazel
++++ b/src/storage/fidl/fuchsia.fs.startup/BUILD.bazel
+@@ -12,6 +12,8 @@ fidl_library(
+         "startup.fidl",
+     ],
+     visibility = [
++        # Camellia (F33 uptake). Blessed in //src/camellia/third_party_patches.
++        "//src/camellia:__subpackages__",
+         "//src/storage:__subpackages__",
+         "//src/sys:__subpackages__",
+     ],
+diff --git a/src/storage/fidl/fuchsia.fs.startup/BUILD.gn b/src/storage/fidl/fuchsia.fs.startup/BUILD.gn
+index 785433dbd3c..4643f22d1d0 100644
+--- a/src/storage/fidl/fuchsia.fs.startup/BUILD.gn
++++ b/src/storage/fidl/fuchsia.fs.startup/BUILD.gn
+@@ -31,6 +31,7 @@ fidl("fuchsia.fs.startup") {
+   sources = [ "startup.fidl" ]
+   visibility = [
+     ":*",
++    "//src/camellia/*",
+     "//src/storage/*",
+     "//src/sys/*",
+   ]
+diff --git a/src/storage/lib/fs_management/rust/BUILD.bazel b/src/storage/lib/fs_management/rust/BUILD.bazel
+index fde3df44296..7fd74b20ce2 100644
+--- a/src/storage/lib/fs_management/rust/BUILD.bazel
++++ b/src/storage/lib/fs_management/rust/BUILD.bazel
+@@ -25,6 +25,8 @@ rustc_library(
+     edition = "2024",
+     target_compatible_with = ["@platforms//os:fuchsia"],
+     visibility = [
++        # Camellia (F33 uptake). Blessed in //src/camellia/third_party_patches.
++        "//src/camellia:__subpackages__",
+         "//src/storage:__subpackages__",
+         "//src/sys:__subpackages__",
+         "//vendor/google:__subpackages__",
+diff --git a/src/storage/lib/fs_management/rust/BUILD.gn b/src/storage/lib/fs_management/rust/BUILD.gn
+index 0e27d56d802..3854279ffaf 100644
+--- a/src/storage/lib/fs_management/rust/BUILD.gn
++++ b/src/storage/lib/fs_management/rust/BUILD.gn
+@@ -140,6 +140,7 @@ if (is_fuchsia) {
+     edition = "2024"
+     visibility = [
+       ":*",
++      "//src/camellia/*",
+       "//src/storage/*",
+       "//src/sys/*",
+       "//vendor/google/*",
+diff --git a/src/sys/pkg/fidl/fuchsia.update.installer/BUILD.bazel b/src/sys/pkg/fidl/fuchsia.update.installer/BUILD.bazel
+index 24dacb4fd37..86bcfb96397 100644
+--- a/src/sys/pkg/fidl/fuchsia.update.installer/BUILD.bazel
++++ b/src/sys/pkg/fidl/fuchsia.update.installer/BUILD.bazel
+@@ -13,6 +13,8 @@ fidl_library(
+         "progress.fidl",
+     ],
+     visibility = [
++        # Camellia (F33 uptake). Blessed in //src/camellia/third_party_patches.
++        "//src/camellia:__subpackages__",
+         "//src/developer/ffx/build:__pkg__",
+         "//src/developer/ffx/plugins/target/update:__pkg__",
+         "//src/security/tests/pkg_test/tests/access_ota_blob_as_executable:__pkg__",
+diff --git a/src/sys/pkg/fidl/fuchsia.update.installer/BUILD.gn b/src/sys/pkg/fidl/fuchsia.update.installer/BUILD.gn
+index bf9572dd219..546a5499ed7 100644
+--- a/src/sys/pkg/fidl/fuchsia.update.installer/BUILD.gn
++++ b/src/sys/pkg/fidl/fuchsia.update.installer/BUILD.gn
+@@ -34,6 +34,7 @@ fidl("fuchsia.update.installer") {
+   ]
+   visibility = [
+     ":*",
++    "//src/camellia/*",
+     "//src/developer/ffx/build:*",
+     "//src/developer/ffx/plugins/target/update:*",
+     "//src/security/tests/pkg_test/tests/access_ota_blob_as_executable:*",

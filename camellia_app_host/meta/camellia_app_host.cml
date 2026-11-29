@@ -1,0 +1,83 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// P1a step 2: the app host. Starts applications by app id through
+// element_manager and brings running ones forward through the window
+// manager. See //src/camellia/documentation/p1a_app_identity.md §9.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_app_host",
+    },
+    capabilities: [
+        {
+            protocol: [
+                // SEC3: installed apps' panel applets (F8), for the panel
+                // alone (the window manager offers it on to nothing else).
+                "camellia.apps.AppletHost",
+                "camellia.apps.Launcher",
+
+                // U4: `ffx session add` and `remove`, forwarded to the
+                // logged-in user's element_manager.
+                "fuchsia.element.Manager",
+            ],
+        },
+        {
+            // P3/P3b: an uninstalled app asked to close, stopped, and its
+            // folders removed, in the user layer; for camellia_store alone.
+            protocol: "camellia.apps.AppRemover",
+        },
+        {
+            // P7b: restart an app (Settings > Apps).
+            protocol: "camellia.apps.AppRestarter",
+        },
+    ],
+    use: [
+        {
+            protocol: [ "camellia.settings.Library" ],
+        },
+        {
+            // P3b: whose user layer it is, checked before an uninstall
+            // touches it. Optional: a test realm without accounts.
+            protocol: "camellia.accounts.SessionObserver",
+            availability: "optional",
+        },
+        {
+            // The session's own Realm. U4: the user layer (`user:session`)
+            // is opened through it at run time, for its element_manager and
+            // its Realm (is `elements:<id>` or, S3.2, `files_app:<id>` running?).
+            protocol: "fuchsia.component.Realm",
+        },
+        {
+            // P7: each app's grants, routed to it at launch. Optional: a
+            // realm without the store grants nothing (fail closed).
+            protocol: "camellia.apps.Grants",
+            availability: "optional",
+        },
+        {
+            // Not offered in the hermetic test; a running app is then not
+            // brought forward, only logged.
+            protocol: "camellia.window.AppActivator",
+            availability: "optional",
+        },
+    ],
+    expose: [
+        {
+            protocol: [
+                "camellia.apps.AppletHost",
+                "camellia.apps.AppRemover",
+                "camellia.apps.AppRestarter",
+                "camellia.apps.Launcher",
+                "fuchsia.element.Manager",
+            ],
+            from: "self",
+        },
+    ],
+    config: {
+        // Launches of one app id within this many milliseconds of the
+        // previous one (or while it is in flight) are answered by it (§9.4).
+        launch_coalesce_ms: { type: "uint32" },
+    },
+}

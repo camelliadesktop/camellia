@@ -1,0 +1,33 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// U0 phase 2: stands in for camellia_accounts. Serves `user_root` (in U2,
+// the mounted user volume's root; here a tmp directory).
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/cf-probe",
+        args: [ "volume" ],
+    },
+    capabilities: [
+        {
+            directory: "user_root",
+            rights: [ "rw*" ],
+            path: "/user_root",
+        },
+    ],
+    use: [
+        {
+            storage: "tmp",
+            path: "/tmp",
+        },
+    ],
+    expose: [
+        {
+            directory: "user_root",
+            from: "self",
+        },
+    ],
+}

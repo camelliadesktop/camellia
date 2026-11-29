@@ -1,0 +1,233 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+import("//src/camellia/render/render_backend.gni")
+
+declare_args() {
+  # Compile in the hands-off A10 liveness/buffer-leak soak driver (ROADMAP A10
+  # step 4; src/soak.rs). Default off, so it is entirely absent from normal app
+  # builds. Soak with:
+  #   fx set ... --args=camellia_liveness_soak=true && fx build
+  # then `ffx session add … cosmic_hello_app --name cosmic_hello`; the launched
+  # app self-soaks and logs a PASS/FAIL (see the app's `fx log`).
+  camellia_liveness_soak = false
+
+  # Compile in B23b's present-liveness stall injector (src/surface.rs). Default
+  # off, so it is entirely absent from normal app builds. Drill with:
+  #   fx set ... --args=camellia_client_stall_injector=true && fx build
+  # then launch any libcosmic app and interact: the injected wedge must produce
+  # a `present-liveness violation` WARN and bump `liveness_violations_total`.
+  camellia_client_stall_injector = false
+
+  # Compile in B27's fault injector (src/window_loop.rs). Default off, so it is
+  # entirely absent from normal app builds. Drill with:
+  #   fx set ... --args=camellia_client_fault_injector=true && fx build
+  # then open any popup in a libcosmic app: the popup must be torn down alone
+  # (`B27: window ... failed`) and its parent window must stay alive.
+  camellia_client_fault_injector = false
+
+  # Epic W: run every GPU app's Vulkan through the Khronos validation layer
+  # (packaged with the app; errors in the app's log). Default off: it is a
+  # debugging build, slow and large.
+  #   fx set ... --args=camellia_gpu_validation=true && fx build
+  camellia_gpu_validation = false
+}
+
+# W3/W3a: the runtime is built once per render backend
+# (documentation/w0_w3a_wgpu_backend.md §4.7). `cpu` is the target every app
+# has always linked; `gpu` and `cpu_gpu` link the generated gpu builds of
+# libcosmic (//src/camellia/render) and compile in src/gpu.rs. An app picks
+# one through //src/camellia/render/render_backend.gni.
+template("winit_fuchsia_runtime_library") {
+  assert(invoker.render_backend == "cpu" || invoker.render_backend == "gpu" ||
+         invoker.render_backend == "cpu_gpu")
+  if (invoker.render_backend == "cpu") {
+    _cosmic = "//third_party/rust_crates:libcosmic"
+  } else {
+    _cosmic = "//src/camellia/render:libcosmic_${invoker.render_backend}"
+  }
+  rustc_library(target_name) {
+    edition = "2024"
+    with_unit_tests = invoker.render_backend == "cpu"
+    crate_name = "winit_fuchsia_runtime"
+    if (invoker.render_backend != "cpu") {
+      output_name = "winit_fuchsia_runtime_${invoker.render_backend}"
+    }
+    source_root = "src/lib.rs"
+    features = []
+    if (camellia_liveness_soak) {
+      features += [ "liveness_soak" ]
+    }
+    if (camellia_client_stall_injector) {
+      features += [ "stall_injector" ]
+    }
+    if (camellia_client_fault_injector) {
+      features += [ "fault_injector" ]
+    }
+    sources = [
+      "src/acquire.rs",
+      "src/applet_input.rs",
+      "src/chooser.rs",
+      "src/clipboard.rs",
+      "src/damage.rs",
+      "src/dnd.rs",
+      "src/documents.rs",
+      "src/envelope.rs",
+      "src/flatland.rs",
+      "src/fonts.rs",
+      "src/gpu.rs",
+      "src/input.rs",
+      "src/keys.rs",
+      "src/lib.rs",
+      "src/metrics.rs",
+      "src/popup.rs",
+      "src/render_size.rs",
+      "src/scope.rs",
+      "src/shell.rs",
+      "src/soak.rs",
+      "src/surface.rs",
+      "src/theme.rs",
+      "src/views.rs",
+      "src/visibility.rs",
+      "src/watchdog.rs",
+      "src/window_loop.rs",
+      "src/wm_link.rs",
+    ]
+
+    deps = [
+      "//sdk/fidl/fuchsia.component:fuchsia.component_rust",
+      "//sdk/fidl/fuchsia.component.decl:fuchsia.component.decl_rust",
+      "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+      "//src/lib/diagnostics/inspect/runtime/rust",
+
+      # Diagnostics: Inspect counters + tracing (ROADMAP A10 / B7 slice).
+      "//src/lib/diagnostics/inspect/rust",
+      "//src/lib/trace/rust:trace",
+      "//src/lib/trace/rust:trace-provider",
+
+      # FIDL bindings.
+      "//sdk/fidl/fuchsia.element:fuchsia.element_rust",
+      "//sdk/fidl/fuchsia.images2:fuchsia.images2_rust",
+      "//sdk/fidl/fuchsia.input:fuchsia.input_rust",
+      "//sdk/fidl/fuchsia.math:fuchsia.math_rust",
+      "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+      "//sdk/fidl/fuchsia.ui.app:fuchsia.ui.app_rust",
+      "//sdk/fidl/fuchsia.ui.composition:fuchsia.ui.composition_rust",
+      "//sdk/fidl/fuchsia.ui.input3:fuchsia.ui.input3_rust",
+      "//sdk/fidl/fuchsia.ui.pointer:fuchsia.ui.pointer_rust",
+      "//sdk/fidl/fuchsia.ui.pointerinjector:fuchsia.ui.pointerinjector_rust",
+      "//sdk/fidl/fuchsia.ui.views:fuchsia.ui.views_rust",
+      "//sdk/rust/zx",
+      "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
+      "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+
+      # B36: the clipboard, and window_clipboard's Fuchsia platform it answers.
+      "//src/camellia/fidl/camellia.clipboard:camellia.clipboard_rust",
+      "//src/camellia/fidl/camellia.files:camellia.files_rust",
+      "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
+      "//src/camellia/fidl/camellia.window:camellia.window_rust",
+      "//src/lib/fuchsia-runtime",
+      "//third_party/rust_crates:window_clipboard",
+
+      # Shared fuchsia.fonts.Provider client (ROADMAP_WM K2) plus the
+      # iced/libcosmic global font system it feeds.
+      "//src/camellia/camellia_fonts",
+      "//third_party/rust_crates:cosmic-theme",
+      "//third_party/rust_crates:iced_graphics",
+      "//third_party/rust_crates:ron",
+      _cosmic,
+
+      # Async + components + FIDL runtime.
+      "//src/lib/fdio/rust:fdio",
+      "//src/lib/fidl/rust/fidl",
+      "//src/lib/fuchsia-async",
+      "//src/lib/fuchsia-component",
+      "//src/lib/fuchsia-fs",
+
+      # UI helpers that wrap raw FIDL.
+      "//src/camellia/camellia_coherency",
+      "//src/lib/mapped-vmo",
+      "//src/lib/ui/fuchsia-framebuffer",
+      "//src/lib/ui/fuchsia-scenic",
+      "//src/lib/ui/keymaps",
+
+      # Winit cosmic backend and core.
+      "//third_party/rust_crates:anyhow",
+      "//third_party/rust_crates:dpi-v0_1_2",
+      "//third_party/rust_crates:futures",
+      "//third_party/rust_crates:log",
+      "//third_party/rust_crates:smol_str-v0_3_2",
+      "//third_party/rust_crates:softbuffer-v0_4_1",
+      "//third_party/rust_crates:url",
+      "//third_party/rust_crates:winit-core-v0_31_0-beta_2",
+      "//third_party/rust_crates:winit-fuchsia-v0_31_0-beta_2",
+    ]
+
+    if (invoker.render_backend == "cpu") {
+      test_deps = [ "//src/lib/fuchsia" ]
+    }
+    if (invoker.render_backend != "cpu") {
+      features += [ "gpu" ]
+      deps += [
+        "//src/camellia/wgpu_fuchsia",
+        "//third_party/rust_crates:iced_wgpu",
+      ]
+    }
+    if (invoker.render_backend == "cpu") {
+      assert_no_deps = camellia_gpu_only_targets
+    }
+    if (invoker.render_backend != "cpu" && camellia_gpu_validation) {
+      features += [ "vk_validation" ]
+      deps += [ "//src/lib/vulkan:vulkan_validation_layers" ]
+    }
+    if (invoker.render_backend == "gpu") {
+      # No tiny-skia to fall back to: no device is fatal (§4.8).
+      features += [ "gpu_required" ]
+    }
+  }
+}
+
+winit_fuchsia_runtime_library("winit_fuchsia_runtime") {
+  render_backend = "cpu"
+}
+
+winit_fuchsia_runtime_library("winit_fuchsia_runtime_gpu") {
+  render_backend = "gpu"
+}
+
+winit_fuchsia_runtime_library("winit_fuchsia_runtime_cpu_gpu") {
+  render_backend = "cpu_gpu"
+}
+
+# W5: no app ships the gpu-only build (every GPU app is cpu+gpu), but the
+# mode stays supported; this keeps it compiling (in //src/camellia:tests).
+group("gpu_only_build_check") {
+  testonly = true
+  deps = [ ":winit_fuchsia_runtime_gpu" ]
+}
+
+# Off-device auto-driver tests for the buffer-pool leak guard (ROADMAP A10).
+# Pure `PoolAccounting` / `PresentLoopModel` logic in src/metrics.rs; runs on
+# device via `fx test winit_fuchsia_runtime_tests`.
+# The two Latin monospace faces a libcosmic app ends up holding: Roboto Mono,
+# which K2's FontPlan asks fuchsia.fonts.Provider for, and Noto Sans Mono, which
+# libcosmic embeds via preload_fonts() and names as its FontConfig default. The
+# fonts.rs tests use them to pin that the two resolve to distinct faces.
+resource("test_fonts") {
+  testonly = true
+  sources = [
+    "//prebuilt/third_party/fonts/robotomono/RobotoMono-Regular.ttf",
+    "//third_party/rust_crates/forks/libcosmic/res/noto/NotoSansMono-Regular.ttf",
+  ]
+  outputs = [ "data/test_fonts/{{source_file_part}}" ]
+}
+
+fuchsia_unittest_package("winit_fuchsia_runtime_tests") {
+  deps = [
+    ":test_fonts",
+    ":winit_fuchsia_runtime_test",
+  ]
+}

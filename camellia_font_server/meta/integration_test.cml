@@ -1,0 +1,21 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+{
+    include: [
+        "//src/sys/test_runners/rust/default.shard.cml",
+        "sys/component/realm_builder.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        binary: "bin/camellia_font_server_integration_test",
+    },
+    offer: [
+        // K4d: the server keeps installed fonts in /data.
+        {
+            storage: "data",
+            from: "parent",
+            to: "#realm_builder",
+        },
+    ],
+}

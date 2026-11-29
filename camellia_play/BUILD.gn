@@ -1,0 +1,77 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+import("//src/camellia/camellia_apps/camellia_app_package.gni")
+
+rustc_binary("camellia_play_bin") {
+  output_name = "camellia_play"
+  edition = "2024"
+  source_root = "src/main.rs"
+  with_unit_tests = true
+  sources = [ "src/main.rs" ]
+  deps = [
+    ":camellia_play_config_lib",
+    "//sdk/rust/zx",
+    "//src/camellia/fidl/camellia.media.playback:camellia.media.playback_rust",
+    "//src/camellia/winit_fuchsia_runtime",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-fs",
+    "//src/lib/fuchsia-hyper",
+    "//src/lib/ui/fuchsia-scenic",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:http-body-util",
+    "//third_party/rust_crates:hyper",
+    "//third_party/rust_crates:libcosmic",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_component_manifest("camellia_play_manifest") {
+  component_name = "camellia_play"
+  manifest = "meta/camellia_play.cml"
+}
+
+fuchsia_structured_config_rust_lib("camellia_play_config_lib") {
+  name = "camellia_play_config"
+  cm_label = ":camellia_play_manifest"
+}
+
+fuchsia_structured_config_values("camellia_play_default_values") {
+  cm_label = ":camellia_play_manifest"
+  values_source = "config/default_values.json5"
+}
+
+resource("sample_video") {
+  sources = [ "//prebuilt/test_data/media/third_party/chromium_media_test_data/bear-1280x720.mp4" ]
+  outputs = [ "data/sample.mp4" ]
+}
+
+fuchsia_component("camellia_play_component") {
+  cm_label = ":camellia_play_manifest"
+  deps = [
+    ":camellia_play_bin",
+    ":camellia_play_default_values",
+  ]
+}
+
+camellia_app_package("camellia_play_pkg") {
+  # P0/P1: a cache package in Camellia's repository, with its metadata and
+  # icon (data/app.ron, data/icon.svg; documentation/p1_app_metadata.md).
+  app_metadata = "app.ron"
+  app_icon = "icon.svg"
+  package_name = "camellia_play"
+  deps = [
+    ":camellia_play_component",
+    ":sample_video",
+  ]
+}
+
+fuchsia_unittest_package("camellia_play_tests") {
+  deps = [ ":camellia_play_bin_test" ]
+}

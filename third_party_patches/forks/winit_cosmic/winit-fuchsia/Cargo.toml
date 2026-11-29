@@ -1,0 +1,18 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+[package]
+description = "Winit's Fuchsia backend (Camellia)."
+edition = "2024"
+license = "Apache-2.0"
+name = "winit-fuchsia"
+repository = "https://github.com/rust-windowing/winit"
+rust-version = "1.85"
+version = "0.31.0-beta.2"
+
+[dependencies]
+dpi = { version = "0.1.2", path = "../dpi" }
+rwh_06 = { version = "0.6", package = "raw-window-handle", features = ["std"] }
+tracing = { version = "0.1.40", default-features = false }
+winit-core = { version = "=0.31.0-beta.2", path = "../winit-core" }

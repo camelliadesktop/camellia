@@ -1,0 +1,44 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// E5: the notification daemon. One static session child, no view, no
+// storage: the history is session-scoped by design, and (U6) emptied when
+// the account changes. `Notifier` is
+// unprivileged and goes to every application; `Notifications` goes to the
+// shell only.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_notifications",
+    },
+    capabilities: [
+        {
+            protocol: [
+                "camellia.notifications.Notifications",
+                "camellia.notifications.Notifier",
+            ],
+        },
+    ],
+    use: [
+        // U6: who is logged in, to forget everything when that changes.
+        // Optional: a test realm without accounts keeps one history.
+        {
+            protocol: "camellia.accounts.SessionObserver",
+            availability: "optional",
+        },
+    ],
+    expose: [
+        {
+            protocol: [
+                "camellia.notifications.Notifications",
+                "camellia.notifications.Notifier",
+            ],
+            from: "self",
+        },
+    ],
+}

@@ -1,0 +1,73 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// G3: the settings and theme provider. One session child, one /data, one
+// writer. `Config` is unprivileged and goes to whoever reads the window
+// manager's configuration; `ConfigManager` goes only to the settings app.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_settings",
+    },
+    capabilities: [
+        {
+            protocol: [
+                "camellia.settings.AssociationsManager",
+                "camellia.settings.Config",
+                "camellia.settings.ConfigManager",
+                "camellia.settings.Library",
+                "camellia.settings.LibraryManager",
+
+                // U6: `Theme` from the machine's layer only (the greeter).
+                "camellia.settings.MachineTheme",
+                "camellia.settings.Theme",
+                "camellia.settings.ThemeManager",
+            ],
+        },
+    ],
+    use: [
+        // The overrides store (`/data/config.ron`).
+        {
+            storage: "data",
+            path: "/data",
+        },
+
+        // U6: the logged-in account's directory (`state/system/settings` on
+        // its volume, opened at each login), and who that is. Optional: a
+        // test realm without accounts serves the machine's settings only.
+        {
+            // P1: the applications the store has pinned, each with its own
+            // metadata; the library is composed from them and apps.ron.
+            // Optional: without a store the library is apps.ron alone.
+            protocol: "camellia.apps.PackagedApps",
+            availability: "optional",
+        },
+        {
+            protocol: [
+                "camellia.accounts.SessionObserver",
+                "camellia.accounts.UserState",
+            ],
+            availability: "optional",
+        },
+    ],
+    expose: [
+        {
+            protocol: [
+                "camellia.settings.AssociationsManager",
+                "camellia.settings.Config",
+                "camellia.settings.ConfigManager",
+                "camellia.settings.Library",
+                "camellia.settings.LibraryManager",
+                "camellia.settings.MachineTheme",
+                "camellia.settings.Theme",
+                "camellia.settings.ThemeManager",
+            ],
+            from: "self",
+        },
+    ],
+}

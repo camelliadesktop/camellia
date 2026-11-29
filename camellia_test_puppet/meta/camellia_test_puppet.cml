@@ -1,0 +1,73 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// T5: the test puppet. The same capability surface as an ordinary libcosmic
+// element (cosmic_hello_app), so a test exercises the product's client path.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_test_puppet",
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        {
+            protocol: [
+                "camellia.window.WindowGeometryRegistry",
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+        {
+            protocol: [
+                "camellia.settings.Theme",
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+                "fuchsia.tracing.provider.Registry",
+            ],
+            availability: "optional",
+        },
+
+        // T5a: where the puppet's commands come from -- the test realm's
+        // own server. Optional: a realm whose case sends no commands may
+        // leave it unrouted.
+        {
+            protocol: [ "camellia.test.puppet.Controller" ],
+            availability: "optional",
+        },
+
+        // S3.4: the system file chooser, when the realm has one.
+        {
+            protocol: [ "camellia.files.FileChooser" ],
+            availability: "optional",
+        },
+
+        // S3.5: the puppet's own folder, at an app's `/documents`, which
+        // the runtime offers the chooser.
+        {
+            storage: "tmp",
+            path: "/documents",
+        },
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

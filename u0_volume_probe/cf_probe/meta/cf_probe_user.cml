@@ -1,0 +1,56 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// U0 phase 2: stands in for U4's camellia_user_session, a DYNAMIC child.
+// Everything it gets from the user volume arrives by dynamic offer:
+// `user_root` (rw) and `user_files_ro` (the `files` subdir, r*). Its
+// `data` storage is backed by `user_root`, and `#elements` (as in
+// camellia_session) gets it.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/cf-probe",
+        args: [ "user" ],
+    },
+    collections: [
+        {
+            name: "elements",
+            durability: "transient",
+            persistent_storage: true,
+        },
+    ],
+    capabilities: [
+        {
+            storage: "data",
+            from: "parent",
+            subdir: "apps",
+            backing_dir: "user_root",
+            storage_id: "static_instance_id_or_moniker",
+        },
+    ],
+    use: [
+        {
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+        },
+        {
+            directory: "user_root",
+            rights: [ "rw*" ],
+            path: "/user_root",
+        },
+        {
+            directory: "user_files_ro",
+            rights: [ "r*" ],
+            path: "/user_files_ro",
+        },
+    ],
+    offer: [
+        {
+            storage: "data",
+            from: "self",
+            to: "#elements",
+        },
+    ],
+}

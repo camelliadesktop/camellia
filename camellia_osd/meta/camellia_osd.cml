@@ -1,0 +1,61 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// F5: the on-screen display for the volume keys, a shell surface (E6).
+// See //src/camellia/documentation/f5_audio_volume_osd.md.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_osd_bin",
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        {
+            protocol: [
+                "camellia.settings.Theme",
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+        {
+            // F5: the system volume (setui) and the volume keys (the input
+            // pipeline's media buttons). Optional: without them the OSD
+            // simply never shows.
+            protocol: [
+                "fuchsia.settings.Audio",
+                "fuchsia.ui.policy.DeviceListenerRegistry",
+            ],
+            availability: "optional",
+        },
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

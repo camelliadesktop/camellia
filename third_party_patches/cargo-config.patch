@@ -1,0 +1,31 @@
+diff --git a/third_party/rust_crates/.cargo/config.toml b/third_party/rust_crates/.cargo/config.toml
+index b298b0b1dec..3227b53b4d4 100644
+--- a/third_party/rust_crates/.cargo/config.toml
++++ b/third_party/rust_crates/.cargo/config.toml
+@@ -5,6 +5,26 @@ replace-with = "vendored-sources"
+ [source.vendored-sources]
+ directory = "./vendor"
+ 
++# Carmine: git sources that arrive transitively through optional/unenabled
++# features in the libcosmic graph (iced_accessibility -> accesskit; cryoglyph
++# is iced_wgpu's optional text renderer; smithay-clipboard is window_clipboard's
++# unix backend). Cargo records them in the lock regardless of feature state, so
++# cargo-gnaw needs them resolved to vendored sources inside the project root.
++[source.accesskit-cosmic-git]
++git = "https://github.com/wash2/accesskit"
++tag = "cosmic-0.14"
++replace-with = "vendored-sources"
++
++[source.smithay-clipboard-git]
++git = "https://github.com/pop-os/smithay-clipboard"
++tag = "sctk-0.20"
++replace-with = "vendored-sources"
++
++[source.cryoglyph-git]
++git = "https://github.com/iced-rs/cryoglyph.git"
++rev = "e429a025df36ab8145708acb309080ae3deec17a"
++replace-with = "vendored-sources"
++
+ # used to ensure consistency with other cargo workflows in-tree
+ [build]
+ target-dir = "../../out/cargo_target"

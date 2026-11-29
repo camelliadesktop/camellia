@@ -1,0 +1,201 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# Local developer overrides for Camellia. //local/ is gitignored by
+# Fuchsia by design, so a blessed copy lives at
+# //src/camellia/third_party_patches/local-BUILD.gn — re-copy it after
+# any operation that wipes /local/.
+#
+# Three override targets. `fx set --assembly-override` takes ONE per assembly,
+# so pick the one the build is for:
+#
+#   camellia_standalone  -- a device that boots into Camellia with every
+#                           Camellia package in base (the NUC; README.md §2a).
+#     fx set workbench_eng.x64 --balanced \
+#         --with //src/camellia --with //src/camellia:tests \
+#         --assembly-override=//local:camellia_standalone \
+#         --args=rust_cap_lints='"warn"' --cargo-toml-gen
+#
+#   camellia_live        -- a RAM-disk live USB image (H0b;
+#                           documentation/h0b_live_usb.md). Identical to
+#                           camellia_standalone except `netboot_mode = true`
+#                           embeds Fxfs as a STORAGE_RAMDISK inside the ZBI.
+#     fx --dir out/camellia-live set workbench_eng.x64 --balanced \
+#         --with //src/camellia \
+#         --assembly-override=//local:camellia_live \
+#         --args=rust_cap_lints='"warn"' --cargo-toml-gen
+#
+#   camellia_web_view    -- the (blocked) Chromium web view experiment.
+#     fx set workbench_eng.x64 --balanced \
+#         --with //src/lib/ui/carnelian:examples \
+#         --with //examples \
+#         --with //src/ui/examples \
+#         --with //src/camellia \
+#         --with //src/chromium:web_engine \
+#         --assembly-override=//local:camellia_web_view \
+#         --args=rust_cap_lints='"warn"' --cargo-toml-gen
+
+import("//build/assembly/developer_overrides.gni")
+
+# The shared base package list for standalone and live images lives in
+# Camellia's tree; adding a package there needs no change here.
+import("//src/camellia/base_packages.gni")
+
+# U0 spike: carries the data Fxfs container's `Volumes` + `volumes` from core
+# to session-manager (eng builds; see the shard's header and
+# //src/camellia/documentation/u0_encrypted_volumes_spike.md).
+_camellia_core_shards = [
+  {
+    name = "core"
+    components = [
+      {
+        component_name = "core"
+        shards = [
+          "//src/camellia/camellia_accounts/meta/camellia_volumes.core_shard.cml",
+
+          # P0 §4.5: pkg-cache's full resolver, for camellia_store.
+          "//src/camellia/camellia_store/meta/camellia_store.core_shard.cml",
+
+          # Chromium WebEngine (`context_provider.cm`) + tzdata-icu offer.
+          "//src/chromium/config/web_context_provider.core_shard.cml",
+          "//src/camellia/web_view_app/meta/camellia_chromium_extras.core_shard.cml",
+        ]
+      },
+    ]
+  },
+]
+
+# Injects chromium's `context_provider.cm` into the `/core` realm so that
+# `fuchsia.web.ContextProvider` is sourceable from the routing chain
+# (core → session-manager → session → elements → camellia_web_view_app).
+assembly_developer_overrides("camellia_web_view") {
+  # `//src/chromium:web_engine_pkg` has a visibility restriction that
+  # forbids `//local/*` from depending on it. The package is added to
+  # the universe set instead via `fx set --with //src/chromium:web_engine`
+  # — see this directory's BUILD.gn header for the full `fx set`
+  # invocation. Universe is sufficient because the core_shard's
+  # `children` entry resolves via pkg-resolver at runtime.
+  compiled_packages = [
+    {
+      name = "core"
+      components = [
+        {
+          component_name = "core"
+          shards = [
+            # Adds:
+            #   children: [{ name: "context_provider", url: ... }]
+            #   plus offers for config-data, root-ssl-certificates, feedback
+            #   protocols to that child.
+            "//src/chromium/config/web_context_provider.core_shard.cml",
+
+            # Supplements the chromium core shard by offering `tzdata-icu`
+            # from `#tzdata-provider` to `#context_provider`. The chromium
+            # shard omits this even though `web_instance_with_svc_directory`
+            # requires it; without this offer the per-Context web_instance
+            # child crashes on start with a software breakpoint.
+            "//src/camellia/web_view_app/meta/camellia_chromium_extras.core_shard.cml",
+          ]
+        },
+      ]
+    },
+  ]
+}
+
+# A standalone Camellia device (the NUC, H0a): Camellia's session is the one
+# session_manager starts at boot, and every Camellia package is in **base**,
+# so the device needs no `fx serve`. `--with` alone puts packages in the
+# universe set, which a device fetches from a package server on demand; this
+# checkout's `fx set` has no `--with-base`, so base comes from here. The
+# labels are package targets, not groups (assembly reads their manifests).
+# The web view is left out: it is blocked and needs Chromium from universe.
+#
+# T0 (2026-10-22): `with_synthetic_device_support` swaps the UI bundle for
+# the one that adds `core/ui/input-helper`, which exposes
+# `fuchsia.ui.test.input.Registry` (virtual keyboard and mouse) from
+# `core/ui`. `wm-ctl input` reaches it through `ffx component explore core/ui`;
+# nothing routes it into the session. Assembly ignores the flag on `user`
+# builds. See //src/camellia/documentation/t0_t1_scripted_input.md.
+assembly_developer_overrides("camellia_standalone") {
+  platform = {
+    ui = {
+      with_synthetic_device_support = true
+    }
+
+    # F5: setui serves its defaults (Accessibility, Intl, Privacy, Setup)
+    # plus Audio -- the system volume, persisted and re-applied at boot.
+    # See //src/camellia/documentation/f5_audio_volume_osd.md section 2.1.
+    setui = {
+      interface = "//src/camellia/session/config/setui_interfaces.json"
+    }
+
+    # P0a: pkg-cache's upgradable packages, the installed-app set. Routes
+    # fuchsia.pkg.PackageCache to the session (eng/userdebug only), where
+    # camellia_store calls SetUpgradableUrls at boot; until it does, no
+    # non-base package resolves. See
+    # //src/camellia/documentation/p0_software_delivery_spike.md.
+    software_delivery = {
+      enable_upgradable_packages = true
+
+      # P0b: Camellia is the update checker. The platform's
+      # system-update-checker reboots as soon as an update is staged;
+      # camellia_store stages it with the reboot held and asks the user.
+      # `product_provided` installs null-update-checker and keeps the
+      # system-update realm (the installer).
+      update_checker = "product_provided"
+    }
+  }
+  product = {
+    session = {
+      url = "fuchsia-pkg://fuchsia.com/camellia_session#meta/camellia_session.cm"
+    }  }
+  compiled_packages = _camellia_core_shards
+  base_packages = camellia_base_packages
+  cache_packages = camellia_cache_packages
+}
+
+# A RAM-disk live USB Camellia image (H0b): identical to `camellia_standalone`
+# plus `developer_only_options.netboot_mode = true`, which routes the
+# non-sparse Fxfs image into `fuchsia.zbi` as a compressed `STORAGE_RAMDISK`
+# item and configures fshost to mount it in RAM. See
+# //src/camellia/documentation/h0b_live_usb.md.
+assembly_developer_overrides("camellia_live") {
+  developer_only_options = {
+    netboot_mode = true
+  }
+  platform = {
+    ui = {
+      with_synthetic_device_support = true
+    }
+
+    # F5: setui serves its defaults (Accessibility, Intl, Privacy, Setup)
+    # plus Audio -- the system volume, persisted and re-applied at boot.
+    # See //src/camellia/documentation/f5_audio_volume_osd.md section 2.1.
+    setui = {
+      interface = "//src/camellia/session/config/setui_interfaces.json"
+    }
+
+    # P0a: pkg-cache's upgradable packages, the installed-app set. Routes
+    # fuchsia.pkg.PackageCache to the session (eng/userdebug only), where
+    # camellia_store calls SetUpgradableUrls at boot; until it does, no
+    # non-base package resolves. See
+    # //src/camellia/documentation/p0_software_delivery_spike.md.
+    software_delivery = {
+      enable_upgradable_packages = true
+
+      # P0b: Camellia is the update checker. The platform's
+      # system-update-checker reboots as soon as an update is staged;
+      # camellia_store stages it with the reboot held and asks the user.
+      # `product_provided` installs null-update-checker and keeps the
+      # system-update realm (the installer).
+      update_checker = "product_provided"
+    }
+  }
+  product = {
+    session = {
+      url = "fuchsia-pkg://fuchsia.com/camellia_session#meta/camellia_session.cm"
+    }  }
+  compiled_packages = _camellia_core_shards
+  base_packages = camellia_base_packages
+  cache_packages = camellia_cache_packages
+}

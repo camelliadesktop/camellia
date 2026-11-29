@@ -1,0 +1,42 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// S1: what an app sees of the user's files, but the media folders
+// (P7b: user_files.shard.cml adds them read-only, media_write.shard.cml
+// read-write for an app that declares a `.write` permission) (s0_files_design.md §4.2), for an
+// element manifest to include. `/documents` is the app's visible folder,
+// shown in Files under Application Data; `/media/*` are the shared folders,
+// read-only. The app's hidden folder is the usual `data` storage at `/data`,
+// declared by the app itself if it wants one.
+//
+// `documents` is required. Measured on FEMU (S1 §8): with an optional use,
+// in camellia_session, component_manager logs "Optional storage `documents`
+// was not available" at launch even though `ffx component route` resolves
+// it, and an open of /documents then hangs rather than failing. Required
+// costs nothing: every app runs in camellia_session, which always offers it
+// (elsewhere the app still starts; only the open fails, with a routing
+// error). The media folders (directories) stay optional.
+{
+    use: [
+        // S3.5: the system file chooser, for dialogs over these folders
+        // (libcosmic's `cosmic::dialog::file_chooser`; s3_file_chooser.md
+        // §4.13). Optional: a realm with no picker answers every dialog
+        // with an error, not a hang.
+        {
+            protocol: [ "camellia.files.FileChooser" ],
+            availability: "optional",
+        },
+
+        // B36: cut, copy and paste (b36_clipboard.md). Optional: an app in a
+        // realm without one gets an empty paste, logged once.
+        {
+            protocol: [ "camellia.clipboard.Clipboard" ],
+            availability: "optional",
+        },
+        {
+            storage: "documents",
+            path: "/documents",
+        },
+    ],
+}

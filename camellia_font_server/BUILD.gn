@@ -1,0 +1,394 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/dist/resource.gni")
+import("//build/rust/rustc_binary.gni")
+import("//build/rust/rustc_test.gni")
+import("//src/fonts/build/fonts.gni")
+
+# K4a: Camellia's font server. Design:
+# documentation/k4a_camellia_font_server.md.
+rustc_binary("bin") {
+  output_name = "camellia_font_server"
+  with_unit_tests = true
+  edition = "2024"
+
+  deps = [
+    "//sdk/fidl/fuchsia.fonts:fuchsia.fonts_rust",
+    "//sdk/fidl/fuchsia.fonts.experimental:fuchsia.fonts.experimental_rust",
+    "//sdk/fidl/fuchsia.intl:fuchsia.intl_rust",
+    "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/camellia_fonts",
+    "//src/camellia/camellia_session_client",
+    "//src/camellia/fidl/camellia.fonts:camellia.fonts_rust",
+    "//src/lib/diagnostics/inspect/runtime/rust",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fdio",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:cosmic-text",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:ron",
+    "//third_party/rust_crates:serde",
+  ]
+
+  sources = [
+    "src/catalog.rs",
+    "src/charset.rs",
+    "src/font_file.rs",
+    "src/groups.rs",
+    "src/index.rs",
+    "src/main.rs",
+    "src/matcher.rs",
+    "src/service.rs",
+    "src/store.rs",
+  ]
+
+  # catalog.rs's test parses the packaged catalog; font_file.rs's parses a
+  # real face.
+  inputs = [
+    "data/catalog.ron",
+    "//prebuilt/third_party/fonts/roboto/Roboto-Bold.ttf",
+  ]
+}
+
+# Files in the prebuilt font tree that the platform's open-fonts collection
+# leaves out (K4 §3). The v121 emoji is omitted: it is an older build of the
+# same family. K8 dropped NanumGothic and MotoyaLCedar (Plex and Noto cover
+# Korean and Japanese better).
+local_font_bundle("extras") {
+  asset_names = [
+    "Arimo-Bold.ttf",
+    "Arimo-BoldItalic.ttf",
+    "Arimo-Italic.ttf",
+    "Arimo-Regular.ttf",
+    "Cousine-Bold.ttf",
+    "Cousine-BoldItalic.ttf",
+    "Cousine-Italic.ttf",
+    "Cousine-Regular.ttf",
+    "Tinos-Bold.ttf",
+    "Tinos-BoldItalic.ttf",
+    "Tinos-Italic.ttf",
+    "Tinos-Regular.ttf",
+  ]
+}
+
+# Vendored OFL fonts the prebuilt tree does not have (fonts/SHA256SUMS). Noto
+# Sans (complete since K6c: Thin to Black, upright and italic) and its
+# Lao/Khmer/Myanmar/Sinhala siblings: github.com/notofonts, unhinted TTF
+# (fonts/OFL.txt). K4e: Open Sans, Noto Sans Mono and Fira Sans, byte-identical
+# to the copies libcosmic and iced used to embed in every application
+# (fonts/OFL-*.txt). K6: Inter (rsms/inter v4.1) as its two variable files,
+# family "Inter Variable", weight 100-900 (K6c), and the IBM Plex superfamily
+# (github.com/IBM/plex; one licence, fonts/OFL-IBMPlex.txt): Plex Sans 1.1.0 and
+# Plex Mono 2.5.0 complete -- Thin to Bold plus Text, each upright and italic
+# (K6b) -- Plex Sans Arabic, Hebrew, Devanagari and Thai 1.1.0 Light to Bold,
+# and Plex Sans JP 3.0.0, KR 1.1.0, SC 1.1.0 and TC 1.1.1 Regular and Bold as
+# unhinted CFF OpenType. The script families are camellia_fonts::companions
+# (K6a); see documentation/k6_plex_identity.md. K7a: the default library --
+# JetBrains Mono (the default monospace), Fira Code, Source Code Pro, Cascadia
+# Code, Source Sans 3, Fira Sans (complete; it replaces K4e's single older
+# Regular), Lato, Cantarell, IBM Plex Serif, Noto Serif, Source Serif 4,
+# Literata -- each with fonts/OFL-<Family>.txt. Variable files are renamed `-VF`
+# (upstream's `[wght]` brackets stay out of build paths); see
+# documentation/k7_font_library.md.
+resource("vendored") {
+  sources = [
+    "fonts/Cantarell-VF.otf",
+    "fonts/CascadiaCode-Italic-VF.ttf",
+    "fonts/CascadiaCode-VF.ttf",
+    "fonts/FiraCode-VF.ttf",
+    "fonts/FiraSans-Black.ttf",
+    "fonts/FiraSans-BlackItalic.ttf",
+    "fonts/FiraSans-Bold.ttf",
+    "fonts/FiraSans-BoldItalic.ttf",
+    "fonts/FiraSans-ExtraBold.ttf",
+    "fonts/FiraSans-ExtraBoldItalic.ttf",
+    "fonts/FiraSans-ExtraLight.ttf",
+    "fonts/FiraSans-ExtraLightItalic.ttf",
+    "fonts/FiraSans-Italic.ttf",
+    "fonts/FiraSans-Light.ttf",
+    "fonts/FiraSans-LightItalic.ttf",
+    "fonts/FiraSans-Medium.ttf",
+    "fonts/FiraSans-MediumItalic.ttf",
+    "fonts/FiraSans-Regular.ttf",
+    "fonts/FiraSans-SemiBold.ttf",
+    "fonts/FiraSans-SemiBoldItalic.ttf",
+    "fonts/FiraSans-Thin.ttf",
+    "fonts/FiraSans-ThinItalic.ttf",
+    "fonts/IBMPlexMono-Bold.ttf",
+    "fonts/IBMPlexMono-BoldItalic.ttf",
+    "fonts/IBMPlexMono-ExtraLight.ttf",
+    "fonts/IBMPlexMono-ExtraLightItalic.ttf",
+    "fonts/IBMPlexMono-Italic.ttf",
+    "fonts/IBMPlexMono-Light.ttf",
+    "fonts/IBMPlexMono-LightItalic.ttf",
+    "fonts/IBMPlexMono-Medium.ttf",
+    "fonts/IBMPlexMono-MediumItalic.ttf",
+    "fonts/IBMPlexMono-Regular.ttf",
+    "fonts/IBMPlexMono-SemiBold.ttf",
+    "fonts/IBMPlexMono-SemiBoldItalic.ttf",
+    "fonts/IBMPlexMono-Text.ttf",
+    "fonts/IBMPlexMono-TextItalic.ttf",
+    "fonts/IBMPlexMono-Thin.ttf",
+    "fonts/IBMPlexMono-ThinItalic.ttf",
+    "fonts/IBMPlexSans-Bold.ttf",
+    "fonts/IBMPlexSans-BoldItalic.ttf",
+    "fonts/IBMPlexSans-ExtraLight.ttf",
+    "fonts/IBMPlexSans-ExtraLightItalic.ttf",
+    "fonts/IBMPlexSans-Italic.ttf",
+    "fonts/IBMPlexSans-Light.ttf",
+    "fonts/IBMPlexSans-LightItalic.ttf",
+    "fonts/IBMPlexSans-Medium.ttf",
+    "fonts/IBMPlexSans-MediumItalic.ttf",
+    "fonts/IBMPlexSans-Regular.ttf",
+    "fonts/IBMPlexSans-SemiBold.ttf",
+    "fonts/IBMPlexSans-SemiBoldItalic.ttf",
+    "fonts/IBMPlexSans-Text.ttf",
+    "fonts/IBMPlexSans-TextItalic.ttf",
+    "fonts/IBMPlexSans-Thin.ttf",
+    "fonts/IBMPlexSans-ThinItalic.ttf",
+    "fonts/IBMPlexSansArabic-Bold.ttf",
+    "fonts/IBMPlexSansArabic-Light.ttf",
+    "fonts/IBMPlexSansArabic-Medium.ttf",
+    "fonts/IBMPlexSansArabic-Regular.ttf",
+    "fonts/IBMPlexSansArabic-SemiBold.ttf",
+    "fonts/IBMPlexSansDevanagari-Bold.ttf",
+    "fonts/IBMPlexSansDevanagari-Light.ttf",
+    "fonts/IBMPlexSansDevanagari-Medium.ttf",
+    "fonts/IBMPlexSansDevanagari-Regular.ttf",
+    "fonts/IBMPlexSansDevanagari-SemiBold.ttf",
+    "fonts/IBMPlexSansHebrew-Bold.ttf",
+    "fonts/IBMPlexSansHebrew-Light.ttf",
+    "fonts/IBMPlexSansHebrew-Medium.ttf",
+    "fonts/IBMPlexSansHebrew-Regular.ttf",
+    "fonts/IBMPlexSansHebrew-SemiBold.ttf",
+    "fonts/IBMPlexSansJP-Bold.otf",
+    "fonts/IBMPlexSansJP-Regular.otf",
+    "fonts/IBMPlexSansKR-Bold.otf",
+    "fonts/IBMPlexSansKR-Regular.otf",
+    "fonts/IBMPlexSansSC-Bold.otf",
+    "fonts/IBMPlexSansSC-Regular.otf",
+    "fonts/IBMPlexSansTC-Bold.otf",
+    "fonts/IBMPlexSansTC-Regular.otf",
+    "fonts/IBMPlexSansThai-Bold.ttf",
+    "fonts/IBMPlexSansThai-Light.ttf",
+    "fonts/IBMPlexSansThai-Medium.ttf",
+    "fonts/IBMPlexSansThai-Regular.ttf",
+    "fonts/IBMPlexSansThai-SemiBold.ttf",
+    "fonts/IBMPlexSerif-Bold.ttf",
+    "fonts/IBMPlexSerif-BoldItalic.ttf",
+    "fonts/IBMPlexSerif-ExtraLight.ttf",
+    "fonts/IBMPlexSerif-ExtraLightItalic.ttf",
+    "fonts/IBMPlexSerif-Italic.ttf",
+    "fonts/IBMPlexSerif-Light.ttf",
+    "fonts/IBMPlexSerif-LightItalic.ttf",
+    "fonts/IBMPlexSerif-Medium.ttf",
+    "fonts/IBMPlexSerif-MediumItalic.ttf",
+    "fonts/IBMPlexSerif-Regular.ttf",
+    "fonts/IBMPlexSerif-SemiBold.ttf",
+    "fonts/IBMPlexSerif-SemiBoldItalic.ttf",
+    "fonts/IBMPlexSerif-Text.ttf",
+    "fonts/IBMPlexSerif-TextItalic.ttf",
+    "fonts/IBMPlexSerif-Thin.ttf",
+    "fonts/IBMPlexSerif-ThinItalic.ttf",
+    "fonts/InterVariable-Italic.ttf",
+    "fonts/InterVariable.ttf",
+    "fonts/JetBrainsMono-Italic-VF.ttf",
+    "fonts/JetBrainsMono-VF.ttf",
+    "fonts/Lato-Black.ttf",
+    "fonts/Lato-BlackItalic.ttf",
+    "fonts/Lato-Bold.ttf",
+    "fonts/Lato-BoldItalic.ttf",
+    "fonts/Lato-ExtraBold.ttf",
+    "fonts/Lato-ExtraBoldItalic.ttf",
+    "fonts/Lato-ExtraLight.ttf",
+    "fonts/Lato-ExtraLightItalic.ttf",
+    "fonts/Lato-Italic.ttf",
+    "fonts/Lato-Light.ttf",
+    "fonts/Lato-LightItalic.ttf",
+    "fonts/Lato-Medium.ttf",
+    "fonts/Lato-MediumItalic.ttf",
+    "fonts/Lato-Regular.ttf",
+    "fonts/Lato-SemiBold.ttf",
+    "fonts/Lato-SemiBoldItalic.ttf",
+    "fonts/Lato-Thin.ttf",
+    "fonts/Lato-ThinItalic.ttf",
+    "fonts/Literata-Italic-VF.ttf",
+    "fonts/Literata-VF.ttf",
+    "fonts/NotoSans-Black.ttf",
+    "fonts/NotoSans-BlackItalic.ttf",
+    "fonts/NotoSans-Bold.ttf",
+    "fonts/NotoSans-BoldItalic.ttf",
+    "fonts/NotoSans-ExtraBold.ttf",
+    "fonts/NotoSans-ExtraBoldItalic.ttf",
+    "fonts/NotoSans-ExtraLight.ttf",
+    "fonts/NotoSans-ExtraLightItalic.ttf",
+    "fonts/NotoSans-Italic.ttf",
+    "fonts/NotoSans-Light.ttf",
+    "fonts/NotoSans-LightItalic.ttf",
+    "fonts/NotoSans-Medium.ttf",
+    "fonts/NotoSans-MediumItalic.ttf",
+    "fonts/NotoSans-Regular.ttf",
+    "fonts/NotoSans-SemiBold.ttf",
+    "fonts/NotoSans-SemiBoldItalic.ttf",
+    "fonts/NotoSans-Thin.ttf",
+    "fonts/NotoSans-ThinItalic.ttf",
+    "fonts/NotoSansKhmer-Bold.ttf",
+    "fonts/NotoSansKhmer-Regular.ttf",
+    "fonts/NotoSansLao-Bold.ttf",
+    "fonts/NotoSansLao-Regular.ttf",
+    "fonts/NotoSansMono-Bold.ttf",
+    "fonts/NotoSansMono-Regular.ttf",
+    "fonts/NotoSansMyanmar-Bold.ttf",
+    "fonts/NotoSansMyanmar-Regular.ttf",
+    "fonts/NotoSansSinhala-Bold.ttf",
+    "fonts/NotoSansSinhala-Regular.ttf",
+    "fonts/NotoSerif-Black.ttf",
+    "fonts/NotoSerif-BlackItalic.ttf",
+    "fonts/NotoSerif-Bold.ttf",
+    "fonts/NotoSerif-BoldItalic.ttf",
+    "fonts/NotoSerif-ExtraBold.ttf",
+    "fonts/NotoSerif-ExtraBoldItalic.ttf",
+    "fonts/NotoSerif-ExtraLight.ttf",
+    "fonts/NotoSerif-ExtraLightItalic.ttf",
+    "fonts/NotoSerif-Italic.ttf",
+    "fonts/NotoSerif-Light.ttf",
+    "fonts/NotoSerif-LightItalic.ttf",
+    "fonts/NotoSerif-Medium.ttf",
+    "fonts/NotoSerif-MediumItalic.ttf",
+    "fonts/NotoSerif-Regular.ttf",
+    "fonts/NotoSerif-SemiBold.ttf",
+    "fonts/NotoSerif-SemiBoldItalic.ttf",
+    "fonts/NotoSerif-Thin.ttf",
+    "fonts/NotoSerif-ThinItalic.ttf",
+    "fonts/OpenSans-Bold.ttf",
+    "fonts/OpenSans-ExtraBold.ttf",
+    "fonts/OpenSans-Light.ttf",
+    "fonts/OpenSans-Regular.ttf",
+    "fonts/OpenSans-Semibold.ttf",
+    "fonts/SourceCodePro-Italic-VF.ttf",
+    "fonts/SourceCodePro-VF.ttf",
+    "fonts/SourceSans3-Italic-VF.ttf",
+    "fonts/SourceSans3-VF.ttf",
+    "fonts/SourceSerif4-Italic-VF.ttf",
+    "fonts/SourceSerif4-VF.ttf",
+  ]
+  outputs = [ "data/assets/{{source_file_part}}" ]
+}
+
+resource("catalog") {
+  sources = [ "data/catalog.ron" ]
+  outputs = [ "data/catalog.ron" ]
+}
+
+# The whole collection: the platform families (the same blobs base already
+# holds, so no second copy on disk), the extras and the vendored files. K8
+# leaves out the platform's Droid fonts and its Latin-only demo fonts
+# (Alegreya Sans SC, Cutive Mono, Quintessential, Short Stack);
+# documentation/k8_font_curation.md.
+group("collection") {
+  deps = [
+    ":extras",
+    ":vendored",
+    "//src/fonts/collections:material-icons-local",
+    "//src/fonts/collections:noto-color-emoji-local",
+    "//src/fonts/collections:noto-sans-cjk-local",
+    "//src/fonts/collections:noto-sans-local",
+    "//src/fonts/collections:noto-serif-cjk-local",
+    "//src/fonts/collections:roboto-local",
+    "//src/fonts/collections:roboto-mono-local",
+    "//src/fonts/collections:roboto-slab-local",
+  ]
+}
+
+fuchsia_component("component") {
+  manifest = "meta/camellia_font_server.cml"
+  component_name = "camellia_font_server"
+  deps = [
+    ":bin",
+    ":catalog",
+    ":collection",
+  ]
+}
+
+fuchsia_package("camellia_font_server_pkg") {
+  package_name = "camellia_font_server"
+  deps = [ ":component" ]
+}
+
+fuchsia_unittest_package("camellia_font_server_unittests") {
+  deps = [ ":bin_test" ]
+}
+
+# Integration test: the real server, with its real collection, in a test
+# realm (design doc §6).
+rustc_test("integration_bin") {
+  output_name = "camellia_font_server_integration_test"
+  edition = "2024"
+  source_root = "tests/integration.rs"
+  sources = [ "tests/integration.rs" ]
+  inputs = [ "data/catalog.ron" ]
+  deps = [
+    "//sdk/fidl/fuchsia.fonts:fuchsia.fonts_rust",
+    "//sdk/fidl/fuchsia.fonts.experimental:fuchsia.fonts.experimental_rust",
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/camellia_fonts",
+    "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
+    "//src/camellia/fidl/camellia.fonts:camellia.fonts_rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-component-test",
+    "//src/lib/fuchsia-fs",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:cosmic-text",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:ron",
+    "//third_party/rust_crates:serde",
+  ]
+}
+
+# K4d: an OFL font that is not in the collection (testdata/OFL-Lobster.txt),
+# and one that is (to prove a bundled family cannot be shadowed).
+resource("integration_testdata") {
+  testonly = true
+  sources = [
+    "fonts/NotoSans-Regular.ttf",
+    "testdata/Lobster-Regular.ttf",
+  ]
+  outputs = [ "data/testdata/{{source_file_part}}" ]
+}
+
+fuchsia_test_component("integration_component") {
+  component_name = "camellia_font_server_integration_test"
+  manifest = "meta/integration_test.cml"
+  deps = [
+    ":integration_bin",
+    ":integration_testdata",
+  ]
+}
+
+fuchsia_test_package("camellia_font_server_integration_tests") {
+  test_components = [ ":integration_component" ]
+  subpackages = [ ":camellia_font_server_pkg" ]
+}
+
+group("tests") {
+  testonly = true
+  deps = [
+    ":camellia_font_server_integration_tests",
+    ":camellia_font_server_unittests",
+  ]
+}

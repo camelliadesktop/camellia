@@ -1,0 +1,31 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// H7: restarts the window manager when it dies and relaunches the apps that
+// were open. See //src/camellia/documentation/h7_wm_restart.md.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_supervisor",
+    },
+    use: [
+        {
+            // The window manager's `fuchsia.component.Binder`: connecting
+            // starts it, and the channel closes when it stops.
+            protocol: "camellia_wm.Binder",
+        },
+        {
+            // Only `WatchWindows`: which apps were open.
+            protocol: "camellia.window.WindowManager",
+        },
+        {
+            // Relaunching them, through the app host.
+            protocol: "camellia.apps.Launcher",
+        },
+    ],
+}

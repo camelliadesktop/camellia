@@ -1,0 +1,143 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// S1: the test root plays camellia_session. `#files` is the real
+// camellia_files_service; the storage and directory routes into
+// `#elements` are the session's, line for line (session/meta/camellia_session.cml).
+{
+    include: [
+        "//src/sys/test_runners/rust/default.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        binary: "bin/camellia_files_service_test",
+    },
+    children: [
+        {
+            name: "files",
+            url: "#meta/camellia_files_service.cm",
+        },
+
+        // S2: stands in for the app host; uses the documents it is given.
+        {
+            name: "checker",
+            url: "#meta/files_checker.cm",
+        },
+    ],
+    collections: [
+        {
+            name: "elements",
+            durability: "transient",
+            persistent_storage: true,
+        },
+    ],
+    capabilities: [
+        {
+            storage: "user_app_data",
+            from: "#files",
+            backing_dir: "app_data",
+            storage_id: "static_instance_id_or_moniker",
+        },
+        {
+            storage: "user_documents",
+            from: "#files",
+            backing_dir: "app_documents",
+            storage_id: "static_instance_id_or_moniker",
+        },
+    ],
+    use: [
+        {
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+        },
+
+        // The root looks at the layout and plants a file in Music, as the
+        // Files app will.
+        {
+            directory: "user_root",
+            from: "#files",
+            rights: [ "rw*" ],
+            path: "/user_root",
+        },
+
+        // S2: the privileged entry point, and what the checker found.
+        {
+            protocol: [
+                "camellia.files.OpenWith",
+                "camellia.files.Trash",
+            ],
+            from: "#files",
+        },
+
+        // S6a: the Trash's items, as the Files app sees them.
+        {
+            directory: "trash",
+            from: "#files",
+            rights: [ "r*" ],
+            path: "/trash",
+        },
+        {
+            directory: "reports",
+            from: "#checker",
+            rights: [ "r*" ],
+            path: "/reports",
+        },
+    ],
+    offer: [
+        {
+            protocol: "camellia.apps.Launcher",
+            from: "#checker",
+            to: "#files",
+        },
+        {
+            storage: "tmp",
+            from: "parent",
+            to: "#checker",
+        },
+        {
+            // U4: the user's volume root.
+            directory: "volume",
+            from: "#checker",
+            as: "user_root",
+            to: "#files",
+            rights: [ "rw*" ],
+        },
+        {
+            storage: "user_app_data",
+            from: "self",
+            as: "data",
+            to: "#elements",
+        },
+        {
+            storage: "user_documents",
+            from: "self",
+            as: "documents",
+            to: "#elements",
+        },
+        {
+            directory: "user_root",
+            from: "#files",
+            as: "media_music",
+            to: "#elements",
+            rights: [ "r*" ],
+            subdir: "files/Music",
+        },
+        {
+            directory: "user_root",
+            from: "#files",
+            as: "media_pictures",
+            to: "#elements",
+            rights: [ "r*" ],
+            subdir: "files/Pictures",
+        },
+        {
+            directory: "user_root",
+            from: "#files",
+            as: "media_videos",
+            to: "#elements",
+            rights: [ "r*" ],
+            subdir: "files/Videos",
+        },
+    ],
+}

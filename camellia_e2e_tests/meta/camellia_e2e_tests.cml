@@ -1,0 +1,42 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+{
+    include: [
+        "//src/sys/test_runners/rust/default.shard.cml",
+        "inspect/client.shard.cml",
+        "sys/component/realm_builder.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        binary: "bin/camellia_e2e_tests",
+    },
+    use: [
+        // To read the window manager's Inspect tree, which is how a case
+        // waits on what the WM has handled (T2's facts, read in-process).
+        { protocol: "fuchsia.diagnostics.ArchiveAccessor" },
+    ],
+    offer: [
+        // What the test UI stack's Scenic needs from outside the realm, as
+        // in //src/ui/testing/context.
+        {
+            protocol: [
+                "fuchsia.scheduler.RoleManager",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.vulkan.loader.Loader",
+            ],
+            from: "parent",
+            to: "#realm_builder",
+        },
+        {
+            storage: [
+                "data",
+                "tmp",
+            ],
+            from: "parent",
+            to: "#realm_builder",
+        },
+    ],
+}

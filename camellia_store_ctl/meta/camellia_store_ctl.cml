@@ -1,0 +1,23 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// P0 step 3: the namespace `store-ctl` runs in (see src/main.rs). Never
+// eager; the component's own program is the same binary with no arguments,
+// which prints usage and exits.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/store-ctl",
+    },
+    use: [
+        {
+            protocol: [
+                "camellia.apps.Apps",
+                "camellia.apps.Catalog",
+                "camellia.apps.Installer",
+            ],
+        },
+    ],
+}

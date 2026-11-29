@@ -1,0 +1,48 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("camellia_dock_bin") {
+  edition = "2024"
+  source_root = "src/main.rs"
+  with_unit_tests = true
+  sources = [
+    "src/main.rs",
+    "src/model.rs",
+    "src/motion.rs",
+    "src/settings.rs",
+  ]
+  deps = [
+    "//src/camellia/camellia_apps",
+    "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
+    "//src/camellia/winit_fuchsia_runtime",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:libcosmic",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:ron",
+    "//third_party/rust_crates:serde",
+  ]
+}
+
+fuchsia_component("camellia_dock_component") {
+  component_name = "camellia_dock"
+  manifest = "meta/camellia_dock.cml"
+  deps = [ ":camellia_dock_bin" ]
+}
+
+fuchsia_package("camellia_dock") {
+  package_name = "camellia_dock"
+  deps = [ ":camellia_dock_component" ]
+}
+
+fuchsia_unittest_package("camellia_dock_tests") {
+  deps = [ ":camellia_dock_bin_test" ]
+}

@@ -1,0 +1,4 @@
+# Failure artifacts and --probe output: regenerated on every run, never reviewed
+# in a diff. The goldens themselves are checked in; these are not.
+failures/
+__pycache__/

@@ -1,0 +1,47 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// B8 golden harness theme store. Installed as the settings provider's
+// `theme.ron` for the duration of a run and removed afterwards.
+//
+// The goldens were captured under libcosmic's stock cosmic-dark, and since
+// 2026-09-13 the packaged default is `camellia-dark` (G5) -- a different
+// palette. The harness pins the pair the goldens know, so a golden keeps
+// measuring the renderer (corners, text, shadows, rings) rather than the
+// palette of the day.
+//
+// The extension is pinned too, at the values the goldens were captured under:
+// since 2026-09-27 the packaged desktop colour is a deep slate (#0d1011), and
+// a drop shadow is multiplicative darkening -- nearly invisible over it (C3
+// section 10) -- so the shadow crops would stop being able to catch a shadow
+// regression. The mid grey keeps them measuring.
+(
+    dark: "cosmic-dark",
+    light: "cosmic-light",
+    prefer_dark: true,
+    // C13: the extension is per mode; both halves pin the same values.
+    ext: (
+        dark: (
+            shadow: (
+                margin: 24,
+                offset_y: 4,
+                opacity_focused: 0.72,
+                opacity_unfocused: 0.55,
+                color: (r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+            ),
+            desktop_bg: Some((r: 0.5019608, g: 0.5019608, b: 0.5019608, a: 1.0)),
+        ),
+        light: (
+            shadow: (
+                margin: 24,
+                offset_y: 4,
+                opacity_focused: 0.72,
+                opacity_unfocused: 0.55,
+                color: (r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+            ),
+            desktop_bg: Some((r: 0.5019608, g: 0.5019608, b: 0.5019608, a: 1.0)),
+        ),
+        bar_menu_gap: 6,
+    ),
+)

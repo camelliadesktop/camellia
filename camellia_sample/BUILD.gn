@@ -1,0 +1,16 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# P3: "Sample", the repository-only app: offered by the catalogue, in neither
+# base nor cache, so a user installs it from the store. It is the Counter's
+# component under its own id and listing; the acceptance app of P3
+# (documentation/p3_store_per_account.md section 6).
+
+import("//src/camellia/camellia_apps/camellia_app_package.gni")
+
+camellia_app_package("camellia_sample") {
+  app_metadata = "app.ron"
+  app_icon = "icon.svg"
+  deps = [ "//src/camellia/hello_world_app:hello_world_app_component" ]
+}

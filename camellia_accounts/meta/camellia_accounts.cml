@@ -1,0 +1,155 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// U2: local accounts on per-user encrypted Fxfs volumes. See
+// //src/camellia/documentation/u1_accounts_design.md and u2_accounts_daemon.md.
+//
+// The only Camellia component that holds the data container's `Volumes`
+// and `volumes` directory: both reach every volume in the container, so
+// they must never be offered further.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "inspect/offer.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_accounts",
+
+        // U4: a stop locks the unlocked volume first (accounts.rs on_stop).
+        lifecycle: { stop_event: "notify" },
+    },
+
+    // One `fxfs-crypt` per unlocked account (one at a time): the volume's
+    // keys live there, never in this process, and destroying the child is
+    // what drops them.
+    collections: [
+        {
+            name: "crypt",
+            durability: "transient",
+        },
+    ],
+    capabilities: [
+        {
+            protocol: [
+                "camellia.accounts.AccountManager",
+                "camellia.accounts.Greeter",
+                "camellia.accounts.Session",
+                "camellia.accounts.SessionObserver",
+
+                // U6: one name per system component's directory
+                // (`volume.rs::SYSTEM_STATE`), each routed to it alone.
+                "camellia.accounts.UserState.clock",
+                "camellia.accounts.UserState.fonts",
+                "camellia.accounts.UserState.settings",
+                "camellia.accounts.UserState.store",
+                "camellia.accounts.UserState.wm",
+            ],
+        },
+        {
+            // The unlocked account's volume root; opens fail while no one
+            // is logged in.
+            directory: "user_root",
+            rights: [ "rw*" ],
+            path: "/user_root",
+        },
+    ],
+    use: [
+        {
+            // Only eng builds route these this far (u0 §6.3).
+            protocol: "fuchsia.fs.startup.Volumes",
+            availability: "optional",
+        },
+        {
+            directory: "volumes",
+            rights: [ "rw*" ],
+            path: "/volumes",
+            availability: "optional",
+        },
+        {
+            // accounts.json and attempts.json. Required: an optional
+            // storage use is not served in the session (S1 §8).
+            storage: "data",
+            path: "/data",
+        },
+        {
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+        },
+        {
+            // U4: never called. Using it from `#crypt` makes this component
+            // depend on its crypt children, so the framework stops it before
+            // them and `on_stop` can still shut the volume down with its keys
+            // (fshost routes it to fxfs for the same reason).
+            service: "fuchsia.fxfs.CryptService",
+            from: "#crypt",
+        },
+        {
+            // U4: the session's Realm, to create and destroy the user layer
+            // (`user:session`). Optional: a test realm runs without one.
+            protocol: "camellia.session.Realm",
+            availability: "optional",
+        },
+        {
+            // U4: logout asks the apps to close first (`CloseApps` only).
+            protocol: "camellia.window.WindowManager",
+            availability: "optional",
+        },
+        {
+            // F7: `Session.Shutdown` restarts or powers off the device once
+            // the session has ended. The only holder in the session.
+            // Optional: a test realm without it answers `INTERNAL`.
+            protocol: "fuchsia.hardware.power.statecontrol.Admin",
+            availability: "optional",
+        },
+        {
+            // F3: the power button. The daemon sets its action to ignore
+            // and publishes presses (`Session.WatchPowerButton`), so a press
+            // asks instead of powering off. The session's only holder.
+            // Optional: without it the button does what the platform says.
+            protocol: "fuchsia.power.button.Monitor",
+            availability: "optional",
+        },
+    ],
+    expose: [
+        {
+            protocol: [
+                "camellia.accounts.AccountManager",
+                "camellia.accounts.Greeter",
+                "camellia.accounts.Session",
+                "camellia.accounts.SessionObserver",
+                "camellia.accounts.UserState.clock",
+                "camellia.accounts.UserState.fonts",
+                "camellia.accounts.UserState.settings",
+                "camellia.accounts.UserState.store",
+                "camellia.accounts.UserState.wm",
+            ],
+            from: "self",
+        },
+        {
+            directory: "user_root",
+            from: "self",
+        },
+    ],
+    config: {
+        // Argon2id cost (u1 §3.1); values below the floor in code are
+        // raised to it.
+        kdf_memory_kib: { type: "uint32" },
+        kdf_iterations: { type: "uint32" },
+        kdf_parallelism: { type: "uint32" },
+
+        // U4: the user layer created at login, and this component's own
+        // name in the session (the source of its dynamic offer). An empty
+        // URL creates no layer.
+        user_layer_url: {
+            type: "string",
+            max_size: 256,
+        },
+        self_name: {
+            type: "string",
+            max_size: 64,
+        },
+    },
+}

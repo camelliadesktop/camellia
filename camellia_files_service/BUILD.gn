@@ -1,0 +1,143 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# S1: the user root and its layout, exposed to camellia_session as
+# `user_root`. See //src/camellia/documentation/s1_files_service.md.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+import("//build/rust/rustc_test.gni")
+
+rustc_binary("bin") {
+  output_name = "camellia_files_service"
+  edition = "2024"
+  with_unit_tests = true
+  sources = [
+    "src/app_folders.rs",
+    "src/app_storage.rs",
+    "src/document.rs",
+    "src/layout.rs",
+    "src/main.rs",
+    "src/trash.rs",
+  ]
+  deps = [
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/camellia_apps:schema",
+    "//src/camellia/camellia_hanging_get",
+    "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+    "//src/camellia/fidl/camellia.files:camellia.files_rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-fs",
+    "//src/storage/lib/vfs/rust:vfs",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:ron",
+    "//third_party/rust_crates:serde",
+  ]
+}
+
+fuchsia_component("component") {
+  manifest = "meta/camellia_files_service.cml"
+  component_name = "camellia_files_service"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_files_service_pkg") {
+  package_name = "camellia_files_service"
+  deps = [ ":component" ]
+}
+
+fuchsia_unittest_package("camellia_files_service_unittests") {
+  manifest = "meta/unittests.cml"
+  deps = [ ":bin_test" ]
+}
+
+# Hermetic: the real service, wired as the session wires it, and a probe app.
+rustc_binary("probe_bin") {
+  testonly = true
+  output_name = "files-probe"
+  edition = "2024"
+  source_root = "tests/src/probe.rs"
+  sources = [ "tests/src/probe.rs" ]
+  deps = [ "//src/lib/fuchsia" ]
+}
+
+fuchsia_component("probe_app") {
+  testonly = true
+  manifest = "tests/meta/files_probe_app.cml"
+  component_name = "files_probe_app"
+  deps = [ ":probe_bin" ]
+}
+
+rustc_binary("checker_bin") {
+  testonly = true
+  output_name = "files-checker"
+  edition = "2024"
+  source_root = "tests/src/checker.rs"
+  sources = [ "tests/src/checker.rs" ]
+  deps = [
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+    "//src/camellia/fidl/camellia.files:camellia.files_rust",
+    "//src/lib/fdio/rust:fdio",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-fs",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+  ]
+}
+
+fuchsia_component("checker") {
+  testonly = true
+  manifest = "tests/meta/files_checker.cml"
+  component_name = "files_checker"
+  deps = [ ":checker_bin" ]
+}
+
+rustc_test("files_test") {
+  output_name = "camellia_files_service_test"
+  edition = "2024"
+  source_root = "tests/src/test.rs"
+  sources = [ "tests/src/test.rs" ]
+  deps = [
+    "//sdk/fidl/fuchsia.component:fuchsia.component_rust",
+    "//sdk/fidl/fuchsia.component.decl:fuchsia.component.decl_rust",
+    "//src/camellia/fidl/camellia.files:camellia.files_rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+  ]
+}
+
+fuchsia_test_component("files_test_component") {
+  manifest = "tests/meta/files_test.cml"
+  component_name = "files_test"
+  deps = [ ":files_test" ]
+}
+
+fuchsia_test_package("camellia_files_service_tests") {
+  test_components = [ ":files_test_component" ]
+  deps = [
+    ":checker",
+    ":component",
+    ":probe_app",
+  ]
+}
+
+group("tests") {
+  testonly = true
+  deps = [
+    ":camellia_files_service_tests",
+    ":camellia_files_service_unittests",
+  ]
+}

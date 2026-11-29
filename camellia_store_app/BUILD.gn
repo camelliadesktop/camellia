@@ -1,0 +1,59 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# P5: the Store application (documentation/p5_store_app.md). Launched by the
+# window manager into its privileged collection (WindowManager.OpenStore),
+# the only place camellia.apps.Installer and Catalog are offered. A base
+# package: part of the system.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+import("//src/camellia/render/render_backend.gni")
+
+# W5 (documentation/w0_w3a_wgpu_backend.md §13): cpu+gpu -- the GPU first,
+# tiny-skia if no Vulkan device can be opened at start.
+camellia_cosmic_stack("cosmic") {
+  render_backend = "cpu_gpu"
+}
+
+rustc_binary("camellia_store_app_bin") {
+  # W5: never the cpu stack as well (render_backend.gni).
+  assert_no_deps = camellia_cpu_stack_targets
+  edition = "2024"
+  source_root = "src/main.rs"
+  with_unit_tests = true
+  sources = [
+    "src/client.rs",
+    "src/main.rs",
+    "src/model.rs",
+  ]
+  deps = [
+    # W5: drawn with wgpu, falling back to tiny-skia (cpu+gpu).
+    ":cosmic",
+    "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+    "//src/camellia/camellia_apps:schema",
+    "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+    "//src/camellia/fidl/camellia.files:camellia.files_rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:ron",
+  ]
+}
+
+fuchsia_component("camellia_store_app_component") {
+  component_name = "camellia_store_app"
+  manifest = "meta/camellia_store_app.cml"
+  deps = [ ":camellia_store_app_bin" ]
+}
+
+fuchsia_package("camellia_store_app") {
+  package_name = "camellia_store_app"
+  deps = [ ":camellia_store_app_component" ]
+}
+
+fuchsia_unittest_package("camellia_store_app_tests") {
+  deps = [ ":camellia_store_app_bin_test" ]
+}

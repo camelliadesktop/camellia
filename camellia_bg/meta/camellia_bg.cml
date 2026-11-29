@@ -1,0 +1,60 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// G5: the wallpaper layer. Launched by camellia_wm into its `shell` collection
+// from the `shell_surface` entry that names it (anchor "fill", layer
+// "background"). It reads the bundled set (`wallpapers`, K3) and the
+// `background` section of the configuration (`camellia.settings.Config`),
+// and draws one Flatland image. No input, no fonts, no window protocol.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_bg",
+    },
+    capabilities: [
+        {
+            protocol: [ "fuchsia.ui.app.ViewProvider" ],
+        },
+    ],
+    use: [
+        {
+            protocol: [
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+            ],
+        },
+
+        // Which wallpaper, and how it is scaled. Read-only; the Settings
+        // application is the writer. Optional: without it the layer shows
+        // nothing and the desktop colour stands.
+        {
+            protocol: [ "camellia.settings.Config" ],
+            availability: "optional",
+        },
+
+        // G5b: which mode is active, so the matching wallpaper shows.
+        // Optional: without it the dark wallpaper does.
+        {
+            protocol: [ "camellia.settings.Theme" ],
+            availability: "optional",
+        },
+        {
+            directory: "wallpapers",
+            rights: [ "r*" ],
+            path: "/wallpapers",
+        },
+    ],
+    expose: [
+        {
+            protocol: [ "fuchsia.ui.app.ViewProvider" ],
+            from: "self",
+        },
+    ],
+}

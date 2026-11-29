@@ -1,0 +1,13 @@
+Name: cosmic-text
+Version: 0.19.0
+License: MIT OR Apache-2.0
+Upstream: https://crates.io/crates/cosmic-text
+
+Camellia (S3.6): the optional `syntect` dependency (Cargo.toml and
+Cargo.toml.orig) is built without its default features and with
+`default-fancy`: syntect's default regex engine is Oniguruma, a C library the
+tree does not build, and cosmic-text asks for syntect with default features,
+so no consumer can turn them off. `default-fancy` is the same feature set on
+the pure-Rust fancy-regex engine. cosmic-edit's syntax highlighting and vi
+mode (`syntect` + `vi`) need it (documentation/s3_file_chooser.md 4.14).
+Blessed copy: //src/camellia/third_party_patches/forks/cosmic-text-0.19.0.

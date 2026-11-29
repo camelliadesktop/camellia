@@ -1,0 +1,90 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# P0a: the owner of the installed-app set. See
+# //src/camellia/documentation/p0_software_delivery_spike.md.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("bin") {
+  output_name = "camellia_store"
+  edition = "2024"
+  with_unit_tests = true
+  sources = [
+    "src/apps_service.rs",
+    "src/catalog.rs",
+    "src/catalog_service.rs",
+    "src/check.rs",
+    "src/installed.rs",
+    "src/installer.rs",
+    "src/main.rs",
+    "src/packaged.rs",
+    "src/permissions.rs",
+    "src/routing.rs",
+    "src/system_update.rs",
+    "src/updates.rs",
+  ]
+
+  test_deps = [ "//src/camellia/testing/camellia_cml" ]
+
+  # P6b: the routing test holds these manifests to the Store's privilege.
+  inputs = [
+    "meta/camellia_store.cml",
+    "../session/meta/camellia_session.cml",
+    "../camellia_wm/meta/camellia_wm.cml",
+    "../camellia_store_app/meta/camellia_store_app.cml",
+    "../camellia_settings_app/meta/camellia_settings_app.cml",
+    "../camellia_app_host/meta/camellia_app_host.cml",
+    "../session/meta/camellia_user_session.cml",
+  ]
+  deps = [
+    "//sdk/fidl/fuchsia.buildinfo:fuchsia.buildinfo_rust",
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+    "//sdk/fidl/fuchsia.pkg:fuchsia.pkg_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/camellia_apps:schema",
+    "//src/camellia/camellia_hanging_get",
+    "//src/camellia/camellia_session_client",
+    "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
+    "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+    "//src/camellia/fidl/camellia.files:camellia.files_rust",
+    "//src/camellia/fidl/camellia.notifications:camellia.notifications_rust",
+    "//src/lib/diagnostics/inspect/runtime/rust",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-fs",
+    "//src/lib/fuchsia-url",
+    "//src/sys/pkg/fidl/fuchsia.update.installer:fuchsia.update.installer_rust",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:ron",
+    "//third_party/rust_crates:serde",
+  ]
+}
+
+fuchsia_component("component") {
+  manifest = "meta/camellia_store.cml"
+  component_name = "camellia_store"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_store_pkg") {
+  package_name = "camellia_store"
+  deps = [ ":component" ]
+}
+
+fuchsia_unittest_package("camellia_store_unittests") {
+  deps = [ ":bin_test" ]
+}
+
+group("tests") {
+  testonly = true
+  deps = [ ":camellia_store_unittests" ]
+}

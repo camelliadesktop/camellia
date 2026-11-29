@@ -1,0 +1,48 @@
+--- a/src/session/bin/session_manager/meta/session_manager.cml
++++ b/src/session/bin/session_manager/meta/session_manager.cml
+@@ -216,6 +216,21 @@
+             availability: "optional",
+         },
+         {
++            // Camellia (U0): the data Fxfs container's volume manager, for
++            // per-user encrypted volumes. Routed to session-manager by
++            // Camellia's //local core shard on eng builds only.
++            protocol: [ "fuchsia.fs.startup.Volumes" ],
++            from: "parent",
++            to: "#session",
++            availability: "optional",
++        },
++        {
++            directory: "volumes",
++            from: "parent",
++            to: "#session",
++            availability: "optional",
++        },
++        {
+             // This directory provides access to the subset of block devices which the system is
+             // configured to expose to product components.  The configuration is defined in assembly
+             // (storage.filesystems.block_devices).
+--- a/src/session/bin/session_manager/meta/session_manager.cml.golden
++++ b/src/session/bin/session_manager/meta/session_manager.cml.golden
+@@ -216,6 +216,21 @@
+             availability: "optional",
+         },
+         {
++            // Camellia (U0): the data Fxfs container's volume manager, for
++            // per-user encrypted volumes. Routed to session-manager by
++            // Camellia's //local core shard on eng builds only.
++            protocol: [ "fuchsia.fs.startup.Volumes" ],
++            from: "parent",
++            to: "#session",
++            availability: "optional",
++        },
++        {
++            directory: "volumes",
++            from: "parent",
++            to: "#session",
++            availability: "optional",
++        },
++        {
+             // This directory provides access to the subset of block devices which the system is
+             // configured to expose to product components.  The configuration is defined in assembly
+             // (storage.filesystems.block_devices).

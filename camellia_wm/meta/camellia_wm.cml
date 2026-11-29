@@ -1,0 +1,569 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// Mirrors //src/ui/bin/tiling_wm/meta/tiling_wm.cml. camellia_wm is a
+// full-featured (tiling + floating hybrid) Camellia compositor, copied
+// and extended from camellia_wm — same protocol surface.
+{
+    include: [
+        "//sdk/lib/inspect/client.shard.cml",
+        "inspect/offer.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_wm",
+    },
+
+    // E1: shell surfaces (panel, dock, launcher, notifications) are children
+    // of the **window manager**, not of the session -- app windows stay
+    // session-owned elements. That placement is the load-bearing decision of
+    // E1: it makes E0's privilege split a fact of the component graph, because
+    // `camellia.window.WindowManager` is offered into this collection and
+    // nowhere else, and `#elements` therefore cannot reach it by construction
+    // rather than by a check inside the WM.
+    collections: [
+        {
+            // U5: the greeter and lock screen, alone, so it alone is offered
+            // `camellia.accounts.Greeter` (log in, set up, recover).
+            name: "greeter",
+            durability: "transient",
+        },
+        {
+            name: "shell",
+            durability: "transient",
+
+            // SEC3 §6: the panel's child alone is offered
+            // `camellia.apps.AppletHost`, dynamically (`shell.rs`).
+            allowed_offers: "static_and_dynamic",
+
+            // A20a: an applet's `data` lives under the panel's moniker, so
+            // this collection's storage must survive the panel being
+            // destroyed and relaunched too. No shell surface uses storage
+            // itself.
+            persistent_storage: true,
+        },
+
+        // G6: applications the window manager launches itself because of
+        // what they may hold. `camellia.settings.ConfigManager` and
+        // `ThemeManager` are offered here and nowhere else, so who may change
+        // the desktop's settings is a fact of the component graph -- the same
+        // move E1 made for `WindowManager` with `#shell`. A child here gets an
+        // ordinary window (`privileged.rs`), not a shell surface.
+        // P7c: one collection per privileged application, each offered
+        // exactly what its application uses (p7c_review_fixes.md §1).
+        {
+            name: "settings",
+            durability: "transient",
+        },
+        {
+            name: "store",
+            durability: "transient",
+        },
+        {
+            name: "about",
+            durability: "transient",
+        },
+    ],
+    capabilities: [
+        {
+            protocol: [
+                // P1a step 2: bring an app forward by app id; routed to the
+                // app host only.
+                "camellia.window.AppActivator",
+
+                // B36: who has the keyboard; routed to the clipboard only.
+                "camellia.window.FocusObserver",
+                "camellia.window.WindowGeometryRegistry",
+
+                // E0. WindowManager is privileged (enumerate/control every
+                // window); the session routes it to shell components only.
+                // WindowSelf is the unprivileged self-request surface.
+                "camellia.window.WindowManager",
+                "camellia.window.WindowSelf",
+                "fuchsia.element.GraphicalPresenter",
+                "fuchsia.session.window.Manager",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+    ],
+    use: [
+        {
+            // U4: the logged-in account; the shell relaunches when it
+            // changes. Weak in the session (the accounts daemon uses
+            // `WindowManager` for logout), optional for test realms.
+            protocol: "camellia.accounts.Session",
+            availability: "optional",
+        },
+        {
+            // F3: the screen off when idle (`screen_power.rs`). Optional:
+            // without it the window manager's own black fill stands in.
+            protocol: "fuchsia.ui.display.singleton.DisplayPower",
+            availability: "optional",
+        },
+        {
+            protocol: [
+                // P1a step 2: `launch:<app id>` hotkeys.
+                "camellia.apps.Launcher",
+                "fuchsia.session.scene.Manager",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+
+                // B7: register a trace provider so `ffx trace --categories
+                // camellia` captures the input -> layout -> raster -> present
+                // flow. Optional at runtime; absent capability degrades to a
+                // no-op (trace macros compile out when no session is active).
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.focus.FocusChainListenerRegistry",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+
+        // E1: create and destroy children in the `shell` collection above.
+        // A framework capability, so it needs no session routing.
+        {
+            protocol: [ "fuchsia.component.Realm" ],
+            from: "framework",
+        },
+
+        // G3: the configuration, by hanging get from the settings provider.
+        // Optional: an unrouted provider means the compiled-in defaults,
+        // which are today's desktop exactly.
+        {
+            protocol: [
+                "camellia.settings.Config",
+                "camellia.settings.Theme",
+            ],
+            availability: "optional",
+        },
+
+        // G4.2: the pointer interposer. Privileged — injection synthesizes
+        // user input — so the session routes it to the WM alone and never to
+        // #elements. Optional on purpose: without it the WM keeps its pre-G4
+        // per-chrome hit regions and clients keep receiving their own pointer
+        // events directly (the documented G4 fallback), rather than the WM
+        // swallowing input it has no way to forward.
+        {
+            protocol: [ "fuchsia.ui.pointerinjector.Registry" ],
+            availability: "optional",
+        },
+
+        // K2b: system typefaces for chrome text, fetched once at start-up by
+        // camellia_fonts. Optional on purpose -- degraded titles beat a failed
+        // WM, and the WM embeds no font of its own, so an absent capability
+        // means C1 draws no titles rather than tofu.
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+
+        // U6: the logged-in account's directory (`state/system/wm`), opened
+        // at each login and bound at `/user_state` (`user_state.rs`).
+        {
+            protocol: "camellia.accounts.UserState",
+            availability: "optional",
+        },
+
+        // Shared bundled icons for WM chrome (read /icons/<name>.svg).
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    offer: [
+        // E1: what a shell surface may use. Everything here is either from the
+        // window manager itself or already offered to the window manager by
+        // camellia_session, so the collection needs **no** session change.
+        //
+        // The `diagnostics` dictionary (LogSink + InspectSink) reaches the
+        // collection through the syslog/inspect shards above, which offer it
+        // to `all`.
+        {
+            protocol: [
+                // Launching applications by app id (P1a step 2): the dock,
+                // the launcher and the panel go through the app host.
+                "camellia.apps.Launcher",
+
+                // G3: the theme, so a panel restyles with everything else.
+                "camellia.settings.Theme",
+                "fuchsia.fonts.experimental.Provider",
+
+                // K2: system typefaces, so an E2 panel gets the same fonts the
+                // apps and the WM chrome do.
+                "fuchsia.fonts.Provider",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+            ],
+            from: "parent",
+            to: [
+                "#about",
+                "#settings",
+                "#shell",
+                "#store",
+            ],
+        },
+        {
+            protocol: [ "fuchsia.buildinfo.Provider" ],
+            from: "parent",
+            to: [ "#about" ],
+            availability: "optional",
+        },
+
+        // W5: the Settings and Store apps draw with wgpu (cpu+gpu); the
+        // shell's surfaces draw on the CPU and get no Vulkan loader.
+        {
+            protocol: [ "fuchsia.vulkan.loader.Loader" ],
+            from: "parent",
+            to: [
+                "#settings",
+                "#store",
+            ],
+        },
+
+        // G6: the privileged half of `camellia.settings`, to `#settings`
+        // only. `Config` beside them so the Settings application can watch
+        // what it writes.
+        {
+            protocol: [
+                // K4d: installing and removing fonts.
+                "camellia.fonts.Manager",
+                "camellia.settings.Config",
+                "camellia.settings.ConfigManager",
+
+                // E4: the library's write half, the Settings application's.
+                "camellia.settings.LibraryManager",
+                "camellia.settings.ThemeManager",
+            ],
+            from: "parent",
+            to: [ "#settings" ],
+        },
+
+        // U6: the account's role, so the Settings application shows the
+        // display rows read-only to a standard account. U7: and account
+        // management, the Accounts page's.
+        {
+            protocol: [
+                "camellia.accounts.AccountManager",
+                "camellia.accounts.SessionObserver",
+            ],
+            from: "parent",
+            to: [ "#settings" ],
+            availability: "optional",
+        },
+
+        // A8 phase 4c: a shell surface hosts applet views inside its own, and
+        // G4 injects into the surface with EXCLUSIVE_TARGET -- so only the
+        // surface can pass a press one hop further down, and only it knows
+        // where its applets are (design section 24.1).
+        //
+        // Optional for the same reason the window manager's own use is: the
+        // capability is privileged, and the documented degradation (applets
+        // are visible but not clickable) is better than a panel that fails to
+        // start. It is deliberately **not** offered onward to an applet
+        // collection: an applet does not inject.
+        {
+            protocol: [ "fuchsia.ui.pointerinjector.Registry" ],
+            from: "parent",
+            to: [ "#shell" ],
+            availability: "optional",
+        },
+
+        // E5: both halves of the notification protocol, offered onward from
+        // the session. The window manager never connects to either; the
+        // panel offers `Notifications` on to its applets, where the
+        // notifications applet renders the toasts and the history.
+        {
+            protocol: [
+                "camellia.notifications.Notifications",
+                "camellia.notifications.Notifier",
+            ],
+            from: "parent",
+            to: [ "#shell" ],
+        },
+
+        // F7: the system menu's Lock, Log Out, Restart and Shut Down. Every
+        // shell surface is on the trusted shell list (E6), and each already
+        // holds `WindowManager.CloseApps`; apps never get it. The window
+        // manager uses it itself only to watch the state.
+        {
+            protocol: [ "camellia.accounts.Session" ],
+            from: "parent",
+            to: [ "#shell" ],
+            availability: "same_as_target",
+        },
+
+        // B36: the clipboard, passed on (the WM never connects to it) to the
+        // shell (the launcher's search field) and Settings. Not `#greeter`.
+        {
+            protocol: [ "camellia.clipboard.Clipboard" ],
+            from: "parent",
+            to: [
+                "#settings",
+                "#shell",
+                "#store",
+            ],
+            availability: "optional",
+        },
+        {
+            protocol: [
+                // E0's **privileged** surface: enumerate and control every
+                // window. This one offer is the privilege boundary.
+                "camellia.window.WindowManager",
+
+                // ...and the unprivileged self-request surface, so a shell
+                // surface can also behave as a window client (title, focus).
+                "camellia.window.WindowSelf",
+
+                // Keyboard, on the same interposed route the elements use. The
+                // WM's focus policy is unchanged in v1 -- a panel or a clock
+                // never needs keys, and the focus stack a launcher needs is
+                // E4's design against this seam.
+                "fuchsia.ui.input3.Keyboard",
+            ],
+            from: "self",
+            to: [ "#shell" ],
+        },
+
+        // G6: a privileged application is a window client, not a shell: it
+        // gets the self-request surface and keys, never `WindowManager`.
+        {
+            protocol: [
+                "camellia.window.WindowGeometryRegistry",
+                "camellia.window.WindowSelf",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+            from: "self",
+            to: [
+                "#about",
+                "#settings",
+                "#store",
+            ],
+        },
+
+        // Shared bundled icons (read /icons/<name>.svg at runtime), the same
+        // set the WM chrome and the elements get.
+        {
+            directory: "icons",
+            from: "parent",
+            to: [
+                "#about",
+                "#settings",
+                "#shell",
+                "#store",
+            ],
+        },
+
+        // P5: the Store's protocols: the catalogue to the Store alone, and
+        // its installer (P6b: StoreInstaller, never the URL-taking
+        // Installer) also to Settings, whose Apps page uninstalls (P7b).
+        {
+            protocol: [ "camellia.apps.Catalog" ],
+            from: "parent",
+            to: [ "#store" ],
+        },
+        {
+            protocol: [ "camellia.apps.StoreInstaller" ],
+            from: "parent",
+            to: [
+                "#settings",
+                "#store",
+            ],
+        },
+
+        // P7: Settings > Apps: the apps and their permissions (P7c: `Apps`),
+        // default apps by file type, and restarting an app (P7b).
+        {
+            protocol: [
+                "camellia.apps.AppRestarter",
+                "camellia.apps.Apps",
+                "camellia.settings.AssociationsManager",
+            ],
+            from: "parent",
+            to: [ "#settings" ],
+        },
+
+        // P1: the applications' own icons (the store's copies), for the
+        // launcher and the dock. Optional: a realm without a store (the
+        // hermetic tests) draws the fallback names.
+        {
+            directory: "app_icons",
+            from: "parent",
+            to: [
+                "#settings",
+                "#shell",
+                "#store",
+            ],
+            availability: "optional",
+        },
+
+        // F5: the volume (setui), the volume keys and the outputs, for the
+        // on-screen display and, through the panel, its audio applet. Every
+        // shell surface is offered them (a collection offer; the shell list
+        // is the machine's, SEC1); the window manager uses none.
+        {
+            protocol: [
+                "fuchsia.media.AudioDeviceEnumerator",
+                "fuchsia.settings.Audio",
+                "fuchsia.ui.policy.DeviceListenerRegistry",
+            ],
+            from: "parent",
+            to: [ "#shell" ],
+            availability: "optional",
+        },
+
+        // F4: the network status (read-only) and wlancfg's client provider,
+        // for the panel's network applet. As F5's: a collection
+        // offer reaches every shell surface; the panel passes them to its
+        // `network` child alone, and the window manager uses none.
+        {
+            protocol: [
+                "fuchsia.net.interfaces.State",
+                "fuchsia.net.reachability.Monitor",
+                "fuchsia.wlan.policy.ClientProvider",
+            ],
+            from: "parent",
+            to: [ "#shell" ],
+            availability: "optional",
+        },
+
+        // F3: the battery, for the panel's power applet (a collection offer,
+        // as F4's and F5's; the panel passes it to `power` alone).
+        {
+            protocol: [ "fuchsia.power.battery.BatteryManager" ],
+            from: "parent",
+            to: [ "#shell" ],
+            availability: "optional",
+        },
+
+        // A20a: for the clock applet, through the panel -- local time and
+        // (U6: its preferences are offered below, from the accounts daemon).
+        {
+            protocol: [
+                "fuchsia.intl.PropertyProvider",
+                "fuchsia.intl.TimeZones",
+            ],
+            from: "parent",
+            to: [ "#shell" ],
+            availability: "optional",
+        },
+
+        // U6: the clock applet's preferences, on the account's volume.
+        {
+            protocol: "camellia.accounts.UserState.clock",
+            from: "parent",
+            to: [ "#shell" ],
+            availability: "optional",
+        },
+
+        // G5/K3: the bundled wallpapers. The wallpaper layer (`#shell`) draws
+        // from them and the Settings application (`#settings`) lists them
+        // for its chooser. Offered through: the window manager itself never
+        // reads a wallpaper, which is the point of G5's topology.
+        {
+            directory: "wallpapers",
+            from: "parent",
+            to: [
+                "#settings",
+                "#shell",
+            ],
+        },
+
+        // G5: the configuration, read-only, to shell surfaces that own a
+        // section of it -- the wallpaper layer's `background`. What
+        // `camellia.settings.Config` is for (settings.fidl): unprivileged,
+        // and the managers stay with `#settings` above.
+        {
+            protocol: [ "camellia.settings.Config" ],
+            from: "parent",
+            to: [ "#shell" ],
+            availability: "optional",
+        },
+
+        // E4: the app library, read-only, to the shell (the launcher lists
+        // it, the dock takes its favourites from it) and to the Settings
+        // application (which edits it through the manager above).
+        {
+            protocol: [ "camellia.settings.Library" ],
+            from: "parent",
+            to: [
+                "#settings",
+                "#shell",
+            ],
+            availability: "optional",
+        },
+
+        // U5: the greeter's capabilities: what any shell surface draws with,
+        // and the accounts daemon's `Greeter` and `Session`. Not
+        // `WindowManager`, not the launcher, not the notifications.
+        {
+            protocol: [
+                "camellia.accounts.Greeter",
+                "camellia.accounts.Session",
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+            ],
+            from: "parent",
+            to: [ "#greeter" ],
+            availability: "same_as_target",
+        },
+
+        // U6: the greeter draws with the machine's theme, never the
+        // logged-in (or locked) account's.
+        {
+            protocol: "camellia.settings.MachineTheme",
+            from: "parent",
+            as: "camellia.settings.Theme",
+            to: [ "#greeter" ],
+            availability: "same_as_target",
+        },
+        {
+            protocol: [
+                "camellia.window.WindowSelf",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+            from: "self",
+            to: [ "#greeter" ],
+        },
+        {
+            directory: "icons",
+            from: "parent",
+            to: [ "#greeter" ],
+        },
+    ],
+    expose: [
+        {
+            protocol: [
+                "camellia.window.AppActivator",
+                "camellia.window.FocusObserver",
+                "camellia.window.WindowGeometryRegistry",
+                "camellia.window.WindowManager",
+                "camellia.window.WindowSelf",
+                "fuchsia.element.GraphicalPresenter",
+                "fuchsia.session.window.Manager",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+            from: "self",
+        },
+        {
+            // H7: the supervisor starts the window manager through this and
+            // learns of its stop when the channel closes.
+            protocol: "fuchsia.component.Binder",
+            from: "framework",
+        },
+    ],
+}

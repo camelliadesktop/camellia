@@ -1,0 +1,68 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// Protocol surface mirrors //src/lib/ui/carnelian/meta/example.shard.cml.
+// Mouse / touch / view_ref_focused are NOT routed via component manager —
+// Scenic hands those server endpoints back to us inside CreateView2's
+// view_bound_protocols, so they don't appear under `use`.
+{
+    include: [
+        // S1: /documents (its visible folder) and /media/* (read-only).
+        "//src/camellia/camellia_files_service/meta/user_files.shard.cml",
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/hello_world_app_bin",
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        {
+            protocol: [
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+
+        // G1: the desktop's UI scale, over `WindowSelf.WatchScale`. Optional,
+        // because an iced view running outside a Camellia session still draws
+        // correctly at 1.0 -- but without it a scaled desktop renders this app
+        // at a third of everything else's size.
+        {
+            protocol: [ "camellia.window.WindowSelf" ],
+            availability: "optional",
+        },
+
+        // K2: system fonts (Roboto + Noto Sans CJK + Noto Color Emoji) from
+        // the platform's open-fonts collection, fetched once at start-up by
+        // camellia_fonts. Optional on purpose: without it the app still
+        // launches and renders Latin from its embedded floor, it just shows
+        // tofu for CJK/emoji.
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+    ],
+    expose: [
+        {
+            // Lets a session bind to launch us.
+            protocol: "fuchsia.component.Binder",
+            from: "framework",
+        },
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

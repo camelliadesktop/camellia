@@ -1,0 +1,37 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+# F3: `power-ctl` -- a simulated battery (battery_manager's simulator), for
+# the scenarios and for QA on machines without one.
+rustc_binary("bin") {
+  output_name = "power-ctl"
+  edition = "2024"
+  with_unit_tests = true
+  deps = [
+    "//sdk/fidl/fuchsia.power.battery:fuchsia.power.battery_rust",
+    "//sdk/fidl/fuchsia.power.battery.test:fuchsia.power.battery.test_rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+  ]
+  sources = [ "src/main.rs" ]
+}
+
+fuchsia_component("component") {
+  manifest = "meta/camellia_power_ctl.cml"
+  component_name = "camellia_power_ctl"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_power_ctl_pkg") {
+  package_name = "camellia_power_ctl"
+  deps = [ ":component" ]
+}
+
+fuchsia_unittest_package("camellia_power_ctl_tests") {
+  deps = [ ":bin_test" ]
+}

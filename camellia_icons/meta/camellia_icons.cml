@@ -1,0 +1,28 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// Exposes the bundled cosmic-icons symbolic set (data/icons/, CC-BY-SA-4.0) as a
+// read-only `icons` directory so every Camellia component can read
+// /icons/<name>.svg at runtime. Modeled on the in-tree package-directory-exposer
+// and the Vulkan ICD packages that expose /pkg.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_icons_bin",
+    },
+    capabilities: [
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    expose: [
+        {
+            directory: "icons",
+            from: "self",
+        },
+    ],
+}

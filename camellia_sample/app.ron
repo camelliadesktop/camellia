@@ -1,0 +1,26 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// P3: the repository-only app's metadata (camellia_sample/BUILD.gn). It runs
+// the Counter's component under its own app id, so it has its own folders.
+// icon.svg: cosmic-icons' applications-science (CC-BY-SA-4.0).
+(
+    id: "org.camelliadesktop.Sample",
+    name: "Sample",
+    summary: "An app you install from the store",
+    version: "0.1.0",
+    component: "meta/hello_world_app.cm",
+    icon: (file: "data/icon.svg", fallback: "applications-science"),
+    description: "Sample is offered by Camellia's catalogue and is not part of the system image: install it from the store, and uninstall it again, keeping or deleting its files.\n\nIt is a small counter.",
+    release_notes: "First release in Camellia's repository.",
+    developer: (name: "Camellia Desktop contributors", website: "https://camelliadesktop.org"),
+    links: (homepage: "https://camelliadesktop.org", source: "https://camelliadesktop.org"),
+    categories: ["Development"],
+    keywords: ["sample", "demo"],
+    license: "BSD-3-Clause",
+    content_rating: (oars: "1.1", ratings: {}),
+    languages: ["en"],
+    privacy: (collects: [], network: false),
+    requires: (system: "0.1.0"),
+)

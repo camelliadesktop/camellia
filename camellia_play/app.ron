@@ -1,0 +1,36 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// P1: this package's metadata, installed as data/app.ron by
+// camellia_app_package(), with icon.svg as data/icon.svg
+// (documentation/p1_app_metadata.md; schema:
+// camellia_apps::metadata::AppMetadata). The URL is the store's to compose.
+// icon.svg starts as the cosmic-icons icon this app showed before P1
+// (CC-BY-SA-4.0, camellia_icons).
+(
+    id: "org.camelliadesktop.Play",
+    name: "Camellia Play",
+    summary: "Play videos",
+    version: "0.1.0",
+    component: "meta/camellia_play.cm",
+    icon: (file: "data/icon.svg", fallback: "applications-multimedia"),
+    description: "Play plays video files with sound, through Camellia's media service.",
+    release_notes: "First release in Camellia's repository.",
+    developer: (name: "Camellia Desktop contributors", website: "https://camelliadesktop.org"),
+    links: (homepage: "https://camelliadesktop.org", source: "https://camelliadesktop.org"),
+    categories: ["AudioVideo", "Player"],
+    keywords: ["video", "media"],
+    license: "BSD-3-Clause",
+    content_rating: (oars: "1.1", ratings: {}),
+    languages: ["en"],
+    mime_types: ["video/mp4", "video/*", "audio/*"],
+    privacy: (collects: [], network: true),
+    requires: (system: "0.1.0"),
+    // P7: the folders it plays from (granted with the image).
+    permissions: [
+        (name: "files.videos", reason: "Play the videos in your Videos folder"),
+        (name: "files.music", reason: "Play the music in your Music folder"),
+        (name: "network", reason: "Play videos and music from the internet"),
+    ],
+)

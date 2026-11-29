@@ -1,0 +1,54 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+library camellia.media.playback;
+
+using fuchsia.media.audio;
+using fuchsia.media.playback;
+using fuchsia.ui.views;
+using zx;
+
+@discoverable
+closed protocol Player {
+    compose fuchsia.media.playback.SourceManager;
+
+    strict SetFileSource(resource struct {
+        file_channel zx.Handle:CHANNEL;
+    });
+
+    strict SetFileSourceWithOptions(resource struct {
+        file_channel zx.Handle:CHANNEL;
+        options fuchsia.media.playback.PlayerOptions;
+    });
+
+    strict Play();
+    strict Pause();
+
+    strict -> OnStatusChanged(struct {
+        player_status fuchsia.media.playback.PlayerStatus;
+    });
+
+    strict Seek(struct {
+        position int64;
+    });
+
+    strict CreateView(resource struct {
+        view_token fuchsia.ui.views.ViewToken;
+    });
+
+    strict CreateView2(resource struct {
+        view_creation_token fuchsia.ui.views.ViewCreationToken;
+    });
+
+    strict BindGainControl(resource struct {
+        gain_control_request server_end:fuchsia.media.audio.GainControl;
+    });
+
+    strict AddBinding(resource struct {
+        player_request server_end:Player;
+    });
+
+    strict SetPlaybackRate(struct {
+        playback_rate float32;
+    });
+};

@@ -1,0 +1,35 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// The accounts daemon's volumes: carry the data Fxfs container's volume
+// manager from core into session-manager, for camellia_accounts, the
+// session's only holder of it. Without this shard no account can be created
+// or mounted. On eng builds root offers both to core already
+// (src/sys/testing/meta/test_realm.root_shard.cml, optional); core offers them
+// only to #testing. session_manager.cml offers them on into #session
+// (blessed patch, third_party_patches/session-manager-volumes.patch), and
+// camellia_session to camellia_accounts alone (U2).
+//
+// Injected by the `camellia_standalone` and `camellia_live` assembly
+// overrides in //local/BUILD.gn. See
+// //src/camellia/documentation/u0_encrypted_volumes_spike.md (where the
+// route was established) and u2_accounts_daemon.md.
+{
+    offer: [
+        {
+            protocol: [ "fuchsia.fs.startup.Volumes" ],
+            from: "parent",
+            to: "#session-manager",
+            availability: "optional",
+            source_availability: "unknown",
+        },
+        {
+            directory: "volumes",
+            from: "parent",
+            to: "#session-manager",
+            availability: "optional",
+            source_availability: "unknown",
+        },
+    ],
+}

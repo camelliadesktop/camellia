@@ -1,0 +1,47 @@
+// Copyright 2026 The Fuchsia Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+{
+    include: [
+        "syslog/client.shard.cml",
+        "trace/use.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia-media-player",
+        args: [ "--transient" ],
+    },
+    capabilities: [
+        {
+            protocol: [
+                "camellia.media.playback.Player",
+                "fuchsia.media.SessionAudioConsumerFactory",
+            ],
+        },
+    ],
+    use: [
+        {
+            protocol: [
+                "fuchsia.media.Audio",
+                "fuchsia.media.AudioCore",
+                "fuchsia.mediacodec.CodecFactory",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+            ],
+        },
+        {
+            protocol: "fuchsia.scheduler.RoleManager",
+            availability: "optional",
+        },
+    ],
+    expose: [
+        {
+            protocol: [
+                "camellia.media.playback.Player",
+                "fuchsia.media.SessionAudioConsumerFactory",
+            ],
+            from: "self",
+        },
+    ],
+}

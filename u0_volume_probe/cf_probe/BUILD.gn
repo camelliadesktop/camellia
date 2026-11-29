@@ -1,0 +1,80 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# U0 phase 2: hermetic proof that a dynamic per-login session can receive the
+# user volume by dynamic offer and back its apps' storage with it. See
+# //src/camellia/documentation/u0_encrypted_volumes_spike.md §7.4.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+import("//build/rust/rustc_test.gni")
+
+_deps = [
+  "//sdk/fidl/fuchsia.component:fuchsia.component_rust",
+  "//sdk/fidl/fuchsia.component.decl:fuchsia.component.decl_rust",
+  "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+  "//src/lib/fidl/rust/fidl",
+  "//src/lib/fuchsia",
+  "//src/lib/fuchsia-component",
+  "//src/lib/fuchsia-fs",
+  "//third_party/rust_crates:anyhow",
+  "//third_party/rust_crates:futures",
+]
+
+rustc_binary("bin") {
+  testonly = true
+  output_name = "cf-probe"
+  edition = "2024"
+  deps = _deps
+  sources = [
+    "src/common.rs",
+    "src/main.rs",
+  ]
+}
+
+rustc_test("cf_probe_test") {
+  edition = "2024"
+  source_root = "src/test.rs"
+  deps = _deps - [ "//src/lib/fuchsia-fs" ]
+  sources = [
+    "src/common.rs",
+    "src/test.rs",
+  ]
+}
+
+fuchsia_component("volume") {
+  testonly = true
+  manifest = "meta/cf_probe_volume.cml"
+  component_name = "cf_probe_volume"
+  deps = [ ":bin" ]
+}
+
+fuchsia_component("user") {
+  testonly = true
+  manifest = "meta/cf_probe_user.cml"
+  component_name = "cf_probe_user"
+  deps = [ ":bin" ]
+}
+
+fuchsia_component("app") {
+  testonly = true
+  manifest = "meta/cf_probe_app.cml"
+  component_name = "cf_probe_app"
+  deps = [ ":bin" ]
+}
+
+fuchsia_test_component("test_component") {
+  manifest = "meta/cf_probe_test.cml"
+  component_name = "cf_probe_test"
+  deps = [ ":cf_probe_test" ]
+}
+
+fuchsia_test_package("camellia_cf_probe_tests") {
+  test_components = [ ":test_component" ]
+  deps = [
+    ":app",
+    ":user",
+    ":volume",
+  ]
+}

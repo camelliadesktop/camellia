@@ -1,0 +1,9 @@
+{
+    "interfaces": [
+        "Accessibility",
+        "Intl",
+        "Privacy",
+        "Setup",
+        "Audio"
+    ]
+}

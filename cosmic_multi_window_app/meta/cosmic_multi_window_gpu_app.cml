@@ -1,0 +1,78 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+{
+    include: [
+        // S1: /documents (its visible folder) and /media/* (read-only).
+        "//src/camellia/camellia_files_service/meta/user_files.shard.cml",
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+
+        // W4: the Vulkan loader (and sysmem), for wgpu.
+        "vulkan/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/cosmic_multi_window_gpu_app_bin",
+
+        // W5: a GPU test fixture -- use FEMU's software Vulkan (SwiftShader)
+        // too, so the wgpu path is exercised there. Ordinary cpu+gpu apps
+        // skip software rasterisers and draw with tiny-skia.
+        environ: [ "CAMELLIA_GPU_ALLOW_SOFTWARE=1" ],
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        {
+            protocol: [
+                // G3: the theme, fed to libcosmic by the runtime.
+                "camellia.settings.Theme",
+                "camellia.window.WindowGeometryRegistry",
+
+                // E0: the self-request surface. winit_fuchsia_runtime needs
+                // it for `WatchFocused` (A11/M4 — without it this window is
+                // never told it is focused, so its text fields stay dead
+                // until one is clicked) and for the interim
+                // click-to-raise `ActivateSelf`.
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+
+        // K2: system fonts (Roboto + Noto Sans CJK + Noto Color Emoji) from
+        // the platform's open-fonts collection, fetched once at start-up by
+        // camellia_fonts. Optional on purpose: without it the app still
+        // launches and renders Latin from its embedded floor, it just shows
+        // tofu for CJK/emoji.
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+
+        // Shared bundled icons (libcosmic reads /icons/<name>.svg).
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.component.Binder",
+            from: "framework",
+        },
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

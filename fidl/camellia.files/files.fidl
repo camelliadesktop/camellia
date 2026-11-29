@@ -1,0 +1,278 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+/// S2 -- Open With: giving one file to one app.
+///
+/// Off the shell-to-compositor axis (file access, not compositing), so it
+/// has its own library. `DocumentHandler` is served by applications (their
+/// runtime does it); `OpenWith` is privileged, routed to the Files app and
+/// developer tools only. See
+/// //src/camellia/documentation/s0_files_design.md sections 4.4-4.5 and
+/// //src/camellia/documentation/s2_open_with.md.
+library camellia.files;
+
+using fuchsia.io;
+using fuchsia.ui.views;
+
+/// One file given to an app: a directory, served by the files service,
+/// whose only entry is the file under its real name. Opening that name
+/// reaches the real file; any other name is a temporary file the app may
+/// create, write and rename onto the name to replace the file atomically.
+type Document = resource table {
+    1: name string:255;
+    2: directory client_end:fuchsia.io.Directory;
+    /// Whether the directory was given write rights.
+    3: writable bool;
+};
+
+/// Served by every app that opens files (the client runtime does it) and
+/// exposed to the app host, which calls it when the user opens files with
+/// this app.
+@discoverable
+open protocol DocumentHandler {
+    /// The app shows these documents. Replies once they are accepted.
+    flexible Open(resource struct {
+        documents vector<Document>:64;
+    }) -> ();
+};
+
+type OpenWithError = flexible enum : uint32 {
+    /// No such file under `files/`.
+    NOT_FOUND = 1;
+    /// The app does not open files (it serves no `DocumentHandler`).
+    NO_HANDLER = 2;
+    /// The app could not be started, or failed to take the documents.
+    LAUNCH_FAILED = 3;
+    /// A path is empty, absolute, or has a `.` or `..` component.
+    INVALID_PATH = 4;
+};
+
+/// Privileged: the Files app and developer tools. Served by the files
+/// service.
+@discoverable
+open protocol OpenWith {
+    /// Gives the files at `paths` (relative to the user's `files/`) to the
+    /// app `app_id`, starting it or bringing it forward.
+    flexible Open(struct {
+        paths vector<string:4095>:64;
+        app_id string:255;
+        writable bool;
+    }) -> () error OpenWithError;
+};
+
+// S3: the system file chooser (s3_file_chooser.md sections 4.1-4.9). An app
+// hands the picker the folders it can already reach and gets back paths
+// inside them: nothing new is granted.
+
+/// One folder an app can reach, handed to the picker for one request.
+/// S3.5: the ids of the places an app's runtime sends (`Place.id`). The
+/// app's own folder (read/write, `/documents` in its namespace); the picker
+/// labels it with the app's name.
+const PLACE_DOCUMENTS string = "documents";
+/// The media folders (read-only, `/media/*`).
+const PLACE_MUSIC string = "music";
+const PLACE_PICTURES string = "pictures";
+const PLACE_VIDEOS string = "videos";
+
+type Place = resource table {
+    /// One of the `PLACE_*` ids: how the app's runtime maps a result back to
+    /// its own namespace.
+    1: id string:32;
+    /// Shown in the dialog's sidebar (the app's name for "documents").
+    2: label string:255;
+    3: directory client_end:fuchsia.io.Directory;
+    /// Whether `directory` carries write rights. Only writable places are
+    /// offered for `Save`.
+    4: writable bool;
+};
+
+/// A path relative to one of the request's places, with only normal
+/// components ("letters/june.txt"); "" is the place itself.
+type Picked = struct {
+    place string:32;
+    path string:4095;
+};
+
+type FileFilter = table {
+    1: name string:255;
+    /// Globs on the file name, as "*.txt".
+    2: globs vector<string:255>:64;
+    /// MIME types, as "text/plain", matched by extension.
+    3: mime_types vector<string:255>:64;
+};
+
+type ChooserError = flexible enum : uint32 {
+    /// The user closed the dialog, or its window closed.
+    CANCELLED = 1;
+    /// This window already has a dialog open.
+    BUSY = 2;
+    /// No usable place, `Save` without a writable place, or a parent that is
+    /// not a live window.
+    INVALID = 3;
+    FAILED = 4;
+};
+
+type OpenKind = flexible enum : uint32 {
+    FILE = 1;
+    FILES = 2;
+    FOLDER = 3;
+    FOLDERS = 4;
+};
+
+/// Every app. Served by the picker, `camellia_file_chooser`, in the user
+/// layer. The dialog is modal to `parent`, which only that window's owner
+/// holds.
+@discoverable
+open protocol FileChooser {
+    flexible Open(resource table {
+        1: parent fuchsia.ui.views.ViewRef;
+        2: places vector<Place>:8;
+        3: kind OpenKind;
+        4: title string:255;
+        5: accept_label string:64;
+        6: filters vector<FileFilter>:32;
+        /// Index into `filters`.
+        7: current_filter uint32;
+        /// Where the dialog opens, if inside a place; else the first place.
+        8: directory Picked;
+    }) -> (struct {
+        picked vector<Picked>:64;
+    }) error ChooserError;
+
+    flexible Save(resource table {
+        1: parent fuchsia.ui.views.ViewRef;
+        /// Only writable places are offered.
+        2: places vector<Place>:8;
+        3: title string:255;
+        4: accept_label string:64;
+        5: suggested_name string:255;
+        6: filters vector<FileFilter>:32;
+        7: current_filter uint32;
+        8: directory Picked;
+    }) -> (struct {
+        picked Picked;
+    }) error ChooserError;
+};
+
+// S6a: the Trash (s6_trash_recents_dnd.md section 4.1). The files service
+// keeps it outside `files/`, on the user's volume; only the Files app holds
+// it. Paths are relative to `files/`, as `OpenWith`'s.
+
+/// An item in the Trash, named by the files service.
+alias TrashId = string:64;
+
+type TrashError = flexible enum : uint32 {
+    /// No such file under `files/`, or no such item in the Trash.
+    NOT_FOUND = 1;
+    /// A path is empty, absolute, or has a `.` or `..` component, or names
+    /// Application Data or an app's folder (S3.2b).
+    INVALID_PATH = 2;
+    /// Restore: something already has the item's original name.
+    COLLISION = 3;
+    /// The volume refused the operation.
+    IO = 4;
+};
+
+type TrashItemKind = flexible enum : uint32 {
+    FILE = 1;
+    DIRECTORY = 2;
+};
+
+/// What the Trash knows of an item.
+type TrashEntry = table {
+    1: id TrashId;
+    /// The item's name when it was trashed.
+    2: name string:255;
+    /// Where it was, relative to `files/` (its name included).
+    3: original string:4095;
+    /// When it was trashed, in seconds since the Unix epoch.
+    4: deleted_at int64;
+    5: kind TrashItemKind;
+    /// A file's size in bytes; a directory's number of entries.
+    6: size uint64;
+};
+
+/// One page of the Trash at a time, so a large Trash never meets the
+/// channel's limit.
+open protocol TrashIterator {
+    /// The next entries; empty when there are no more.
+    flexible GetNext() -> (struct {
+        entries vector<TrashEntry>:MAX;
+    });
+};
+
+/// Privileged: the Files app alone. Served by the files service. Every
+/// method that takes several items answers for each, in order: one failure
+/// does not stop the rest.
+@discoverable
+open protocol Trash {
+    /// Moves the items at `paths` into the Trash.
+    flexible Move(struct {
+        paths vector<string:4095>:256;
+    }) -> (struct {
+        results vector<TrashResult>:256;
+    });
+    /// Every item in the Trash, newest first.
+    flexible List(resource struct {
+        iterator server_end:TrashIterator;
+    });
+    /// Puts the items back where they were (a missing folder is made).
+    flexible Restore(struct {
+        ids vector<TrashId>:256;
+    }) -> (struct {
+        results vector<TrashResult>:256;
+    });
+    /// Deletes the items for good.
+    flexible Delete(struct {
+        ids vector<TrashId>:256;
+    }) -> (struct {
+        results vector<TrashResult>:256;
+    });
+    /// Deletes everything in the Trash for good. Answers when done.
+    flexible Empty() -> ();
+    /// How many items are in the Trash. A hanging get: answers at once the
+    /// first time, then when the count changes.
+    flexible WatchCount() -> (struct {
+        count uint64;
+    });
+};
+
+/// One item's outcome: its id in the Trash (`Move`), or an error.
+type TrashResult = flexible union {
+    1: id TrashId;
+    2: error TrashError;
+};
+
+/// P3b: what becomes of an uninstalled app's visible folder.
+type AppDocuments = flexible enum {
+    /// Moved to `files/AppData/Uninstalled/<name>`: still in Files, used by
+    /// no app, and the user's to delete.
+    KEEP = 1;
+    DELETE = 2;
+};
+
+/// P3: why removing an app's folders failed.
+type AppStorageError = flexible enum {
+    /// `app_id` is not an app id, or `name` is not a folder name.
+    INVALID = 1;
+    /// The folders could not be removed or moved.
+    IO = 2;
+};
+
+/// P3: an uninstalled app's folders (S0 section 4.6). Served by the files
+/// service; the user layer exposes it, and only the app host opens it (for
+/// the store). See //src/camellia/documentation/p3_store_per_account.md.
+@discoverable
+open protocol AppStorage {
+    /// Deletes the app's hidden folder (`apps/<app_id>`), and either moves
+    /// its visible one (`files/AppData/<app_id>`) to
+    /// `files/AppData/Uninstalled/<name>` (`<name> (2)` and on if that is
+    /// taken), or deletes it. A folder that does not exist is not an error.
+    /// `name` must be a folder name and not an app id.
+    flexible Remove(struct {
+        app_id string:255;
+        name string:255;
+        documents AppDocuments;
+    }) -> () error AppStorageError;
+};

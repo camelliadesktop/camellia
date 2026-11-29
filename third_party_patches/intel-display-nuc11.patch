@@ -1,0 +1,70 @@
+diff --git a/src/graphics/display/drivers/framebuffer-intel-display/meta/framebuffer-intel-display-bind-tests.json b/src/graphics/display/drivers/framebuffer-intel-display/meta/framebuffer-intel-display-bind-tests.json
+index f94321fcac6..4a0087b4317 100644
+--- a/src/graphics/display/drivers/framebuffer-intel-display/meta/framebuffer-intel-display-bind-tests.json
++++ b/src/graphics/display/drivers/framebuffer-intel-display/meta/framebuffer-intel-display-bind-tests.json
+@@ -39,8 +39,8 @@
+                     "fuchsia.BIND_PCI_CLASS": "fuchsia.pci.BIND_PCI_CLASS.DISPLAY",
+                     "fuchsia.BIND_COMPOSITE": "1"
+                 },
+-                "expected": "abort",
+-                "name": "Abort PCI - NUC11 GPU (defer to intel-display)"
++                "expected": "match",
++                "name": "Match PCI - NUC11 GPU (routed to framebuffer-intel-display)"
+             }
+         ]
+     },
+diff --git a/src/graphics/display/drivers/framebuffer-intel-display/meta/framebuffer-intel-display.bind b/src/graphics/display/drivers/framebuffer-intel-display/meta/framebuffer-intel-display.bind
+index cf412a00241..41a8402c75b 100644
+--- a/src/graphics/display/drivers/framebuffer-intel-display/meta/framebuffer-intel-display.bind
++++ b/src/graphics/display/drivers/framebuffer-intel-display/meta/framebuffer-intel-display.bind
+@@ -38,7 +38,8 @@ primary parent "pci" {
+   fuchsia.BIND_PCI_DID != 0x591a;
+   fuchsia.BIND_PCI_DID != 0x591d;
+   fuchsia.BIND_PCI_DID != 0x3ea5;
+-  fuchsia.BIND_PCI_DID != 0x9a49;
++  // 0x9a49 (NUC11 Tiger Lake UP3 GT2) is intentionally allowed to bind to
++  // framebuffer-intel-display so UEFI GOP 4K HDMI/USB-C output is preserved.
+   fuchsia.BIND_PCI_DID != 0x9a78;
+   fuchsia.BIND_PCI_DID != 0x9a40;
+   fuchsia.BIND_PCI_DID != 0x9a60;
+diff --git a/src/graphics/display/drivers/intel-display/meta/intel-display-bind-tests.json b/src/graphics/display/drivers/intel-display/meta/intel-display-bind-tests.json
+index 4eca9255a8e..4e51fa69ae0 100644
+--- a/src/graphics/display/drivers/intel-display/meta/intel-display-bind-tests.json
++++ b/src/graphics/display/drivers/intel-display/meta/intel-display-bind-tests.json
+@@ -38,7 +38,7 @@
+             },
+             {
+                 "name": "Tiger Lake on NUC11",
+-                "expected": "match",
++                "expected": "abort",
+                 "device": {
+                     "fuchsia.Service": "\"fuchsia.hardware.pci.Service\"",
+                     "fuchsia.BIND_PCI_VID": "fuchsia.pci.BIND_PCI_VID.INTEL",
+diff --git a/src/graphics/display/drivers/intel-display/meta/intel-display.bind b/src/graphics/display/drivers/intel-display/meta/intel-display.bind
+index 0a7e944f692..05cf719d34d 100644
+--- a/src/graphics/display/drivers/intel-display/meta/intel-display.bind
++++ b/src/graphics/display/drivers/intel-display/meta/intel-display.bind
+@@ -39,7 +39,6 @@ primary parent "pci" {
+     0x5926,
+     0x5927,
+     0x9a40,
+-    0x9a49,
+     0x9a60,
+     0x9a68,
+     0x9a70,
+diff --git a/src/graphics/display/drivers/intel-display/meta/intel-display.dml b/src/graphics/display/drivers/intel-display/meta/intel-display.dml
+index 8d10bb85d70..c5fdecb0f70 100644
+--- a/src/graphics/display/drivers/intel-display/meta/intel-display.dml
++++ b/src/graphics/display/drivers/intel-display/meta/intel-display.dml
+@@ -65,7 +65,10 @@
+ 
+                         // Tiger Lake device IDs: IHD-OS-TGL-Vol 4-12.21 page 9
+                         "0x9a40", // TGL-U: UP4 - GT2
+-                        "0x9a49", // TGL-U / TGL-H: UP3 / H35 - GT2
++                        // Camellia H0b: 0x9a49 (TGL-U / TGL-H: UP3 / H35 - GT2, the
++                        // NUC11) is routed to framebuffer-intel-display until
++                        // Tiger Lake 4K CDCLK / HDMI 2.0b / DP HBR2 support is
++                        // completed here. Blessed in //src/camellia/third_party_patches.
+                         "0x9a60", // TGL-H: H81 - GT1
+                         "0x9a68", // TGL-H: H81 - GT1
+                         "0x9a70", // TGL-H: H81 - GT1

@@ -1,0 +1,68 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("bin") {
+  output_name = "camellia_shell_stub"
+  with_unit_tests = true
+  edition = "2024"
+
+  deps = [
+    "//sdk/fidl/fuchsia.math:fuchsia.math_rust",
+    "//sdk/fidl/fuchsia.ui.app:fuchsia.ui.app_rust",
+    "//sdk/fidl/fuchsia.ui.composition:fuchsia.ui.composition_rust",
+    "//sdk/fidl/fuchsia.ui.input3:fuchsia.ui.input3_rust",
+    "//sdk/fidl/fuchsia.ui.views:fuchsia.ui.views_rust",
+    "//src/camellia/fidl/camellia.window:camellia.window_rust",
+    "//src/lib/diagnostics/inspect/runtime/rust",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/ui/fuchsia-scenic",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+  ]
+
+  sources = [ "src/main.rs" ]
+}
+
+fuchsia_component("component") {
+  manifest = "meta/camellia_shell_stub.cml"
+  component_name = "camellia_shell_stub"
+  deps = [ ":bin" ]
+}
+
+# E6: one manifest per case, the same binary; the arguments say what each
+# asks for itself (e6_shell_surface_properties.md §7).
+foreach(variant,
+        [
+          "osd",
+          "greedy",
+          "typing",
+        ]) {
+  fuchsia_component("component_${variant}") {
+    manifest = "meta/camellia_shell_stub_${variant}.cml"
+    component_name = "camellia_shell_stub_${variant}"
+    deps = [ ":bin" ]
+  }
+}
+
+fuchsia_package("camellia_shell_stub_pkg") {
+  package_name = "camellia_shell_stub"
+  deps = [
+    ":component",
+    ":component_greedy",
+    ":component_osd",
+    ":component_typing",
+  ]
+}
+
+fuchsia_unittest_package("camellia_shell_stub_tests") {
+  deps = [ ":bin_test" ]
+}

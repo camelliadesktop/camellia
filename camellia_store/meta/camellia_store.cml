@@ -1,0 +1,144 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// P0a: the owner of the installed-app set. At boot it hands pkg-cache the
+// pinned version of every installed app (`SetUpgradableUrls`); until it
+// does, no non-base package resolves. See
+// //src/camellia/documentation/p0_software_delivery_spike.md.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_store",
+    },
+    capabilities: [
+        {
+            // P0 §4.5: the `fuchsia-pkg` resolver of the user layer's app
+            // collections. Each connection is handed to pkg-cache's full
+            // resolver, which honours the pins this component sets.
+            resolver: "camellia_app_resolver",
+            path: "/svc/fuchsia.component.resolution.Resolver",
+        },
+        {
+            // P0 step 3: install, update, uninstall. The operator's
+            // (store-ctl): URL-taking.
+            protocol: "camellia.apps.Installer",
+        },
+        {
+            // P6b: the Store application's part of it: only what the
+            // catalogue lists.
+            protocol: "camellia.apps.StoreInstaller",
+        },
+        {
+            // P7: each account's permission decisions (Settings > Apps,
+            // store-ctl), and the grants the app host routes at each launch.
+            protocol: [
+                "camellia.apps.Apps",
+                "camellia.apps.Grants",
+            ],
+        },
+        {
+            // P1: the pinned apps' metadata, for camellia_settings.
+            protocol: "camellia.apps.PackagedApps",
+        },
+        {
+            // P3: browsing the catalogue; privileged (store-ctl, later the
+            // Store app and Settings).
+            protocol: "camellia.apps.Catalog",
+        },
+        {
+            // P1: each listed app's own icon, copied from its package, by app
+            // id (`<id>.svg`); read-only, for the shell.
+            directory: "app_icons",
+            rights: [ "r*" ],
+            path: "/app_icons",
+        },
+    ],
+    use: [
+        {
+            // pkg-cache's full resolver, routed out of bootstrap by blessed
+            // patches (third_party_patches/pkg-cache-full-resolver.patch).
+            protocol: [
+                "fuchsia.component.resolution.Resolver-pkg-cache",
+                "fuchsia.pkg.PackageResolver-pkg-cache",
+            ],
+            availability: "optional",
+        },
+        {
+            // Routed only when the image enables upgradable packages
+            // (`software_delivery.enable_upgradable_packages`, eng and
+            // userdebug); otherwise void, and the store says so.
+            protocol: "fuchsia.pkg.PackageCache",
+            availability: "optional",
+        },
+        {
+            // P0b: Camellia is the update checker (p0 §3.5): stage the
+            // system update with the reboot held, ask with a notification,
+            // reboot when the user says so.
+            protocol: [ "camellia.notifications.Notifier" ],
+        },
+        {
+            protocol: [ "fuchsia.update.installer.Installer" ],
+            availability: "optional",
+        },
+        {
+            // F7: "Restart to update" ends the session through the accounts
+            // daemon, which alone holds `statecontrol.Admin`.
+            protocol: "camellia.accounts.Session",
+            availability: "optional",
+        },
+        {
+            // P6: the running release; without it the system never updates
+            // automatically.
+            protocol: "fuchsia.buildinfo.Provider",
+            availability: "optional",
+        },
+        {
+            // P3/P3b: uninstall asks the app to close, stops it and removes
+            // its folders through the app host, which reaches the user layer.
+            protocol: "camellia.apps.AppRemover",
+        },
+        {
+            // P3: who is logged in; installs are an account's. Optional: a
+            // realm without accounts lists the image's apps.
+            protocol: "camellia.accounts.SessionObserver",
+            availability: "optional",
+        },
+        {
+            // P7c: the logged-in account's own directory on its volume,
+            // where its permission decisions live (bound at /user_state).
+            protocol: "camellia.accounts.UserState",
+            availability: "optional",
+        },
+        {
+            // `installed.ron`: the installed set.
+            storage: "data",
+            path: "/data",
+        },
+    ],
+    expose: [
+        {
+            resolver: "camellia_app_resolver",
+            from: "self",
+        },
+        {
+            protocol: [
+                "camellia.apps.Apps",
+                "camellia.apps.Catalog",
+                "camellia.apps.Grants",
+                "camellia.apps.Installer",
+                "camellia.apps.PackagedApps",
+                "camellia.apps.StoreInstaller",
+            ],
+            from: "self",
+        },
+        {
+            directory: "app_icons",
+            from: "self",
+        },
+    ],
+}

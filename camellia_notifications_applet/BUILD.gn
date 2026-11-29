@@ -1,0 +1,46 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("camellia_notifications_applet_bin") {
+  edition = "2024"
+  source_root = "src/main.rs"
+  with_unit_tests = true
+  sources = [
+    "src/card.rs",
+    "src/client.rs",
+    "src/history.rs",
+    "src/main.rs",
+    "src/stack.rs",
+  ]
+  deps = [
+    "//sdk/rust/zx",
+    "//src/camellia/fidl/camellia.notifications:camellia.notifications_rust",
+    "//src/camellia/winit_fuchsia_runtime",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:libcosmic",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_component("camellia_notifications_applet_component") {
+  component_name = "camellia_notifications_applet"
+  manifest = "meta/camellia_notifications_applet.cml"
+  deps = [ ":camellia_notifications_applet_bin" ]
+}
+
+fuchsia_package("camellia_notifications_applet") {
+  package_name = "camellia_notifications_applet"
+  deps = [ ":camellia_notifications_applet_component" ]
+}
+
+fuchsia_unittest_package("camellia_notifications_applet_tests") {
+  deps = [ ":camellia_notifications_applet_bin_test" ]
+}

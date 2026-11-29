@@ -1,0 +1,47 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+
+# Shared fuchsia.fonts.Provider client (ROADMAP_WM K2). Used by
+# winit_fuchsia_runtime, iced_fuchsia, and (K2b) camellia_wm, so the
+# fetch/cache/dedup logic exists exactly once.
+rustc_library("camellia_fonts") {
+  edition = "2024"
+  with_unit_tests = true
+  source_root = "src/lib.rs"
+  sources = [
+    "src/cache.rs",
+    "src/companions.rs",
+    "src/fetch.rs",
+    "src/lib.rs",
+    "src/library.rs",
+    "src/plan.rs",
+  ]
+
+  deps = [
+    "//sdk/fidl/fuchsia.fonts:fuchsia.fonts_rust",
+    "//sdk/fidl/fuchsia.fonts.experimental:fuchsia.fonts.experimental_rust",
+    "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+    "//sdk/rust/zx",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-runtime",
+    "//src/lib/trace/rust:trace",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:cosmic-text",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:unicode-script",
+  ]
+
+  test_deps = [ "//src/lib/fuchsia" ]
+}
+
+fuchsia_unittest_package("camellia_fonts_tests") {
+  deps = [ ":camellia_fonts_test" ]
+}

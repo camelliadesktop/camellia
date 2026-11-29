@@ -1,0 +1,32 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// SEC3 (test only): one of three wide third-party applets that, with the
+// narrow one, exceed a third of the bar, so the last overflows behind <<
+// (documentation/sec3_ef_review_fixes.md section 7). Never in a release
+// image. icon.svg: cosmic-icons' applications-science (CC-BY-SA-4.0).
+(
+    id: "org.camelliadesktop.test.WideC",
+    name: "Wide Test Applet C",
+    summary: "A wide third-party applet for the overflow test",
+    version: "0.1.0",
+    component: "meta/hello_world_app.cm",
+    icon: (file: "data/icon.svg", fallback: "applications-science"),
+    description: "A test fixture: a wide applet, for the bar's overflow.",
+    release_notes: "First release.",
+    developer: (name: "Camellia Desktop contributors", website: "https://camelliadesktop.org"),
+    links: (homepage: "https://camelliadesktop.org", source: "https://camelliadesktop.org"),
+    categories: ["Development"],
+    keywords: ["test", "applet"],
+    license: "BSD-3-Clause",
+    content_rating: (oars: "1.1", ratings: {}),
+    languages: ["en"],
+    permissions: [
+        (name: "panel.applet", reason: "Show a wide test applet in the panel"),
+    ],
+    privacy: (collects: [], network: false),
+    requires: (system: "0.1.0"),
+    hidden: true,
+    applet: (component: "meta/test_applet.cm", width: 240),
+)

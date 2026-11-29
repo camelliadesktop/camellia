@@ -1,0 +1,43 @@
+softbuffer — Fuchsia fork
+=========================
+
+Forked from upstream `softbuffer` 0.4.6 (crates.io).
+
+Divergence from upstream:
+
+- Added `src/backends/fuchsia.rs` implementing softbuffer's
+  `SurfaceInterface` for Fuchsia.
+- Declared the module in `src/backends/mod.rs` (gated by
+  `#[cfg(target_os = "fuchsia")]`).
+- Added a `Fuchsia` variant to the dispatch enum in
+  `src/backend_dispatch.rs`.
+- Re-exported `register_view`, `unregister_view`, and `PresentFn` from
+  `src/lib.rs` under `#[cfg(target_os = "fuchsia")]`.
+- **Performance Optimization:** Modified `FuchsiaImpl` to hold a persistent `pixels: Vec<u32>` buffer, only reallocating on surface `resize`. The `BufferImpl` borrows this vector's mutable slice rather than allocating and zero-initializing a fresh `Vec` on every single frame. This eliminates CPU memory write storms and heap allocation churn.
+
+The Fuchsia backend does **not** talk to FIDL directly. Carrying a
+Flatland proxy through `RawWindowHandle::Fuchsia` would have meant
+adding FIDL crates to softbuffer's dep tree, which upstream wouldn't
+accept. Instead, embedders register a per-view `present` callback up
+front; softbuffer's `Surface::present()` simply hands the pixel buffer
+to that callback. The callback (defined in
+`//src/camellia/iced_fuchsia/`) is responsible for copying pixels into a
+sysmem VMO and calling `Flatland.SetContent` / `Flatland.Present`.
+
+Wire-up sequence (from the embedder, e.g. `iced_fuchsia`):
+
+```rust
+// During view setup, after Flatland.CreateView2:
+softbuffer::register_view(view_ref_koid, Arc::new(move |pixels, w, h| {
+    // Copy pixels into the next free sysmem VMO and call
+    // Flatland.SetContent + Flatland.Present.
+}));
+
+// Then hand a raw_window_handle::FuchsiaWindowHandle { view_ref_koid }
+// to anything that uses softbuffer (e.g. iced_tiny_skia 0.14).
+```
+
+Broader integration plan: `//src/camellia/README.md`. Upstream
+PR may follow once we've validated this design against several iced
+versions and a Camellia-internal compositor; until then we carry this
+fork locally.

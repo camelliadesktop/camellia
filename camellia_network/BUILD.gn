@@ -1,0 +1,37 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+
+# F4: the machine's network as the panel shows it -- the status, the
+# primary interface, the icon, the popup's rows; the Wi-Fi model (F4b);
+# and the connections (`client`, `wifi_client`).
+rustc_library("camellia_network") {
+  edition = "2024"
+  with_unit_tests = true
+  sources = [
+    "src/client.rs",
+    "src/lib.rs",
+    "src/wifi.rs",
+    "src/wifi_client.rs",
+  ]
+  deps = [
+    "//sdk/fidl/fuchsia.net:fuchsia.net_rust",
+    "//sdk/fidl/fuchsia.net.interfaces:fuchsia.net.interfaces_rust",
+    "//sdk/fidl/fuchsia.net.reachability:fuchsia.net.reachability_rust",
+    "//sdk/fidl/fuchsia.wlan.policy:fuchsia.wlan.policy_rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/network/fidl_fuchsia_net_interfaces_ext",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_unittest_package("camellia_network_tests") {
+  deps = [ ":camellia_network_test" ]
+}

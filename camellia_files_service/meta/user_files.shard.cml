@@ -1,0 +1,15 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// S1: what an app sees of the user's files (s0_files_design.md §4.2), for an
+// element manifest to include: /documents, the file chooser, the clipboard
+// (user_files_core.shard.cml) and the media folders read-only
+// (media_read.shard.cml). P7: a media folder is routed only to an app granted
+// it; without the grant its name is there but cannot be opened.
+{
+    include: [
+        "//src/camellia/camellia_files_service/meta/media_read.shard.cml",
+        "//src/camellia/camellia_files_service/meta/user_files_core.shard.cml",
+    ],
+}

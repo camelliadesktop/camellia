@@ -1,0 +1,44 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+# E4: `wm-ctl`, a host-driven `camellia.window.WindowManager` client. Not a
+# component: it runs inside a shell surface's namespace through
+# `ffx component explore --tools`, the settings-ctl mechanism, so it holds
+# exactly the privilege that surface holds.
+#
+# T1 adds `wm-ctl input`, a scripted virtual keyboard and mouse driven
+# through `fuchsia.ui.test.input.Registry`, reached from `core/ui`'s exposed
+# directory (documentation/t0_t1_scripted_input.md).
+rustc_binary("bin") {
+  output_name = "wm-ctl"
+  with_unit_tests = true
+  edition = "2024"
+  deps = [
+    "//sdk/fidl/fuchsia.input:fuchsia.input_rust",
+    "//sdk/fidl/fuchsia.ui.test.input:fuchsia.ui.test.input_rust",
+    "//src/camellia/fidl/camellia.window:camellia.window_rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+  ]
+  sources = [
+    "src/input.rs",
+    "src/main.rs",
+    "src/script.rs",
+  ]
+}
+
+fuchsia_package("camellia_wm_ctl_pkg") {
+  package_name = "camellia_wm_ctl"
+  deps = [ ":bin" ]
+}
+
+fuchsia_unittest_package("camellia_wm_ctl_tests") {
+  deps = [ ":bin_test" ]
+}

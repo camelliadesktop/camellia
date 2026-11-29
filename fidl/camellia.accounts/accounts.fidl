@@ -1,0 +1,355 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+/// U1 -- local user accounts: who may log in, and the keys that unlock
+/// their encrypted volumes.
+///
+/// Off the shell-to-compositor axis, so it has its own library. Served by
+/// `camellia_accounts` (U2). Privilege is routing: `Greeter` goes to the
+/// greeter and lock screen, `Session` to the shell, `AccountManager` to
+/// Settings, and apps get none of them. One account is unlocked at a time;
+/// the daemon's "current account" is that one, and `AccountManager` acts as
+/// it. See //src/camellia/documentation/u1_accounts_design.md.
+///
+/// Secrets travel as byte vectors, not strings, so both ends can zeroize
+/// their copies. A passphrase is UTF-8; the daemon normalizes it (NFC)
+/// before use.
+library camellia.accounts;
+
+using fuchsia.io;
+using zx;
+
+/// The most accounts on one device.
+const MAX_ACCOUNTS uint32 = 64;
+/// The longest passphrase, in UTF-8 bytes.
+const MAX_PASSPHRASE_BYTES uint32 = 1024;
+/// The longest display name, in UTF-8 bytes.
+const MAX_DISPLAY_NAME_BYTES uint32 = 128;
+
+/// An account's opaque id: 32 lowercase hex digits of 128 random bits. It
+/// names the account's volume and never changes; it carries nothing about
+/// the user.
+alias AccountId = string:32;
+
+/// A passphrase, UTF-8.
+alias Passphrase = vector<uint8>:MAX_PASSPHRASE_BYTES;
+
+/// A recovery key as shown to the user: 32 Crockford base32 characters
+/// (160 bits) in groups of four separated by '-'. On input, case, spaces
+/// and dashes are ignored, and I, L and O are read as 1, 1 and 0.
+alias RecoveryKey = vector<uint8>:64;
+
+type Role = flexible enum : uint32 {
+    /// Manages accounts as well as their own.
+    ADMIN = 1;
+    /// Manages only their own account.
+    STANDARD = 2;
+};
+
+/// What the greeter shows for an account.
+type AccountInfo = table {
+    1: id AccountId;
+    2: display_name string:MAX_DISPLAY_NAME_BYTES;
+    3: role Role;
+    /// U7: added by an admin and not logged in yet: its passphrase is the
+    /// admin's temporary one, to be replaced at first login
+    /// (`Greeter.SetFirstPassphrase`).
+    4: must_change_passphrase bool;
+};
+
+type SessionState = flexible enum : uint32 {
+    /// No account is unlocked; the greeter is showing.
+    LOGGED_OUT = 1;
+    /// An account is unlocked and its session is running.
+    ACTIVE = 2;
+    /// The session is running behind the lock screen.
+    LOCKED = 3;
+};
+
+type SessionStatus = table {
+    1: state SessionState;
+    /// The unlocked account, while `ACTIVE` or `LOCKED`.
+    2: account AccountInfo;
+};
+
+type AccountError = flexible enum : uint32 {
+    /// The passphrase or recovery key does not unlock this account.
+    WRONG_CREDENTIAL = 1;
+    /// Too many recent failures; `Greeter.GetAttempts` says when to retry.
+    THROTTLED = 2;
+    NO_SUCH_ACCOUNT = 3;
+    /// The operation needs another session state (for example `Login`
+    /// while an account is unlocked, or `Remove` of the unlocked account).
+    BAD_STATE = 4;
+    /// The current account is not an admin, or the operation would leave
+    /// no admin.
+    NOT_PERMITTED = 5;
+    /// The credential was right but the volume would not mount: the
+    /// volume, not the passphrase, is at fault.
+    VOLUME_FAILED = 6;
+    /// The new passphrase is shorter than 12 characters.
+    PASSPHRASE_TOO_SHORT = 7;
+    /// The new passphrase is longer than `MAX_PASSPHRASE_BYTES` or not
+    /// UTF-8.
+    PASSPHRASE_INVALID = 8;
+    /// The new passphrase is a common or breached one, a trivial pattern,
+    /// or contains the display name.
+    PASSPHRASE_GUESSABLE = 9;
+    /// The display name is empty or too long.
+    INVALID_NAME = 10;
+    /// `MAX_ACCOUNTS` exist.
+    TOO_MANY_ACCOUNTS = 11;
+    INTERNAL = 12;
+    /// U4: an app declined to close (unsaved work); the logout did not
+    /// happen. `Logout(force = true)` closes it anyway.
+    APPS_STILL_OPEN = 13;
+    /// U7: the passphrase is right, but it is an admin's temporary one: the
+    /// account must choose its own first (`Greeter.SetFirstPassphrase`). No
+    /// session was started.
+    MUST_CHANGE_PASSPHRASE = 14;
+};
+
+/// A new account: its id and its recovery key, which is shown to the user
+/// once and never stored readable.
+type NewAccount = struct {
+    id AccountId;
+    recovery_key RecoveryKey;
+};
+
+/// For the greeter and the lock screen.
+@discoverable
+open protocol Greeter {
+    /// The accounts, in creation order. Returns at once on the first call,
+    /// then when the list changes.
+    flexible WatchAccounts() -> (struct {
+        accounts vector<AccountInfo>:MAX_ACCOUNTS;
+    });
+
+    /// Out-of-box: makes the first account, an admin. Fails with
+    /// `BAD_STATE` once any account exists.
+    flexible CreateFirstAccount(struct {
+        display_name string:MAX_DISPLAY_NAME_BYTES;
+        passphrase Passphrase;
+    }) -> (NewAccount) error AccountError;
+
+    /// Unlocks the account's volume and starts its session. `BAD_STATE`
+    /// unless `LOGGED_OUT`.
+    flexible Login(struct {
+        id AccountId;
+        passphrase Passphrase;
+    }) -> () error AccountError;
+
+    /// Returns from the lock screen to the unlocked account's session.
+    /// `BAD_STATE` unless `LOCKED`.
+    flexible Unlock(struct {
+        passphrase Passphrase;
+    }) -> () error AccountError;
+
+    /// A forgotten passphrase: the recovery key unlocks the account, the
+    /// new passphrase replaces the old one, and the used recovery key is
+    /// replaced by the one returned (it has been typed, so treat it as
+    /// exposed). Does not log in (U5): the caller shows the new key, then
+    /// calls `Login` with the new passphrase.
+    flexible Recover(struct {
+        id AccountId;
+        recovery_key RecoveryKey;
+        new_passphrase Passphrase;
+    }) -> (struct {
+        recovery_key RecoveryKey;
+    }) error AccountError;
+
+    /// U7: an account an admin added chooses its own passphrase at first
+    /// login. `passphrase` is the admin's temporary one (`BAD_STATE` for an
+    /// account that is not waiting for this); `new_passphrase` must differ
+    /// from it and pass the policy. Returns the account's recovery key, shown
+    /// to nobody before. Does not log in: the caller shows the key, then
+    /// calls `Login` with the new passphrase.
+    flexible SetFirstPassphrase(struct {
+        id AccountId;
+        passphrase Passphrase;
+        new_passphrase Passphrase;
+    }) -> (struct {
+        recovery_key RecoveryKey;
+    }) error AccountError;
+
+    /// Failed attempts since the last success, and how long until the next
+    /// attempt is allowed (zero when it is allowed now).
+    flexible GetAttempts(struct {
+        id AccountId;
+    }) -> (struct {
+        failures uint32;
+        retry_after zx.Duration;
+    }) error AccountError;
+
+    /// Checks a candidate passphrase against the policy, for live feedback
+    /// while it is typed. The same check runs wherever one is set.
+    flexible CheckPassphrase(struct {
+        display_name string:MAX_DISPLAY_NAME_BYTES;
+        passphrase Passphrase;
+    }) -> () error AccountError;
+};
+
+/// For the shell: the state, and the two verbs every session offers.
+@discoverable
+open protocol Session {
+    /// Returns at once on the first call, then when the state changes.
+    flexible WatchState() -> (SessionStatus);
+
+    /// Shows the lock screen; the session keeps running. Idempotent.
+    flexible Lock() -> () error AccountError;
+
+    /// Ends the session. Every app window is first asked to close, as the
+    /// window manager's close button would; if one declines and `force` is
+    /// false, the reply is `APPS_STILL_OPEN` and the session continues
+    /// (the apps that agreed have closed: `WindowManager.CloseApps`).
+    /// Otherwise the user's components are destroyed, the volume is shut
+    /// down and its keys are dropped. Replies when the volume is locked.
+    flexible Logout(struct {
+        force bool;
+    }) -> () error AccountError;
+
+    /// F7: ends the session as `Logout` does, then restarts or powers off
+    /// the device. If an app declines to close and `force` is false, the
+    /// reply is `APPS_STILL_OPEN` and the session continues -- but, as for
+    /// `Logout`, the apps that agreed to close have closed. `BAD_STATE`
+    /// while `LOCKED`: the lock screen never powers the device off. With
+    /// nobody logged in it goes straight to the device. Replies once the
+    /// session has ended and the device has been asked, so the reply may
+    /// never arrive. `INTERNAL` if the device refused, by which time the
+    /// session has already ended; also, before anything happens, for an
+    /// unknown action or reason or `POWER_OFF` with `SYSTEM_UPDATE` (an
+    /// update finishes only by a restart) -- a caller's bug, for which
+    /// `AccountError` has no value of its own.
+    flexible Shutdown(struct {
+        action PowerAction;
+        reason PowerReason;
+        force bool;
+    }) -> () error AccountError;
+
+    /// F3: the power button. The daemon takes the platform's button (its
+    /// action set to ignore) and publishes each press here: `presses`
+    /// counts every press since the daemon started, `state` is the
+    /// session's state at the latest. Returns at once on the first call,
+    /// then at the next press. The surface the state names answers: the
+    /// panel while `ACTIVE` (its Shut Down confirmation), the greeter while
+    /// `LOGGED_OUT`; while `LOCKED`, nobody -- the lock screen never powers
+    /// the device off (F7). A caller acts only on presses after its first
+    /// answer.
+    flexible WatchPowerButton() -> (struct {
+        presses uint64;
+        state SessionState;
+    });
+};
+
+/// F7: what `Session.Shutdown` does once the session has ended.
+type PowerAction = flexible enum : uint32 {
+    RESTART = 1;
+    POWER_OFF = 2;
+};
+
+/// F7: why, for the platform's shutdown record. The caller's word: it
+/// labels the record and grants nothing.
+type PowerReason = flexible enum : uint32 {
+    /// A person chose it (the system menu, the greeter).
+    USER_REQUEST = 1;
+    /// The store, finishing a staged system update (P0b).
+    SYSTEM_UPDATE = 2;
+};
+
+/// U6: the session's state, and nothing else. For system components that
+/// keep state for the logged-in account and reload it when the account
+/// changes (settings, fonts, notifications) and for Settings' read-only
+/// rows: unlike `Session`, it cannot lock or log out.
+@discoverable
+open protocol SessionObserver {
+    /// `Session.WatchState`: returns at once on the first call, then when
+    /// the state changes.
+    flexible WatchState() -> (SessionStatus);
+};
+
+/// U6: one system component's directory on the logged-in account's volume
+/// (`state/system/<component>/`). The daemon serves it under one capability
+/// name per component (`camellia.accounts.UserState.settings`, ...), and the
+/// session routes each to its component alone, renamed to this protocol's
+/// name: routing decides who reaches which directory.
+///
+/// A protocol rather than a routed directory because a directory is opened
+/// once per client and cached, and every logout closes it for good: a
+/// long-lived system component opens again at each login.
+@discoverable
+open protocol UserState {
+    /// Opens the directory of the account logged in now, read-write.
+    /// `BAD_STATE` while nobody is. The connection closes at that account's
+    /// logout.
+    flexible Open(resource struct {
+        directory server_end:fuchsia.io.Directory;
+    }) -> () error AccountError;
+};
+
+/// For Settings. Acts as the unlocked account: every call is
+/// `BAD_STATE` unless `ACTIVE`. Calls that change another account need the
+/// current account to be an admin and re-confirm with its passphrase.
+@discoverable
+open protocol AccountManager {
+    /// U7: the accounts, as `Greeter.WatchAccounts`: at once on the first
+    /// call, then when the list (or a name, role or flag in it) changes.
+    flexible WatchAccounts() -> (struct {
+        accounts vector<AccountInfo>:MAX_ACCOUNTS;
+    });
+
+    /// Makes an account. Admin only. U7: `passphrase` is temporary -- the
+    /// account chooses its own at first login, and only then is a recovery
+    /// key made and shown (to the account, never the admin) -- so no key is
+    /// returned.
+    flexible Create(struct {
+        display_name string:MAX_DISPLAY_NAME_BYTES;
+        role Role;
+        passphrase Passphrase;
+        admin_passphrase Passphrase;
+    }) -> (struct {
+        id AccountId;
+    }) error AccountError;
+
+    /// Deletes an account and crypto-shreds its volume: its wrapped keys
+    /// are destroyed first, so the data is unreadable even if removing the
+    /// volume fails. Admin only; not the unlocked account, not the last
+    /// admin.
+    flexible Remove(struct {
+        id AccountId;
+        admin_passphrase Passphrase;
+    }) -> () error AccountError;
+
+    /// Admin only; never leaves no admin.
+    flexible SetRole(struct {
+        id AccountId;
+        role Role;
+        admin_passphrase Passphrase;
+    }) -> () error AccountError;
+
+    /// The unlocked account's own display name.
+    flexible SetDisplayName(struct {
+        display_name string:MAX_DISPLAY_NAME_BYTES;
+    }) -> () error AccountError;
+
+    /// The unlocked account's own passphrase. Re-wraps the volume key; the
+    /// volume is not touched.
+    flexible ChangePassphrase(struct {
+        old_passphrase Passphrase;
+        new_passphrase Passphrase;
+    }) -> () error AccountError;
+
+    /// Replaces the unlocked account's recovery key; the old one stops
+    /// working.
+    flexible RegenerateRecoveryKey(struct {
+        passphrase Passphrase;
+    }) -> (struct {
+        recovery_key RecoveryKey;
+    }) error AccountError;
+
+    /// As `Greeter.CheckPassphrase`.
+    flexible CheckPassphrase(struct {
+        display_name string:MAX_DISPLAY_NAME_BYTES;
+        passphrase Passphrase;
+    }) -> () error AccountError;
+};

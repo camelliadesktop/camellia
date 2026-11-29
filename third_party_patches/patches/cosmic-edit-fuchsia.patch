@@ -1,0 +1,335 @@
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/Cargo.toml src/camellia/third_party_patches/forks/cosmic_edit/Cargo.toml
+--- src/camellia/third_party_patches/submodules/cosmic_edit/Cargo.toml	2026-11-06 17:08:24.581161628 +0000
++++ src/camellia/third_party_patches/forks/cosmic_edit/Cargo.toml	2026-11-06 17:09:56.110154329 +0000
+@@ -13,15 +13,15 @@
+ ignore = "0.4.23"
+ log = "0.4.28"
+ notify = "8.2.0"
+-open = "5.3.2"
+ paste = "1.0.15"
+ patch = "0.7.0"
+ regex = "1.11"
+ serde = { version = "1", features = ["serde_derive"] }
+ tokio = { version = "1", features = ["process", "time"] }
+ # Extra syntax highlighting
+-syntect = "5.2.0"
+-two-face = "0.4.3"
++# Camellia: fancy-regex, not Oniguruma (C), as the tree's syntect.
++syntect = { version = "5.2.0", default-features = false, features = ["default-fancy"] }
++two-face = { version = "0.4.3", default-features = false, features = ["syntect-default-fancy"] }
+ # Internationalization
+ icu = { version = "2.0.0", features = ["compiled_data"] }
+ unicode-segmentation = "1.12"
+@@ -47,11 +47,21 @@
+ git = "https://github.com/pop-os/libcosmic.git"
+ default-features = false
+ #TODO: a11y feature crashes file choser dialog
++# Camellia: no `tokio` on Fuchsia, where the tree builds one libcosmic for
++# every app with iced's tokio executor selected directly (as cosmic-files).
+ features = ["about", "multi-window", "tokio", "winit", "surface-message"]
+ 
+-[target.'cfg(unix)'.dependencies]
++[target.'cfg(all(unix, not(target_os = "fuchsia")))'.dependencies]
+ fork = "0.2"
+ 
++[target.'cfg(not(target_os = "fuchsia"))'.dependencies]
++open = "5.3.2"
++
++# Camellia: on Fuchsia, built by GN (//src/camellia/camellia_edit), not cargo.
++# It links cosmic-files with `fuchsia-client` (its dialog asks the system file
++# chooser), the client runtime and the `fuchsia` crate for its entry point;
++# git (git_fuchsia.rs), pkexec, New window and env_logger are off.
++
+ [build-dependencies]
+ xdgen = "0.1"
+ 
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/src/fuchsia.rs src/camellia/third_party_patches/forks/cosmic_edit/src/fuchsia.rs
+--- src/camellia/third_party_patches/submodules/cosmic_edit/src/fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
++++ src/camellia/third_party_patches/forks/cosmic_edit/src/fuchsia.rs	2026-11-07 17:20:41.789576299 +0000
+@@ -0,0 +1,39 @@
++// Copyright 2026 The Camellia Contributors. All rights reserved.
++// SPDX-License-Identifier: GPL-3.0-only
++
++//! Camellia S3.6: Fuchsia stand-ins for platform crates cosmic-edit uses.
++
++/// The `open` crate's surface cosmic-edit calls. Fuchsia has no xdg-open;
++/// links will go through the app host.
++pub mod open {
++    use std::ffi::OsStr;
++    use std::io;
++
++    pub fn that_detached(_path: impl AsRef<OsStr>) -> io::Result<()> {
++        Err(io::Error::new(io::ErrorKind::Unsupported, "no URL handler on Fuchsia yet"))
++    }
++}
++
++/// S6b: whether Open Recent can reopen `path`. An Open With document is
++/// mounted at `/open/<n>` only while this run lasts (S2), so it is neither
++/// recorded nor kept; everything else the app reached is its own folder or
++/// a media folder, there next time.
++pub fn reopenable(path: &std::path::Path) -> bool {
++    !path.starts_with("/open")
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::path::Path;
++
++    #[test]
++    fn documents_given_for_one_run_are_not_recents() {
++        assert!(!reopenable(Path::new("/open/0/notes.txt")));
++        assert!(!reopenable(Path::new("/open")));
++        assert!(reopenable(Path::new("/documents/notes.txt")));
++        assert!(reopenable(Path::new("/music/song.txt")));
++        assert!(reopenable(Path::new("/opener/a.txt")));
++    }
++}
++
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/src/git_fuchsia.rs src/camellia/third_party_patches/forks/cosmic_edit/src/git_fuchsia.rs
+--- src/camellia/third_party_patches/submodules/cosmic_edit/src/git_fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
++++ src/camellia/third_party_patches/forks/cosmic_edit/src/git_fuchsia.rs	2026-11-06 17:09:07.876501622 +0000
+@@ -0,0 +1,78 @@
++// Copyright 2026 The Camellia Contributors. All rights reserved.
++// SPDX-License-Identifier: GPL-3.0-only
++
++//! Camellia S3.6: `git.rs` on Fuchsia, where there is no `git` program to
++//! run. The types are upstream's (`GitDiffHunk` without `patch`'s ranges,
++//! which nothing outside `git.rs` reads); no folder is a repository, so the
++//! git pane stays empty and nothing else is called.
++
++use std::io;
++use std::path::{Path, PathBuf};
++
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct GitDiff {
++    pub path: PathBuf,
++    pub staged: bool,
++    pub hunks: Vec<GitDiffHunk>,
++}
++
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct GitDiffHunk {
++    pub lines: Vec<GitDiffLine>,
++}
++
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub enum GitDiffLine {
++    Context { old_line: u64, new_line: u64, text: String },
++    Added { new_line: u64, text: String },
++    Deleted { old_line: u64, text: String },
++}
++
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct GitStatus {
++    pub path: PathBuf,
++    pub old_path: Option<PathBuf>,
++    pub staged: GitStatusKind,
++    pub unstaged: GitStatusKind,
++}
++
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub enum GitStatusKind {
++    Unmodified,
++    Modified,
++    FileTypeChanged,
++    Added,
++    Deleted,
++    Renamed,
++    Copied,
++    Updated,
++    Untracked,
++    SubmoduleModified,
++}
++
++pub enum GitRepository {}
++
++impl GitRepository {
++    pub fn new<P: AsRef<Path>>(path: P) -> io::Result<Self> {
++        Err(io::Error::new(
++            io::ErrorKind::Unsupported,
++            format!("{:?}: no git on Fuchsia", path.as_ref()),
++        ))
++    }
++
++    pub async fn diff<P: AsRef<Path>>(&self, _path: P, _staged: bool) -> io::Result<GitDiff> {
++        match *self {}
++    }
++
++    pub async fn status(&self) -> io::Result<Vec<GitStatus>> {
++        match *self {}
++    }
++
++    pub async fn stage<P: AsRef<Path>>(&self, _path: P) -> io::Result<()> {
++        match *self {}
++    }
++
++    pub async fn unstage<P: AsRef<Path>>(&self, _path: P) -> io::Result<()> {
++        match *self {}
++    }
++}
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/src/key_bind.rs src/camellia/third_party_patches/forks/cosmic_edit/src/key_bind.rs
+--- src/camellia/third_party_patches/submodules/cosmic_edit/src/key_bind.rs	2026-11-06 17:08:24.586050317 +0000
++++ src/camellia/third_party_patches/forks/cosmic_edit/src/key_bind.rs	2026-11-06 17:09:46.491463006 +0000
+@@ -30,6 +30,7 @@
+     bind!([Ctrl], Key::Named(Named::Insert), Copy);
+     bind!([Shift], Key::Named(Named::Delete), Cut);
+     bind!([Ctrl], Key::Character("t".into()), NewFile);
++    #[cfg(not(target_os = "fuchsia"))] // Camellia: no New window (menu.rs)
+     bind!([Ctrl], Key::Character("n".into()), NewWindow);
+     bind!([Ctrl], Key::Character("o".into()), OpenFileDialog);
+     bind!([Ctrl, Shift], Key::Character("O".into()), OpenProjectDialog);
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/src/main.rs src/camellia/third_party_patches/forks/cosmic_edit/src/main.rs
+--- src/camellia/third_party_patches/submodules/cosmic_edit/src/main.rs	2026-11-06 17:17:34.966038617 +0000
++++ src/camellia/third_party_patches/forks/cosmic_edit/src/main.rs	2026-11-08 17:39:27.494580185 +0000
+@@ -44,8 +44,16 @@
+ mod config;
+ 
+ use git::{GitDiff, GitDiffLine, GitRepository, GitStatus, GitStatusKind};
++// Camellia: no `git` program on Fuchsia.
++#[cfg_attr(target_os = "fuchsia", path = "git_fuchsia.rs")]
+ mod git;
+ 
++// Camellia: no `open` on Fuchsia (links go through the app host).
++#[cfg(target_os = "fuchsia")]
++mod fuchsia;
++#[cfg(target_os = "fuchsia")]
++use fuchsia::open;
++
+ use icon_cache::IconCache;
+ mod icon_cache;
+ 
+@@ -88,8 +96,22 @@
+     cosmic_text::Attrs::new().family(Family::Monospace)
+ }
+ 
++// Camellia: on Fuchsia the client runtime starts first (it serves the view),
++// then the app runs as on Linux.
++#[cfg(target_os = "fuchsia")]
++#[::fuchsia::main(logging_tags = ["camellia_edit"])]
++async fn main() -> Result<(), anyhow::Error> {
++    winit_fuchsia_runtime::bootstrap().await?;
++    run().map_err(|e| anyhow::anyhow!("cosmic-edit: {e}"))
++}
++
++#[cfg(not(target_os = "fuchsia"))]
+ fn main() -> Result<(), Box<dyn std::error::Error>> {
+-    #[cfg(all(unix, not(target_os = "redox")))]
++    run()
++}
++
++fn run() -> Result<(), Box<dyn std::error::Error>> {
++    #[cfg(all(unix, not(any(target_os = "redox", target_os = "fuchsia"))))]
+     match fork::daemon(true, true) {
+         Ok(fork::Fork::Child) => (),
+         Ok(fork::Fork::Parent(_child_pid)) => process::exit(0),
+@@ -140,6 +162,8 @@
+         }
+     });
+ 
++    // Camellia: on Fuchsia the component logs through `#[fuchsia::main]`.
++    #[cfg(not(target_os = "fuchsia"))]
+     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
+ 
+     localize::localize();
+@@ -161,12 +185,16 @@
+     let (config_state_handler, config_state) =
+         match cosmic_config::Config::new_state(App::APP_ID, CONFIG_VERSION) {
+             Ok(config_state_handler) => {
+-                let config_state = ConfigState::get_entry(&config_state_handler).unwrap_or_else(
++                #[allow(unused_mut)]
++                let mut config_state = ConfigState::get_entry(&config_state_handler).unwrap_or_else(
+                     |(errs, config_state)| {
+                         log::info!("errors loading config_state: {:?}", errs);
+                         config_state
+                     },
+                 );
++                // Camellia S6b: Open With documents an older build recorded.
++                #[cfg(target_os = "fuchsia")]
++                config_state.recent_files.retain(|p| fuchsia::reopenable(p));
+                 (Some(config_state_handler), config_state)
+             }
+             Err(err) => {
+@@ -706,6 +734,11 @@
+     }
+ 
+     fn add_to_recents(&mut self, canonical: &PathBuf) {
++        // Camellia S6b: an Open With document is gone after this run.
++        #[cfg(target_os = "fuchsia")]
++        if !fuchsia::reopenable(canonical) {
++            return;
++        }
+         self.config_state.recent_files.retain(|x| x != canonical);
+         self.config_state
+             .recent_files
+@@ -1532,6 +1565,44 @@
+         (app, command)
+     }
+ 
++    /// Camellia S4: files handed over by Open With (a document each, mounted
++    /// by the client runtime), opened with `OpenFileResult`'s rule: an
++    /// untouched new document is replaced. Not through that message, which
++    /// also drops a dialog that may be open. On Linux files arrive as
++    /// arguments to a new process instead.
++    #[cfg(target_os = "fuchsia")]
++    fn dbus_activation(&mut self, msg: cosmic::dbus_activation::Message) -> Task<Self::Message> {
++        let cosmic::dbus_activation::Details::Open { url } = msg.msg else {
++            return Task::none();
++        };
++        for path in url.iter().filter_map(|u| u.to_file_path().ok()) {
++            log::info!("Open With: {}", path.display());
++            match self.active_tab_mut() {
++                Some(Tab::Editor(tab))
++                    if tab.path_opt.is_none() && !tab.editor.lock().unwrap().changed() =>
++                {
++                    self.replace_tab(path, self.tab_model.active());
++                }
++                _ => {
++                    self.open_tab(Some(path));
++                }
++            }
++        }
++        self.update_tab()
++    }
++
++    /// Camellia G3a: the system theme changed (the client runtime's feed), so
++    /// the tabs choose their syntax theme again, dark or light. Upstream does
++    /// this on cosmic-config's mode subscription, which nothing writes here.
++    #[cfg(target_os = "fuchsia")]
++    fn system_theme_update(
++        &mut self,
++        _keys: &[&'static str],
++        _new_theme: &cosmic_theme::Theme,
++    ) -> Task<Self::Message> {
++        self.update_config()
++    }
++
+     // The default nav_bar widget needs to be condensed for cosmic-edit
+     fn nav_bar(&self) -> Option<Element<'_, action::Action<Self::Message>>> {
+         if !self.core().nav_bar_active() {
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/src/menu.rs src/camellia/third_party_patches/forks/cosmic_edit/src/menu.rs
+--- src/camellia/third_party_patches/submodules/cosmic_edit/src/menu.rs	2026-11-06 17:08:24.586050317 +0000
++++ src/camellia/third_party_patches/forks/cosmic_edit/src/menu.rs	2026-11-06 17:09:46.491184233 +0000
+@@ -223,6 +223,8 @@
+                     (fl!("file")),
+                     vec![
+                         MenuItem::Button(fl!("new-file"), None, Action::NewFile),
++                        // Camellia: it starts a second copy of the executable.
++                        #[cfg(not(target_os = "fuchsia"))]
+                         MenuItem::Button(fl!("new-window"), None, Action::NewWindow),
+                         MenuItem::Divider,
+                         MenuItem::Button(fl!("open-file"), None, Action::OpenFileDialog),
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/src/tab.rs src/camellia/third_party_patches/forks/cosmic_edit/src/tab.rs
+--- src/camellia/third_party_patches/submodules/cosmic_edit/src/tab.rs	2026-11-06 17:08:24.586050317 +0000
++++ src/camellia/third_party_patches/forks/cosmic_edit/src/tab.rs	2026-11-06 17:09:46.491536555 +0000
+@@ -222,6 +222,10 @@
+                     log::info!("saved {:?}", path);
+                 }
+                 Err(err) => {
++                    // Camellia: no pkexec on Fuchsia.
++                    #[cfg(target_os = "fuchsia")]
++                    log::error!("failed to save {:?}: {}", path, err);
++                    #[cfg(not(target_os = "fuchsia"))]
+                     if err.kind() == std::io::ErrorKind::PermissionDenied {
+                         log::warn!("Permission denied. Attempting to save with pkexec.");
+ 

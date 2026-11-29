@@ -1,0 +1,230 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+/// E5 -- Camellia's notification protocol, the second of the four shell
+/// FIDLs in the protocol budget.
+///
+/// Served by `camellia_notifications`, a static session child that owns the
+/// active set, its timers, the session-scoped history and do-not-disturb.
+/// It is split on the privilege boundary the way `camellia.window` splits
+/// `WindowSelf` from `WindowManager`: `Notifier` goes to every application,
+/// `Notifications` only to the shell. **Routing is the boundary, not a
+/// runtime check.**
+///
+/// Every `Watch` here is a hanging get with `camellia.window`'s contract: the
+/// first call on a connection answers immediately; each later call parks
+/// until the value changes; a second call while one is parked closes the
+/// channel.
+///
+/// Written from the freedesktop notification spec as a behavioural
+/// reference; not its D-Bus interface.
+library camellia.notifications;
+
+using zx;
+
+const MAX_SUMMARY uint32 = 256;
+const MAX_BODY uint32 = 2048;
+const MAX_APP_NAME uint32 = 128;
+const MAX_ICON_NAME uint32 = 128;
+const MAX_ACTION_KEY uint32 = 64;
+const MAX_ACTION_LABEL uint32 = 64;
+const MAX_ACTIONS uint32 = 4;
+/// The daemon keeps at most this many notifications active at once; past
+/// it the oldest of the lowest urgency is evicted.
+const MAX_ACTIVE uint32 = 32;
+/// One connection may hold at most this many active at once.
+const MAX_ACTIVE_PER_CONNECTION uint32 = 8;
+const MAX_HISTORY uint32 = 100;
+const MAX_EVENTS uint32 = 64;
+
+/// The well-known action key a press on the card's body invokes.
+const DEFAULT_ACTION_KEY string = "default";
+
+type Urgency = flexible enum : uint8 {
+    LOW = 0;
+    NORMAL = 1;
+    /// Never expires by default, and still shows under do-not-disturb.
+    CRITICAL = 2;
+};
+
+type Action = table {
+    1: key string:MAX_ACTION_KEY;
+    2: label string:MAX_ACTION_LABEL;
+};
+
+/// What a sender posts. `summary` is the only required field.
+type Notification = table {
+    1: summary string:MAX_SUMMARY;
+    2: body string:MAX_BODY;
+    /// Self-declared and unverifiable: the component framework gives a
+    /// server no caller identity. Shown, never trusted.
+    3: app_name string:MAX_APP_NAME;
+    /// A name from the routed `icons` set (K1); rendered by libcosmic by
+    /// name, so an unknown name renders nothing, as everywhere else.
+    4: app_icon string:MAX_ICON_NAME;
+    /// Absent means NORMAL.
+    5: urgency Urgency;
+    /// Shown as buttons on the card, in order; the `default` key is not
+    /// drawn but is invoked by a press on the card's body. A card with no
+    /// `default` action is dismissed by a body press instead.
+    6: actions vector<Action>:MAX_ACTIONS;
+    /// Absent: the daemon's default for the urgency (LOW and NORMAL 5 s,
+    /// CRITICAL never). `0`: never expires. **Counted from when the
+    /// notification is shown** (`Notifications.MarkShown`), not from when it
+    /// was posted: a notification queued behind a full toast stack must not
+    /// expire unseen.
+    7: timeout_ms uint32;
+    /// Replace the notification with this id -- one this connection was
+    /// given by an earlier `Notify` -- in place: same id, same card, same
+    /// stack position, timer restarted. An unknown or foreign id is treated
+    /// as absent and a fresh id is allocated.
+    8: replaces_id uint32;
+    /// Do not keep it in the history once closed (a progress tick, a volume
+    /// change). freedesktop's `transient` hint.
+    9: transient bool;
+    /// Keep the card after an action is invoked; only `Close`, expiry or
+    /// dismissal remove it. freedesktop's `resident` hint.
+    10: resident bool;
+};
+
+type CloseReason = flexible enum : uint8 {
+    EXPIRED = 1;
+    DISMISSED = 2;
+    CLOSED_BY_SENDER = 3;
+    ACTION_INVOKED = 4;
+    /// The daemon dropped it: the active-set cap, or it is shutting down.
+    EVICTED = 5;
+    /// Do-not-disturb sent it straight to the history; it was never shown.
+    SUPPRESSED = 6;
+};
+
+/// Feedback to a sender about one of its own notifications.
+type NotificationEvent = flexible union {
+    1: action_invoked struct {
+        id uint32;
+        action_key string:MAX_ACTION_KEY;
+    };
+    2: closed struct {
+        id uint32;
+        reason CloseReason;
+    };
+};
+
+type NotifyError = flexible enum {
+    /// `summary` missing or empty.
+    INVALID = 1;
+    /// This connection is at `MAX_ACTIVE_PER_CONNECTION`.
+    TOO_MANY = 2;
+};
+
+/// Unprivileged: every application and every shell component.
+///
+/// Ids are allocated by the daemon and unique for the session. A connection
+/// only ever hears about, and may only close or replace, the ids it was
+/// given. **A notification outlives its sender's connection** -- a
+/// command-line sender posts and exits, and its toast must still show --
+/// so closing the channel drops only the undelivered events.
+@discoverable
+closed protocol Notifier {
+    strict Notify(struct {
+        notification Notification;
+    }) -> (struct {
+        id uint32;
+    }) error NotifyError;
+
+    /// Withdraw a notification. Unknown or foreign ids are ignored -- not an
+    /// error, so a sender cannot probe which ids exist.
+    strict Close(struct {
+        id uint32;
+    }) -> ();
+
+    /// Hanging get over this connection's own events, oldest first. The
+    /// first call answers immediately (possibly empty); later calls park
+    /// until there is something new. Events a sender never collects are
+    /// dropped past `MAX_EVENTS`, oldest first -- a sender that does not
+    /// watch pays nothing.
+    strict WatchEvents() -> (struct {
+        events vector<NotificationEvent>:MAX_EVENTS;
+    });
+};
+
+type ActiveNotification = table {
+    1: id uint32;
+    2: notification Notification;
+    /// Zircon monotonic, for a card's own relative time.
+    3: posted_at zx.Time;
+};
+
+type HistoryEntry = table {
+    1: id uint32;
+    2: notification Notification;
+    3: posted_at zx.Time;
+    4: closed_at zx.Time;
+    5: reason CloseReason;
+    /// Not yet seen in the history popup.
+    6: unread bool;
+};
+
+type ActiveSnapshot = table {
+    /// Newest first: index 0 is the top card.
+    1: active vector<ActiveNotification>:MAX_ACTIVE;
+    2: do_not_disturb bool;
+};
+
+type HistorySnapshot = table {
+    /// Newest first.
+    1: entries vector<HistoryEntry>:MAX_HISTORY;
+    2: unread uint32;
+    3: do_not_disturb bool;
+};
+
+/// Privileged: routed to `#shell` and by the panel onward to `#applets`,
+/// never to `#elements`. A holder sees every application's notifications
+/// and can dismiss them, which is a shell capability.
+@discoverable
+closed protocol Notifications {
+    /// What is on screen. Hanging get.
+    strict WatchActive() -> (ActiveSnapshot);
+    /// What has been closed and kept. Hanging get.
+    strict WatchHistory() -> (HistorySnapshot);
+
+    /// The user closed the card. Moves it to the history as DISMISSED.
+    /// Unknown ids are ignored.
+    strict Dismiss(struct {
+        id uint32;
+    }) -> ();
+    /// The user pressed an action or the card's body. The sender hears
+    /// `action_invoked`; unless the notification is `resident` it then
+    /// closes with ACTION_INVOKED.
+    strict InvokeAction(struct {
+        id uint32;
+        action_key string:MAX_ACTION_KEY;
+    }) -> ();
+    /// The notification's card is on screen: start its expiry timer. Until
+    /// this is called a notification never expires -- the daemon cannot know
+    /// what has been seen, and a toast queued behind a full stack must not
+    /// expire before it shows. Idempotent; a replace (`replaces_id`) of a
+    /// shown notification restarts the timer without a second call.
+    strict MarkShown(struct {
+        id uint32;
+    }) -> ();
+    /// The pointer is over the card: pause its expiry (`true`) or resume it
+    /// (`false`). Idempotent; nothing until `MarkShown`.
+    strict SetHovered(struct {
+        id uint32;
+        hovered bool;
+    }) -> ();
+
+    strict RemoveFromHistory(struct {
+        id uint32;
+    }) -> ();
+    strict ClearHistory() -> ();
+    /// Everything currently in the history is now read.
+    strict MarkHistoryRead() -> ();
+    /// While enabled, LOW and NORMAL notifications go straight to the
+    /// history and only CRITICAL ones show. Session-scoped; off at boot.
+    strict SetDoNotDisturb(struct {
+        enabled bool;
+    }) -> ();
+};

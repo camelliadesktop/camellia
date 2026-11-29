@@ -1,0 +1,1856 @@
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/Cargo.toml src/camellia/third_party_patches/forks/winit_cosmic/Cargo.toml
+--- src/camellia/third_party_patches/submodules/winit_cosmic/Cargo.toml	2026-08-20 20:10:22.706241470 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/Cargo.toml	2026-09-26 09:25:05.143104529 +0100
+@@ -18,6 +18,8 @@
+ winit-appkit = { version = "=0.31.0-beta.2", path = "winit-appkit" }
+ winit-common = { version = "=0.31.0-beta.2", path = "winit-common" }
+ winit-core = { version = "=0.31.0-beta.2", path = "winit-core" }
++# Camellia: Fuchsia backend (pure-Rust shim, no FIDL deps).
++winit-fuchsia = { version = "=0.31.0-beta.2", path = "winit-fuchsia" }
+ winit-orbital = { version = "=0.31.0-beta.2", path = "winit-orbital" }
+ winit-uikit = { version = "=0.31.0-beta.2", path = "winit-uikit" }
+ winit-wayland = { version = "=0.31.0-beta.2", path = "winit-wayland", default-features = false }
+@@ -79,9 +81,9 @@
+ xkbcommon-dl = "0.4.2"
+ 
+ # Orbital dependencies.
+-libredox = "0.1.12"
+ orbclient = { version = "0.3.47", default-features = false }
+-redox_event = { package = "redox_event", version = "0.4.5" }
++redox_syscall = "0.7"
++libredox = "0.1.12"
+ 
+ # Web dependencies.
+ atomic-waker = "1"
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/dpi/Cargo.toml src/camellia/third_party_patches/forks/winit_cosmic/dpi/Cargo.toml
+--- src/camellia/third_party_patches/submodules/winit_cosmic/dpi/Cargo.toml	2026-08-20 20:10:22.707033471 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/dpi/Cargo.toml	2026-08-20 18:06:39.670459487 +0100
+@@ -1,13 +1,13 @@
+ [package]
+ categories = ["gui"]
+ description = "Types for handling UI scaling"
+-edition.workspace = true
++edition = "2024"
+ keywords = ["DPI", "HiDPI", "scale-factor"]
+ # N.B. This is "AND", because of the imported libm code.
+ license = "Apache-2.0 AND MIT"
+ name = "dpi"
+-repository.workspace = true
+-rust-version.workspace = true
++repository = "https://github.com/rust-windowing/winit"
++rust-version = "1.85"
+ version = "0.1.2"
+ 
+ [features]
+@@ -20,8 +20,8 @@
+ std = []
+ 
+ [dependencies]
+-mint = { workspace = true, optional = true }
+-serde = { workspace = true, optional = true }
++mint = { version = "0.5.6", optional = true }
++serde = { version = "1", optional = true, features = ["serde_derive"] }
+ 
+ [package.metadata.docs.rs]
+ features = ["mint", "serde"]
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit/build.rs src/camellia/third_party_patches/forks/winit_cosmic/winit/build.rs
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit/build.rs	2026-08-20 20:10:22.726259095 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit/build.rs	2026-09-26 09:25:05.149225670 +0100
+@@ -12,7 +12,11 @@
+         macos_platform: { target_os = "macos" },
+         ios_platform: { all(target_vendor = "apple", not(target_os = "macos")) },
+         windows_platform: { target_os = "windows" },
+-        free_unix: { all(unix, not(target_vendor = "apple"), not(android_platform), not(target_os = "emscripten")) },
++        // Camellia: Fuchsia is `cfg(unix)`, so it must be excluded from
++        // `free_unix` (and thus the x11/wayland aliases) or those backends
++        // would be selected for it.
++        fuchsia_platform: { target_os = "fuchsia" },
++        free_unix: { all(unix, not(target_vendor = "apple"), not(android_platform), not(target_os = "emscripten"), not(fuchsia_platform)) },
+         redox: { target_os = "redox" },
+ 
+         // Native displays.
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit/Cargo.toml src/camellia/third_party_patches/forks/winit_cosmic/winit/Cargo.toml
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit/Cargo.toml	2026-08-20 20:10:22.725236350 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit/Cargo.toml	2026-09-26 09:25:05.149136217 +0100
+@@ -1,48 +1,24 @@
++# Camellia: trimmed to a Fuchsia-only manifest. The upstream winit crate declares
++# every platform backend (appkit/uikit/win32/x11/wayland/orbital/web/android) as
++# target-gated path deps and defaults to ["x11","wayland"]. Fuchsia's Bazel
++# crate_universe resolves deps for ALL supported triples (linux/darwin/fuchsia),
++# so leaving those in would drag the entire x11/wayland/objc2 dependency universe
++# into the vendor. Camellia only ever builds winit for the Fuchsia target, so the
++# non-Fuchsia backends, their features, and dev-deps are removed here.
+ [package]
+ categories = ["gui"]
+ description = "Cross-platform window creation library."
+ documentation = "https://docs.rs/winit"
+-edition.workspace = true
++edition = "2024"
+ keywords = ["windowing"]
+-license.workspace = true
++license = "Apache-2.0"
+ name = "winit"
+-repository.workspace = true
+-rust-version.workspace = true
+-version.workspace = true
++repository = "https://github.com/rust-windowing/winit"
++rust-version = "1.85"
++version = "0.31.0-beta.2"
+ 
+-[package.metadata.docs.rs]
+-features = [
+-    "serde",
+-    "mint",
+-    # Enabled to get docs to compile
+-    "android-native-activity",
+-]
+-# These are all tested in CI
+-rustdoc-args = ["--cfg", "docsrs"]
+-targets = [
+-    # Windows
+-    "i686-pc-windows-msvc",
+-    "x86_64-pc-windows-msvc",
+-    # macOS
+-    "aarch64-apple-darwin",
+-    "x86_64-apple-darwin",
+-    # Unix (X11 & Wayland)
+-    "i686-unknown-linux-gnu",
+-    "x86_64-unknown-linux-gnu",
+-    # iOS
+-    "aarch64-apple-ios",
+-    # Android
+-    "aarch64-linux-android",
+-    # Web
+-    "wasm32-unknown-unknown",
+-]
+-
+-# Features are documented in either `lib.rs` or under `winit::platform`.
+ [features]
+-default = ["x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"]
+-
+-android-game-activity = ["winit-android/game-activity"]
+-android-native-activity = ["winit-android/native-activity"]
++default = []
+ mint = ["dpi/mint"]
+ serde = [
+     "dep:serde",
+@@ -51,66 +27,33 @@
+     "dpi/serde",
+     "bitflags/serde",
+     "winit-core/serde",
+-    "winit-uikit/serde",
+ ]
+-wayland = ["winit-wayland"]
+-wayland-csd-adwaita = ["winit-wayland/csd-adwaita"]
+-wayland-csd-adwaita-crossfont = ["winit-wayland/csd-adwaita-crossfont"]
+-wayland-csd-adwaita-notitle = ["winit-wayland/csd-adwaita-notitle"]
+-wayland-csd-adwaita-notitlebar = ["winit-wayland/csd-adwaita-notitlebar"]
+-wayland-dlopen = ["winit-wayland/dlopen"]
+-x11 = ["winit-x11"]
++# Camellia: no-op stubs so consumers (iced_winit) that reference winit's
++# x11/wayland features still resolve. They pull no deps; the cfg aliases in
++# build.rs gate the real backends behind `free_unix`, which excludes Fuchsia.
++x11 = []
++wayland = []
++wayland-dlopen = []
++wayland-csd-adwaita = []
++wayland-csd-adwaita-crossfont = []
++wayland-csd-adwaita-notitle = []
++wayland-csd-adwaita-notitlebar = []
++android-game-activity = []
++android-native-activity = []
+ 
+ [build-dependencies]
+-cfg_aliases.workspace = true
++cfg_aliases = { version = "0.2.1" }
+ 
+ [dependencies]
+-bitflags.workspace = true
+-cursor-icon.workspace = true
+-dpi.workspace = true
+-rwh_06.workspace = true
+-serde = { workspace = true, optional = true }
+-smol_str.workspace = true
+-tracing.workspace = true
+-winit-core.workspace = true
+-
+-[dev-dependencies]
+-image = { workspace = true, features = ["png"] }
+-tracing = { workspace = true, features = ["log"] }
+-tracing-subscriber = { workspace = true, features = ["env-filter"] }
+-
+-[target.'cfg(not(target_os = "android"))'.dev-dependencies]
+-softbuffer.workspace = true
+-
+-[target.'cfg(target_os = "android")'.dependencies]
+-winit-android.workspace = true
+-
+-[target.'cfg(target_os = "macos")'.dependencies]
+-winit-appkit.workspace = true
+-
+-[target.'cfg(all(target_vendor = "apple", not(target_os = "macos")))'.dependencies]
+-winit-uikit.workspace = true
+-
+-[target.'cfg(target_os = "windows")'.dependencies]
+-winit-win32.workspace = true
+-
+-# Linux
+-[target.'cfg(all(unix, not(any(target_os = "redox", target_family = "wasm", target_os = "android", target_vendor = "apple"))))'.dependencies]
+-libc.workspace = true
+-rustix = { workspace = true, features = ["std", "thread"] }
+-winit-common = { workspace = true, features = ["xkb"] }
+-winit-wayland = { workspace = true, optional = true, default-features = false }
+-winit-x11 = { workspace = true, optional = true }
+-
+-[target.'cfg(target_os = "redox")'.dependencies]
+-winit-orbital.workspace = true
+-
+-[target.'cfg(target_family = "wasm")'.dependencies]
+-winit-web.workspace = true
+-
+-[target.'cfg(target_family = "wasm")'.dev-dependencies]
+-console_error_panic_hook.workspace = true
+-tracing-web.workspace = true
+-wasm-bindgen-futures.workspace = true
+-wasm-bindgen-test.workspace = true
+-web-time.workspace = true
++bitflags = { version = "2" }
++cursor-icon = { version = "1.1.0" }
++dpi = { version = "0.1.2", path = "../dpi" }
++rwh_06 = { version = "0.6", package = "raw-window-handle", features = ["std"] }
++serde = { version = "1", optional = true, features = ["serde_derive"] }
++smol_str = { version = "0.3" }
++tracing = { version = "0.1.40", default-features = false }
++winit-core = { version = "=0.31.0-beta.2", path = "../winit-core" }
++
++# Camellia: Fuchsia backend.
++[target.'cfg(target_os = "fuchsia")'.dependencies]
++winit-fuchsia = { version = "=0.31.0-beta.2", path = "../winit-fuchsia" }
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit/src/event_loop.rs src/camellia/third_party_patches/forks/winit_cosmic/winit/src/event_loop.rs
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit/src/event_loop.rs	2026-08-20 20:10:22.733236457 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit/src/event_loop.rs	2026-08-20 18:06:39.679933567 +0100
+@@ -223,6 +223,7 @@
+             macos_platform,
+             android_platform,
+             orbital_platform,
++            fuchsia_platform,
+             x11_platform,
+             wayland_platform,
+         ))]
+@@ -346,6 +347,7 @@
+     macos_platform,
+     android_platform,
+     orbital_platform,
++    fuchsia_platform,
+     x11_platform,
+     wayland_platform,
+     docsrs,
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit/src/platform_impl/mod.rs src/camellia/third_party_patches/forks/winit_cosmic/winit/src/platform_impl/mod.rs
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit/src/platform_impl/mod.rs	2026-08-20 20:10:22.734603945 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit/src/platform_impl/mod.rs	2026-08-20 18:06:39.680266494 +0100
+@@ -6,6 +6,8 @@
+ mod linux;
+ #[cfg(orbital_platform)]
+ pub(crate) use winit_orbital as platform;
++#[cfg(fuchsia_platform)]
++pub(crate) use winit_fuchsia as platform;
+ #[cfg(ios_platform)]
+ pub(crate) use winit_uikit as platform;
+ #[cfg(web_platform)]
+@@ -27,5 +29,6 @@
+     not(wayland_platform),
+     not(web_platform),
+     not(orbital_platform),
++    not(fuchsia_platform),
+ ))]
+ compile_error!("The platform you're compiling for is not supported by winit");
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-core/Cargo.toml src/camellia/third_party_patches/forks/winit_cosmic/winit-core/Cargo.toml
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-core/Cargo.toml	2026-08-20 20:10:22.710872747 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-core/Cargo.toml	2026-08-20 18:06:39.672888114 +0100
+@@ -3,14 +3,14 @@
+ categories = ["gui"]
+ description = "winit core API."
+ documentation = "https://docs.rs/winit-core"
+-edition.workspace = true
++edition = "2024"
+ keywords = ["windowing"]
+-license.workspace = true
++license = "Apache-2.0"
+ name = "winit-core"
+ readme = "README.md"
+-repository.workspace = true
+-rust-version.workspace = true
+-version.workspace = true
++repository = "https://github.com/rust-windowing/winit"
++rust-version = "1.85"
++version = "0.31.0-beta.2"
+ 
+ [features]
+ serde = [
+@@ -23,17 +23,17 @@
+ ]
+ 
+ [dependencies]
+-bitflags.workspace = true
+-cursor-icon.workspace = true
+-dpi.workspace = true
+-keyboard-types.workspace = true
+-rwh_06.workspace = true
+-serde = { workspace = true, optional = true }
+-smol_str.workspace = true
++bitflags = { version = "2" }
++cursor-icon = { version = "1.1.0" }
++dpi = { version = "0.1.2", path = "../dpi" }
++keyboard-types = { version = "0.8.0" }
++rwh_06 = { version = "0.6", package = "raw-window-handle", features = ["std"] }
++serde = { version = "1", optional = true, features = ["serde_derive"] }
++smol_str = { version = "0.3" }
+ 
+ # `wasm32-unknown-unknown` and `wasm32-none`, but not `wasm32-wasi`.
+ [target.'cfg(all(target_family = "wasm", any(target_os = "unknown", target_os = "none")))'.dependencies]
+-web-time.workspace = true
++web-time = { version = "1" }
+ 
+ [dev-dependencies]
+-winit.workspace = true
++winit = { path = "../winit" }
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/Cargo.toml src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/Cargo.toml
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/Cargo.toml	1970-01-01 01:00:00.000000000 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/Cargo.toml	2026-09-26 09:25:05.143192495 +0100
+@@ -0,0 +1,18 @@
++# Copyright 2026 The Camellia Contributors. All rights reserved.
++# Use of this source code is governed by a BSD-style license that can be
++# found in the LICENSE file.
++
++[package]
++description = "Winit's Fuchsia backend (Camellia)."
++edition = "2024"
++license = "Apache-2.0"
++name = "winit-fuchsia"
++repository = "https://github.com/rust-windowing/winit"
++rust-version = "1.85"
++version = "0.31.0-beta.2"
++
++[dependencies]
++dpi = { version = "0.1.2", path = "../dpi" }
++rwh_06 = { version = "0.6", package = "raw-window-handle", features = ["std"] }
++tracing = { version = "0.1.40", default-features = false }
++winit-core = { version = "=0.31.0-beta.2", path = "../winit-core" }
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/event_loop.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/event_loop.rs
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/event_loop.rs	1970-01-01 01:00:00.000000000 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/event_loop.rs	2026-09-09 22:21:26.592469587 +0100
+@@ -0,0 +1,236 @@
++// Copyright 2026 The Camellia Contributors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++use std::cell::Cell;
++use std::sync::Arc;
++use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
++use std::time::Instant;
++
++use winit_core::application::ApplicationHandler;
++use winit_core::cursor::{CustomCursor, CustomCursorSource};
++use winit_core::error::{EventLoopError, NotSupportedError, RequestError};
++use winit_core::event::StartCause;
++use winit_core::event_loop::{
++    ActiveEventLoop as RootActiveEventLoop, ControlFlow, DeviceEvents,
++    EventLoopProxy as CoreEventLoopProxy, EventLoopProxyProvider,
++    OwnedDisplayHandle as CoreOwnedDisplayHandle,
++};
++use winit_core::window::{Theme, Window as CoreWindow};
++
++use crate::window::Window;
++use crate::{Injected, send_injected, take_receiver};
++
++#[derive(Debug)]
++pub struct EventLoop {
++    window_target: ActiveEventLoop,
++    receiver: Receiver<Injected>,
++}
++
++impl EventLoop {
++    pub fn new(_: &PlatformSpecificEventLoopAttributes) -> Result<Self, EventLoopError> {
++        // The injection channel is created lazily (so the runtime may register
++        // events before the loop exists). Taking the receiver a second time
++        // means an `EventLoop` already exists.
++        let receiver = take_receiver().ok_or(EventLoopError::RecreationAttempt)?;
++        Ok(Self {
++            window_target: ActiveEventLoop {
++                control_flow: Cell::new(ControlFlow::default()),
++                exit: Cell::new(false),
++            },
++            receiver,
++        })
++    }
++
++    fn dispatch<A: ApplicationHandler>(
++        app: &mut A,
++        window_target: &ActiveEventLoop,
++        injected: Injected,
++    ) {
++        match injected {
++            Injected::Window(id, event) => app.window_event(window_target, id, event),
++            Injected::Device(event) => app.device_event(window_target, None, event),
++            Injected::ProxyWake => app.proxy_wake_up(window_target),
++        }
++    }
++
++    pub fn run_app_on_demand<A: ApplicationHandler>(
++        &mut self,
++        mut app: A,
++    ) -> Result<(), EventLoopError> {
++        let mut start_cause = StartCause::Init;
++        loop {
++            app.new_events(&self.window_target, start_cause);
++
++            if start_cause == StartCause::Init {
++                app.can_create_surfaces(&self.window_target);
++            }
++
++            // Drain everything currently queued without blocking.
++            loop {
++                match self.receiver.try_recv() {
++                    Ok(ev) => Self::dispatch(&mut app, &self.window_target, ev),
++                    Err(TryRecvError::Empty) => break,
++                    Err(TryRecvError::Disconnected) => {
++                        self.window_target.exit();
++                        break;
++                    },
++                }
++            }
++
++            app.about_to_wait(&self.window_target);
++
++            if self.window_target.exiting() {
++                break;
++            }
++
++            match self.window_target.control_flow() {
++                ControlFlow::Poll => {
++                    start_cause = StartCause::Poll;
++                },
++                ControlFlow::Wait => {
++                    match self.receiver.recv() {
++                        Ok(ev) => Self::dispatch(&mut app, &self.window_target, ev),
++                        Err(_) => self.window_target.exit(),
++                    }
++                    start_cause = StartCause::WaitCancelled {
++                        start: Instant::now(),
++                        requested_resume: None,
++                    };
++                },
++                ControlFlow::WaitUntil(instant) => {
++                    let start = Instant::now();
++                    if instant <= start {
++                        start_cause =
++                            StartCause::ResumeTimeReached { start, requested_resume: instant };
++                    } else {
++                        match self.receiver.recv_timeout(instant - start) {
++                            Ok(ev) => {
++                                Self::dispatch(&mut app, &self.window_target, ev);
++                                start_cause = StartCause::WaitCancelled {
++                                    start,
++                                    requested_resume: Some(instant),
++                                };
++                            },
++                            Err(RecvTimeoutError::Timeout) => {
++                                start_cause = StartCause::ResumeTimeReached {
++                                    start,
++                                    requested_resume: instant,
++                                };
++                            },
++                            Err(RecvTimeoutError::Disconnected) => {
++                                self.window_target.exit();
++                                start_cause = StartCause::WaitCancelled {
++                                    start,
++                                    requested_resume: Some(instant),
++                                };
++                            },
++                        }
++                    }
++                },
++            }
++        }
++
++        // Camellia A8 phase 2b: hold the process open while a window the
++        // application just closed is still fading out on screen.
++        crate::run_exit_barrier();
++
++        Ok(())
++    }
++
++    pub fn window_target(&self) -> &dyn RootActiveEventLoop {
++        &self.window_target
++    }
++}
++
++#[derive(Debug)]
++pub struct ActiveEventLoop {
++    control_flow: Cell<ControlFlow>,
++    exit: Cell<bool>,
++}
++
++impl RootActiveEventLoop for ActiveEventLoop {
++    fn create_proxy(&self) -> CoreEventLoopProxy {
++        CoreEventLoopProxy::new(Arc::new(EventLoopProxy))
++    }
++
++    fn create_window(
++        &self,
++        window_attributes: winit_core::window::WindowAttributes,
++    ) -> Result<Box<dyn CoreWindow>, RequestError> {
++        Ok(Box::new(Window::new(self, window_attributes)?))
++    }
++
++    fn create_custom_cursor(&self, _: CustomCursorSource) -> Result<CustomCursor, RequestError> {
++        Err(NotSupportedError::new("create_custom_cursor is not supported").into())
++    }
++
++    fn available_monitors(&self) -> Box<dyn Iterator<Item = winit_core::monitor::MonitorHandle>> {
++        Box::new(std::iter::empty())
++    }
++
++    fn system_theme(&self) -> Option<Theme> {
++        None
++    }
++
++    fn primary_monitor(&self) -> Option<winit_core::monitor::MonitorHandle> {
++        None
++    }
++
++    fn listen_device_events(&self, _allowed: DeviceEvents) {}
++
++    fn set_control_flow(&self, control_flow: ControlFlow) {
++        self.control_flow.set(control_flow)
++    }
++
++    fn control_flow(&self) -> ControlFlow {
++        self.control_flow.get()
++    }
++
++    fn exit(&self) {
++        self.exit.set(true);
++    }
++
++    fn exiting(&self) -> bool {
++        self.exit.get()
++    }
++
++    fn owned_display_handle(&self) -> CoreOwnedDisplayHandle {
++        CoreOwnedDisplayHandle::new(Arc::new(OwnedDisplayHandle))
++    }
++
++    fn rwh_06_handle(&self) -> &dyn rwh_06::HasDisplayHandle {
++        self
++    }
++}
++
++impl rwh_06::HasDisplayHandle for ActiveEventLoop {
++    fn display_handle(&self) -> Result<rwh_06::DisplayHandle<'_>, rwh_06::HandleError> {
++        let raw = rwh_06::RawDisplayHandle::Fuchsia(rwh_06::FuchsiaDisplayHandle::new());
++        unsafe { Ok(rwh_06::DisplayHandle::borrow_raw(raw)) }
++    }
++}
++
++#[derive(Debug)]
++pub struct EventLoopProxy;
++
++impl EventLoopProxyProvider for EventLoopProxy {
++    fn wake_up(&self) {
++        send_injected(Injected::ProxyWake);
++    }
++}
++
++impl Unpin for EventLoopProxy {}
++
++#[derive(Clone)]
++pub(crate) struct OwnedDisplayHandle;
++
++impl rwh_06::HasDisplayHandle for OwnedDisplayHandle {
++    fn display_handle(&self) -> Result<rwh_06::DisplayHandle<'_>, rwh_06::HandleError> {
++        let raw = rwh_06::RawDisplayHandle::Fuchsia(rwh_06::FuchsiaDisplayHandle::new());
++        unsafe { Ok(rwh_06::DisplayHandle::borrow_raw(raw)) }
++    }
++}
++
++#[derive(Default, Debug, Copy, Clone, PartialEq, Eq, Hash)]
++pub struct PlatformSpecificEventLoopAttributes {}
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/lib.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/lib.rs
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/lib.rs	1970-01-01 01:00:00.000000000 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/lib.rs	2026-09-26 09:25:05.147236343 +0100
+@@ -0,0 +1,370 @@
++// Copyright 2026 The Camellia Contributors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++//! # Fuchsia
++//!
++//! Winit's Fuchsia backend. Unlike the other backends, this one does **not**
++//! talk to the display server directly: it carries no Fuchsia FIDL
++//! dependencies. Instead it is a pure-Rust shim that bridges winit's
++//! synchronous [`ApplicationHandler`] event loop to a Camellia runtime crate
++//! (`//src/camellia/winit_fuchsia_runtime`) that owns the Flatland session,
++//! sysmem buffers, and input pumps.
++//!
++//! The runtime drives FIDL on a `fuchsia_async` executor and pushes translated
++//! events into this backend through the injection API
++//! ([`inject_window_event`], [`inject_resize`], [`inject_focus`]). The backend
++//! exposes a single [`EventLoop`] whose `run_app_on_demand` blocks the calling
++//! thread draining those events, exactly like `winit-orbital` drains its
++//! Orbital socket.
++//!
++//! Bootstrapping order (performed by the runtime before the app runs):
++//! 1. Set up Flatland + sysmem, mint a `ViewRef`, take its koid.
++//! 2. Register a present callback with the softbuffer Fuchsia backend
++//!    (`softbuffer::register_view(koid, ...)`).
++//! 3. Call [`register_window`] here with the same koid and the redraw
++//!    callback, so `ActiveEventLoop::create_window` can hand back a
++//!    [`Window`] carrying that koid as its `raw_window_handle`.
++//! 4. Spawn pointer/keyboard pumps that call the injection API.
++
++use std::collections::{HashMap, VecDeque};
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::mpsc::{Receiver, Sender};
++use std::sync::{Arc, Mutex, OnceLock};
++
++use dpi::PhysicalSize;
++use winit_core::event::WindowEvent;
++use winit_core::window::WindowId;
++
++pub use self::event_loop::{EventLoop, PlatformSpecificEventLoopAttributes};
++pub use self::window::PlatformSpecificWindowAttributes;
++
++macro_rules! os_error {
++    ($error:expr) => {{ winit_core::error::OsError::new(line!(), file!(), $error) }};
++}
++
++pub mod event_loop;
++pub mod window;
++
++/// Callbacks the runtime registers so winit window commands can reach the
++/// Flatland-owning side. In v1 the only command that matters is redraw
++/// scheduling; everything else is a no-op (see [`window::Window`]).
++#[derive(Clone)]
++pub struct FuchsiaCallbacks {
++    /// Invoked from [`winit_core::window::Window::request_redraw`]. The
++    /// runtime should mark the surface dirty and inject
++    /// [`WindowEvent::RedrawRequested`] once a Flatland present credit is
++    /// available (matching Camellia's present-credit-aware compositor loop).
++    pub request_redraw: Arc<dyn Fn(WindowId) + Send + Sync>,
++    /// Invoked when a winit window is created, providing the initial size.
++    /// Fired once the application's window exists, with the size it asked
++    /// for in its own **logical** units (Camellia G1a) -- what the runtime
++    /// registers as the preferred geometry.
++    pub on_window_created: Arc<dyn Fn(WindowId, dpi::LogicalSize<u32>) + Send + Sync>,
++    /// Invoked from [`winit_core::window::Window::set_title`] (Camellia C1b).
++    /// Camellia draws window decorations server-side, so the runtime forwards
++    /// the title to the window manager over
++    /// `camellia.window/WindowSelf.SetTitle`. Called on the winit thread, so
++    /// the runtime must hand it to its FIDL executor rather than doing I/O
++    /// here.
++    pub set_title: Arc<dyn Fn(WindowId, &str) + Send + Sync>,
++    /// Invoked from [`winit_core::window::Window::drag_window`] (Camellia
++    /// C6a). A client cannot move itself; the runtime forwards the request to
++    /// the window manager over `camellia.window/WindowSelf.StartMove`, which
++    /// honours it only while a press it delivered is still held on this
++    /// window. Called on the winit thread, so the runtime must hand it to its
++    /// FIDL executor rather than doing I/O here.
++    pub start_move: Arc<dyn Fn(WindowId) + Send + Sync>,
++    /// Invoked from [`winit_core::window::Window::drag_resize_window`]
++    /// (Camellia C6a), forwarded as `WindowSelf.StartResize`.
++    pub start_resize: Arc<dyn Fn(WindowId, winit_core::window::ResizeDirection) + Send + Sync>,
++    /// Invoked from [`winit_core::window::Window::set_minimized`] (Camellia
++    /// C6c). Forwarded to the window manager as
++    /// `camellia.window/WindowSelf.RequestState`, which is advisory -- so the
++    /// answer arrives back through [`inject_window_state`] rather than being
++    /// assumed here.
++    pub set_minimized: Arc<dyn Fn(WindowId, bool) + Send + Sync>,
++    /// Invoked from [`winit_core::window::Window::set_maximized`] (Camellia
++    /// C6c), forwarded the same way.
++    pub set_maximized: Arc<dyn Fn(WindowId, bool) + Send + Sync>,
++    /// Invoked from [`window::Window`]'s `Drop` (Camellia A8 phase 2a). The
++    /// runtime tears down this window's Flatland session and per-window state;
++    /// the window manager learns of it when the view channel closes.
++    pub close_window: Arc<dyn Fn(WindowId) + Send + Sync>,
++    /// Invoked from [`winit_core::window::Window::request_surface_size`]
++    /// (Camellia, popup autosizing). The size is in the application's
++    /// **logical** units. The compositor owns sizing, so the runtime forwards
++    /// it -- for a popup as `camellia.window/Popup.Reposition` with the new
++    /// size, the xdg configure round trip -- and the answer arrives back as
++    /// an ordinary resize. Called on the winit thread.
++    pub request_size: Arc<dyn Fn(WindowId, dpi::LogicalSize<f32>) + Send + Sync>,
++}
++
++/// Per-window state shared between the runtime (which updates it via the
++/// injection API) and the [`Window`](window::Window) handed to the app.
++pub(crate) struct WindowState {
++    pub(crate) size: Mutex<PhysicalSize<u32>>,
++    /// Camellia G1: the desktop's UI scale, fetched by the runtime over
++    /// `camellia.window/WindowSelf.WatchScale` before this window is
++    /// registered.
++    ///
++    /// This is winit's `scale_factor`, so iced multiplies it into its viewport
++    /// on its own (`iced_winit`'s `State::new`) and the application needs no
++    /// change at all: it keeps laying out in logical units and rasterizes into
++    /// the physical-pixel buffer the runtime already sizes from the window
++    /// manager's viewport.
++    ///
++    /// Not `LayoutInfo.device_pixel_ratio`: that is one global display-derived
++    /// value Scenic broadcasts to every view, and Camellia's window manager
++    /// compensates it away on its own root.
++    pub(crate) scale: Mutex<f64>,
++    pub(crate) focused: AtomicBool,
++    pub(crate) title: Mutex<String>,
++    /// C6c: the window manager's answer, not this window's belief. iced
++    /// implements "toggle maximize" as `set_maximized(!is_maximized())`, so a
++    /// wrong value here does not merely mis-draw an icon -- it makes the button
++    /// one-way.
++    pub(crate) maximized: AtomicBool,
++    pub(crate) minimized: AtomicBool,
++    /// Camellia C9: fullscreen, kept apart from `maximized` on purpose.
++    /// `maximized` is the *collapsed* flag (snapped and fullscreen report as
++    /// maximized so the restore glyph appears); corners ask a different
++    /// question -- is this window covering the display -- and get their own.
++    pub(crate) fullscreen: AtomicBool,
++}
++
++/// How the backend asks the runtime for a **new** toplevel (Camellia A8).
++///
++/// `create_window` is synchronous and `iced_winit` `.expect()`s it, but the
++/// Flatland session lives on the runtime's `fuchsia_async` worker thread. So
++/// the call blocks on a cross-thread round trip: the runtime asks the window
++/// manager for a viewport (`camellia.window/WindowSelf.CreateToplevel`), binds
++/// a view to it, registers it here, and replies with its `ViewRef` koid.
++///
++/// This cannot deadlock. The runtime thread never blocks on the winit thread --
++/// its only cross-thread waits are the bootstrap oneshot, sent once before this
++/// loop exists, and unbounded channel sends -- so a wait in this direction
++/// cannot close a cycle.
++#[derive(Clone)]
++pub struct FuchsiaSpawner {
++    pub spawn_toplevel:
++        Arc<dyn Fn(&winit_core::window::WindowAttributes) -> Result<u64, String> + Send + Sync>,
++}
++
++struct Registry {
++    /// koids registered by the runtime, awaiting a `create_window` call.
++    pending: VecDeque<u64>,
++    callbacks: HashMap<u64, FuchsiaCallbacks>,
++    states: HashMap<u64, Arc<WindowState>>,
++    /// Set once by the runtime. Absent before A8 phase 2a, and absent in any
++    /// embedder that only ever publishes the one view it was given.
++    spawner: Option<FuchsiaSpawner>,
++}
++
++fn registry() -> &'static Mutex<Registry> {
++    static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
++    REGISTRY.get_or_init(|| {
++        Mutex::new(Registry {
++            pending: VecDeque::new(),
++            callbacks: HashMap::new(),
++            states: HashMap::new(),
++            spawner: None,
++        })
++    })
++}
++
++/// Events injected by the runtime, drained by the [`EventLoop`].
++pub(crate) enum Injected {
++    Window(WindowId, WindowEvent),
++    Device(winit_core::event::DeviceEvent),
++    ProxyWake,
++}
++
++/// The single-producer/single-consumer bridge between the async runtime and
++/// the synchronous winit loop. Created lazily so injection may begin before
++/// the [`EventLoop`] is constructed (early events simply queue).
++struct Channel {
++    /// `std::sync::mpsc::Sender` is `Sync` (since Rust 1.72), so every
++    /// injecting thread can send through a shared reference; the `Mutex` this
++    /// used to sit in only added a global lock per injected event (B31).
++    tx: Sender<Injected>,
++    rx: Mutex<Option<Receiver<Injected>>>,
++}
++
++fn channel() -> &'static Channel {
++    static CHANNEL: OnceLock<Channel> = OnceLock::new();
++    CHANNEL.get_or_init(|| {
++        let (tx, rx) = std::sync::mpsc::channel();
++        Channel { tx, rx: Mutex::new(Some(rx)) }
++    })
++}
++
++impl Channel {
++    fn send(&self, ev: Injected) {
++        // A closed receiver just means the loop has exited; drop the event.
++        let _ = self.tx.send(ev);
++    }
++}
++
++pub(crate) fn take_receiver() -> Option<Receiver<Injected>> {
++    channel().rx.lock().unwrap().take()
++}
++
++pub(crate) fn send_injected(ev: Injected) {
++    channel().send(ev);
++}
++
++/// Compute the [`WindowId`] for a view from its `ViewRef` koid. The runtime
++/// and this backend derive ids identically so injected events route to the
++/// window `create_window` produced.
++pub fn window_id(view_ref_koid: u64) -> WindowId {
++    WindowId::from_raw(view_ref_koid as usize)
++}
++
++/// Register a Flatland view with the backend before the app's event loop
++/// runs. `create_window` consumes the registration in FIFO order.
++pub fn register_window(
++    view_ref_koid: u64,
++    callbacks: FuchsiaCallbacks,
++    initial_size: PhysicalSize<u32>,
++    scale_factor: f64,
++) {
++    let mut reg = registry().lock().unwrap();
++    reg.pending.push_back(view_ref_koid);
++    reg.callbacks.insert(view_ref_koid, callbacks);
++    reg.states.insert(
++        view_ref_koid,
++        Arc::new(WindowState {
++            size: Mutex::new(initial_size),
++            scale: Mutex::new(if scale_factor.is_finite() && scale_factor > 0.0 {
++                scale_factor
++            } else {
++                1.0
++            }),
++            focused: AtomicBool::new(false),
++            title: Mutex::new(String::new()),
++            maximized: AtomicBool::new(false),
++            minimized: AtomicBool::new(false),
++            fullscreen: AtomicBool::new(false),
++        }),
++    );
++}
++
++/// Install the runtime's toplevel spawner. Called once at bring-up, before the
++/// application's event loop runs.
++pub fn register_spawner(spawner: FuchsiaSpawner) {
++    registry().lock().unwrap().spawner = Some(spawner);
++}
++
++pub(crate) fn spawner() -> Option<FuchsiaSpawner> {
++    registry().lock().unwrap().spawner.clone()
++}
++
++/// Whether a view is still registered — i.e. its window has not been dropped.
++///
++/// Camellia A8 phase 2b uses this to infer a refusal. winit has no "decline a
++/// close" API: an application declines by simply *not* closing, so the only
++/// observable difference between "it will close" and "it refuses" is whether
++/// the window still exists a moment later.
++pub fn is_registered(view_ref_koid: u64) -> bool {
++    registry().lock().unwrap().states.contains_key(&view_ref_koid)
++}
++
++/// Run before the event loop returns, so the process can outlive work its
++/// windows have started.
++///
++/// Camellia A8 phase 2b: a window's closing animation is run by the window
++/// manager on pixels **this process is still drawing**. Returning from the
++/// event loop ends the process, its Flatland session and those pixels, so the
++/// last window of an application would always cut its own fade short. The
++/// runtime installs a barrier that waits (briefly, and bounded) for any close
++/// it has asked the window manager for. With none installed this is a no-op
++/// and the loop returns exactly as upstream's does.
++static EXIT_BARRIER: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
++
++pub fn set_exit_barrier(barrier: Box<dyn Fn() + Send + Sync>) {
++    let _ = EXIT_BARRIER.set(barrier);
++}
++
++pub(crate) fn run_exit_barrier() {
++    if let Some(barrier) = EXIT_BARRIER.get() {
++        barrier();
++    }
++}
++
++/// Remove a view's registration (e.g. on teardown).
++pub fn unregister_window(view_ref_koid: u64) {
++    let mut reg = registry().lock().unwrap();
++    reg.pending.retain(|k| *k != view_ref_koid);
++    reg.callbacks.remove(&view_ref_koid);
++    reg.states.remove(&view_ref_koid);
++}
++
++/// Pull the next pending registration, returning the callbacks + shared state
++/// for the [`Window`](window::Window) being created.
++pub(crate) fn claim_window() -> Option<(u64, FuchsiaCallbacks, Arc<WindowState>)> {
++    let mut reg = registry().lock().unwrap();
++    let koid = reg.pending.pop_front()?;
++    let callbacks = reg.callbacks.get(&koid).cloned()?;
++    let state = reg.states.get(&koid).cloned()?;
++    Some((koid, callbacks, state))
++}
++
++fn state_for(view_ref_koid: u64) -> Option<Arc<WindowState>> {
++    registry().lock().unwrap().states.get(&view_ref_koid).cloned()
++}
++
++/// Inject a fully-formed [`WindowEvent`] for the given view. Called from the
++/// runtime's input pumps.
++pub fn inject_window_event(view_ref_koid: u64, event: WindowEvent) {
++    send_injected(Injected::Window(window_id(view_ref_koid), event));
++}
++
++/// Inject a [`DeviceEvent`](winit_core::event::DeviceEvent) (relative pointer
++/// motion, etc.).
++pub fn inject_device_event(event: winit_core::event::DeviceEvent) {
++    send_injected(Injected::Device(event));
++}
++
++/// Update the cached surface size and emit [`WindowEvent::SurfaceResized`].
++pub fn inject_resize(view_ref_koid: u64, width: u32, height: u32) {
++    let size = PhysicalSize::new(width, height);
++    if let Some(state) = state_for(view_ref_koid) {
++        *state.size.lock().unwrap() = size;
++    }
++    send_injected(Injected::Window(
++        window_id(view_ref_koid),
++        WindowEvent::SurfaceResized(size),
++    ));
++}
++
++/// C6c: record the window-manager-reported state of this window.
++///
++/// `maximized` covers every state that is *not* the window's natural size
++/// (maximized, snapped, fullscreen), because that is exactly when a restore
++/// affordance is the right thing to draw. No `WindowEvent` is emitted: winit
++/// has no state-change event, and the resize that accompanies a real state
++/// change already drives a repaint.
++pub fn inject_window_state(
++    view_ref_koid: u64,
++    maximized: bool,
++    minimized: bool,
++    fullscreen: bool,
++) {
++    if let Some(state) = state_for(view_ref_koid) {
++        state.maximized.store(maximized, Ordering::Relaxed);
++        state.minimized.store(minimized, Ordering::Relaxed);
++        state.fullscreen.store(fullscreen, Ordering::Relaxed);
++    }
++}
++
++/// Update cached focus and emit [`WindowEvent::Focused`].
++pub fn inject_focus(view_ref_koid: u64, focused: bool) {
++    if let Some(state) = state_for(view_ref_koid) {
++        state.focused.store(focused, Ordering::Relaxed);
++    }
++    send_injected(Injected::Window(
++        window_id(view_ref_koid),
++        WindowEvent::Focused(focused),
++    ));
++}
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/window.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/window.rs
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/window.rs	1970-01-01 01:00:00.000000000 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/window.rs	2026-09-26 09:25:05.147392482 +0100
+@@ -0,0 +1,439 @@
++// Copyright 2026 The Camellia Contributors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++use std::iter;
++use std::sync::Arc;
++use std::sync::atomic::Ordering;
++
++use dpi::{PhysicalInsets, PhysicalPosition, PhysicalSize, Position, Size};
++use winit_core::cursor::Cursor;
++use winit_core::error::{NotSupportedError, RequestError};
++use winit_core::monitor::{Fullscreen, MonitorHandle as CoreMonitorHandle};
++use winit_core::window::{self, Window as CoreWindow, WindowId};
++
++use crate::WindowState;
++use crate::event_loop::ActiveEventLoop;
++
++/// A Fuchsia Flatland window. There is exactly one per Camellia app view; it
++/// carries the view's `ViewRef` koid as its raw-window-handle so the
++/// softbuffer Fuchsia backend can look up the matching present callback.
++pub struct Window {
++    koid: u64,
++    state: Arc<WindowState>,
++    request_redraw: Arc<dyn Fn(WindowId) + Send + Sync>,
++    set_title: Arc<dyn Fn(WindowId, &str) + Send + Sync>,
++    start_move: Arc<dyn Fn(WindowId) + Send + Sync>,
++    start_resize: Arc<dyn Fn(WindowId, window::ResizeDirection) + Send + Sync>,
++    set_minimized: Arc<dyn Fn(WindowId, bool) + Send + Sync>,
++    set_maximized: Arc<dyn Fn(WindowId, bool) + Send + Sync>,
++    close_window: Arc<dyn Fn(WindowId) + Send + Sync>,
++    request_size: Arc<dyn Fn(WindowId, dpi::LogicalSize<f32>) + Send + Sync>,
++    /// Camellia C9: what the application asked for in
++    /// `WindowAttributes::decorations`. Decorations are server-side here so
++    /// the flag changes nothing on screen by itself, but it is the one signal
++    /// that separates a toplevel (which libcosmic must round as the
++    /// compositor cannot) from a popup, which paints its whole surface.
++    decorated: bool,
++}
++
++/// Camellia A8 phase 2a: a closed window must actually go away.
++///
++/// Before this there was no `Drop` at all and `unregister_window` had no
++/// caller, so `iced::window::close(id)` removed the window from iced's manager
++/// and left the Flatland session, the view, the sysmem collection and the
++/// runtime's per-window state alive -- the window manager kept showing a frozen
++/// window. It never mattered because closing the only window calls
++/// `iced::exit()` and process teardown collected the channels; multi-window
++/// makes it reachable immediately.
++///
++/// This tells the runtime, which drops the window's `WindowRuntime`. That drops
++/// its `fasync::Scope` (cancelling its pumps and release-fence watchers) and
++/// its Flatland proxy, closing the session -- at which point the window manager
++/// sees the view channel close and runs A5's existing `ClientDied` path, so no
++/// window-manager code is involved.
++impl Drop for Window {
++    fn drop(&mut self) {
++        (self.close_window)(self.id());
++        crate::unregister_window(self.koid);
++    }
++}
++
++impl std::fmt::Debug for Window {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.debug_struct("Window").field("koid", &self.koid).finish_non_exhaustive()
++    }
++}
++
++impl Window {
++    pub(crate) fn new(
++        _el: &ActiveEventLoop,
++        attrs: window::WindowAttributes,
++    ) -> Result<Self, RequestError> {
++        // The bootstrap window's view is already registered, so claim it.
++        // Anything after that is the application asking for a *new* toplevel
++        // (Camellia A8): go and get one, then claim it by the same path -- the
++        // claim is deliberately unchanged, which is what keeps the first
++        // window's behaviour identical to before multi-window existed.
++        let claimed = match crate::claim_window() {
++            Some(c) => Some(c),
++            None => match crate::spawner() {
++                Some(spawner) => {
++                    let koid = (spawner.spawn_toplevel)(&attrs).map_err(|e| {
++                        os_error!(format!("could not spawn a Fuchsia toplevel: {e}"))
++                    })?;
++                    let claimed = crate::claim_window();
++                    if claimed.is_none() {
++                        return Err(os_error!(format!(
++                            "the runtime reported toplevel koid {koid} but registered no view"
++                        ))
++                        .into());
++                    }
++                    claimed
++                }
++                None => None,
++            },
++        };
++        let (koid, callbacks, state) = claimed.ok_or_else(|| {
++            os_error!(
++                "no Fuchsia view registered; the runtime must call \
++                 winit_fuchsia::register_window before the event loop runs"
++                    .to_string()
++            )
++        })?;
++
++        // Camellia G1a: a requested size is in the application's **logical**
++        // units, and the window's size is **physical** -- the desktop scale
++        // between them. This used to convert with a scale of 1.0, which stored
++        // the logical number as the physical size: every first frame was laid
++        // out `1/scale` too small, and the runtime then reported that same
++        // number as the preferred geometry, which the window manager (rightly)
++        // read as logical and scaled up -- two errors cancelling into a
++        // correct final size, with a wrong first frame in between and every
++        // popup forced to ask in device pixels to dodge it.
++        let scale = *state.scale.lock().unwrap();
++        let (size, logical) = if let Some(size) = attrs.surface_size {
++            let physical = size.to_physical::<u32>(scale);
++            *state.size.lock().unwrap() = physical;
++            (physical, size.to_logical::<u32>(scale))
++        } else {
++            let physical = *state.size.lock().unwrap();
++            (physical, physical.to_logical::<u32>(scale))
++        };
++        *state.title.lock().unwrap() = attrs.title.clone();
++
++        let window = Self {
++            koid,
++            state,
++            request_redraw: callbacks.request_redraw,
++            set_title: callbacks.set_title,
++            start_move: callbacks.start_move,
++            start_resize: callbacks.start_resize,
++            set_minimized: callbacks.set_minimized,
++            set_maximized: callbacks.set_maximized,
++            close_window: callbacks.close_window,
++            request_size: callbacks.request_size,
++            decorated: attrs.decorations,
++        };
++        // The preferred geometry the runtime registers is the *logical*
++        // request: the window manager applies the desktop scale once, on its
++        // side (G1's rule -- a client asks in its own units).
++        let _ = size;
++        (callbacks.on_window_created)(window.id(), logical);
++        // Publish a title the app set through the window attributes. A title
++        // set later goes through `set_title` -- which is what iced does, from
++        // `synchronize`.
++        if !attrs.title.is_empty() {
++            (window.set_title)(window.id(), &attrs.title);
++        }
++        Ok(window)
++    }
++}
++
++impl CoreWindow for Window {
++    fn id(&self) -> WindowId {
++        WindowId::from_raw(self.koid as usize)
++    }
++
++    fn ime_capabilities(&self) -> Option<window::ImeCapabilities> {
++        None
++    }
++
++    #[inline]
++    fn primary_monitor(&self) -> Option<CoreMonitorHandle> {
++        None
++    }
++
++    #[inline]
++    fn available_monitors(&self) -> Box<dyn Iterator<Item = CoreMonitorHandle>> {
++        Box::new(iter::empty())
++    }
++
++    #[inline]
++    fn current_monitor(&self) -> Option<CoreMonitorHandle> {
++        None
++    }
++
++    #[inline]
++    fn scale_factor(&self) -> f64 {
++        // Camellia G1: the desktop's UI scale, fetched once at runtime
++        // bootstrap. iced multiplies this into its viewport itself, so a
++        // libcosmic application scales with no change of its own.
++        *self.state.scale.lock().unwrap()
++    }
++
++    #[inline]
++    fn request_redraw(&self) {
++        (self.request_redraw)(self.id());
++    }
++
++    #[inline]
++    fn pre_present_notify(&self) {}
++
++    #[inline]
++    fn reset_dead_keys(&self) {}
++
++    #[inline]
++    fn surface_position(&self) -> PhysicalPosition<i32> {
++        (0, 0).into()
++    }
++
++    #[inline]
++    fn outer_position(&self) -> Result<PhysicalPosition<i32>, RequestError> {
++        Ok((0, 0).into())
++    }
++
++    #[inline]
++    fn set_outer_position(&self, _position: Position) {}
++
++    #[inline]
++    fn surface_size(&self) -> PhysicalSize<u32> {
++        *self.state.size.lock().unwrap()
++    }
++
++    #[inline]
++    fn request_surface_size(&self, size: Size) -> Option<PhysicalSize<u32>> {
++        // The compositor owns sizing: the request is forwarded (a popup's
++        // becomes `Popup.Reposition`) and applied asynchronously -- the
++        // window manager's resize comes back as a `SurfaceResized`, which is
++        // what updates `surface_size`. Nothing is recorded here: a size the
++        // window manager has not granted must not be reported as the
++        // window's, or the next request would compare equal to it and never
++        // be sent.
++        let logical = size.to_logical::<f32>(self.scale_factor());
++        (self.request_size)(self.id(), logical);
++        None
++    }
++
++    #[inline]
++    fn outer_size(&self) -> PhysicalSize<u32> {
++        self.surface_size()
++    }
++
++    fn safe_area(&self) -> PhysicalInsets<u32> {
++        PhysicalInsets::new(0, 0, 0, 0)
++    }
++
++    #[inline]
++    fn set_min_surface_size(&self, _: Option<Size>) {}
++
++    #[inline]
++    fn set_max_surface_size(&self, _: Option<Size>) {}
++
++    #[inline]
++    fn title(&self) -> String {
++        self.state.title.lock().unwrap().clone()
++    }
++
++    #[inline]
++    fn set_title(&self, title: &str) {
++        *self.state.title.lock().unwrap() = title.to_string();
++        // Camellia draws window chrome server-side, so a title is only visible
++        // once the window manager has it (C1b).
++        (self.set_title)(self.id(), title);
++    }
++
++    #[inline]
++    fn set_transparent(&self, _transparent: bool) {}
++
++    #[inline]
++    fn set_blur(&self, _blur: bool) {}
++
++    #[inline]
++    fn set_visible(&self, _visible: bool) {}
++
++    #[inline]
++    fn is_visible(&self) -> Option<bool> {
++        Some(true)
++    }
++
++    #[inline]
++    fn surface_resize_increments(&self) -> Option<PhysicalSize<u32>> {
++        None
++    }
++
++    #[inline]
++    fn set_surface_resize_increments(&self, _increments: Option<Size>) {}
++
++    #[inline]
++    fn set_resizable(&self, _resizeable: bool) {}
++
++    #[inline]
++    fn is_resizable(&self) -> bool {
++        true
++    }
++
++    #[inline]
++    /// Camellia C6c. The window manager owns window state, so this is a
++    /// request; the result comes back through `inject_window_state` and is what
++    /// `is_minimized`/`is_maximized` report.
++    fn set_minimized(&self, minimized: bool) {
++        (self.set_minimized)(self.id(), minimized);
++    }
++
++    #[inline]
++    fn is_minimized(&self) -> Option<bool> {
++        Some(self.state.minimized.load(Ordering::Relaxed))
++    }
++
++    #[inline]
++    fn set_maximized(&self, maximized: bool) {
++        (self.set_maximized)(self.id(), maximized);
++    }
++
++    /// True for any state that is not the window's natural size -- maximized,
++    /// snapped or fullscreen. iced turns this into "toggle maximize" as
++    /// `set_maximized(!is_maximized())`, so reporting a constant `false` (as
++    /// this did before C6c) makes the headerbar's maximize button one-way.
++    #[inline]
++    fn is_maximized(&self) -> bool {
++        self.state.maximized.load(Ordering::Relaxed)
++    }
++
++    fn set_fullscreen(&self, _fullscreen: Option<Fullscreen>) {}
++
++    /// Camellia C9: the window manager's FULLSCREEN state, delivered by
++    /// `WatchState`. iced's `window::mode(id)` reads it, and libcosmic squares
++    /// a window's corners on it -- and on nothing else.
++    fn fullscreen(&self) -> Option<Fullscreen> {
++        if self.state.fullscreen.load(Ordering::Relaxed) {
++            Some(Fullscreen::Borderless(None))
++        } else {
++            None
++        }
++    }
++
++    #[inline]
++    fn set_decorations(&self, _decorations: bool) {}
++
++    #[inline]
++    fn is_decorated(&self) -> bool {
++        self.decorated
++    }
++
++    #[inline]
++    fn set_window_level(&self, _level: window::WindowLevel) {}
++
++    #[inline]
++    fn set_window_icon(&self, _window_icon: Option<winit_core::icon::Icon>) {}
++
++    fn request_ime_update(&self, _: window::ImeRequest) -> Result<(), window::ImeRequestError> {
++        Err(window::ImeRequestError::NotSupported)
++    }
++
++    #[inline]
++    fn focus_window(&self) {}
++
++    #[inline]
++    fn request_user_attention(&self, _request_type: Option<window::UserAttentionType>) {}
++
++    #[inline]
++    fn set_cursor(&self, _: Cursor) {}
++
++    #[inline]
++    fn set_cursor_position(&self, _: Position) -> Result<(), RequestError> {
++        Err(NotSupportedError::new("set_cursor_position is not supported").into())
++    }
++
++    #[inline]
++    fn set_cursor_grab(&self, _mode: window::CursorGrabMode) -> Result<(), RequestError> {
++        Err(NotSupportedError::new("set_cursor_grab is not supported").into())
++    }
++
++    #[inline]
++    fn set_cursor_visible(&self, _visible: bool) {}
++
++    /// Camellia C6a. The window manager runs the grab; this only asks for it,
++    /// and the ask is honoured only while a press the window manager itself
++    /// delivered is still held on this window. `Ok` therefore means the
++    /// request was sent, not that a drag began -- the protocol is one-way and
++    /// advisory by design, and a client has no useful fallback to run.
++    #[inline]
++    fn drag_window(&self) -> Result<(), RequestError> {
++        (self.start_move)(self.id());
++        Ok(())
++    }
++
++    #[inline]
++    fn drag_resize_window(&self, direction: window::ResizeDirection) -> Result<(), RequestError> {
++        (self.start_resize)(self.id(), direction);
++        Ok(())
++    }
++
++    #[inline]
++    fn show_window_menu(&self, _position: Position) {}
++
++    #[inline]
++    fn set_cursor_hittest(&self, _hittest: bool) -> Result<(), RequestError> {
++        Err(NotSupportedError::new("set_cursor_hittest is not supported").into())
++    }
++
++    #[inline]
++    fn set_enabled_buttons(&self, _buttons: window::WindowButtons) {}
++
++    #[inline]
++    fn enabled_buttons(&self) -> window::WindowButtons {
++        window::WindowButtons::all()
++    }
++
++    #[inline]
++    fn theme(&self) -> Option<window::Theme> {
++        None
++    }
++
++    #[inline]
++    fn has_focus(&self) -> bool {
++        self.state.focused.load(Ordering::Relaxed)
++    }
++
++    #[inline]
++    fn set_theme(&self, _theme: Option<window::Theme>) {}
++
++    fn set_content_protected(&self, _protected: bool) {}
++
++    fn rwh_06_window_handle(&self) -> &dyn rwh_06::HasWindowHandle {
++        self
++    }
++
++    fn rwh_06_display_handle(&self) -> &dyn rwh_06::HasDisplayHandle {
++        self
++    }
++}
++
++impl rwh_06::HasWindowHandle for Window {
++    fn window_handle(&self) -> Result<rwh_06::WindowHandle<'_>, rwh_06::HandleError> {
++        let raw =
++            rwh_06::RawWindowHandle::Fuchsia(rwh_06::FuchsiaWindowHandle::new(self.koid));
++        unsafe { Ok(rwh_06::WindowHandle::borrow_raw(raw)) }
++    }
++}
++
++impl rwh_06::HasDisplayHandle for Window {
++    fn display_handle(&self) -> Result<rwh_06::DisplayHandle<'_>, rwh_06::HandleError> {
++        let raw = rwh_06::RawDisplayHandle::Fuchsia(rwh_06::FuchsiaDisplayHandle::new());
++        unsafe { Ok(rwh_06::DisplayHandle::borrow_raw(raw)) }
++    }
++}
++
++#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
++pub struct PlatformSpecificWindowAttributes;
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/Cargo.toml src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/Cargo.toml
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/Cargo.toml	2026-08-20 20:10:22.712236175 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/Cargo.toml	2026-08-20 18:06:39.673871787 +0100
+@@ -21,6 +21,6 @@
+ winit-core.workspace = true
+ 
+ # Platform-specific
+-libredox.workspace = true
+ orbclient.workspace = true
+-redox_event.workspace = true
++redox_syscall.workspace = true
++libredox.workspace = true
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/event_loop.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/event_loop.rs
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/event_loop.rs	2026-08-20 20:10:22.713424080 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/event_loop.rs	2026-08-20 18:06:39.673982444 +0100
+@@ -1,6 +1,5 @@
+ use std::cell::Cell;
+ use std::collections::VecDeque;
+-use std::os::raw::c_long;
+ use std::sync::atomic::{AtomicBool, Ordering};
+ use std::sync::{Arc, Mutex, mpsc};
+ use std::time::Instant;
+@@ -11,7 +10,6 @@
+     ButtonEvent, EventOption, FocusEvent, HoverEvent, KeyEvent, MouseEvent, MouseRelativeEvent,
+     MoveEvent, QuitEvent, ResizeEvent, ScrollEvent, TextInputEvent,
+ };
+-use redox_event::{EventFlags, EventQueue};
+ use smol_str::SmolStr;
+ use winit_core::application::ApplicationHandler;
+ use winit_core::cursor::{CustomCursor, CustomCursorSource};
+@@ -102,7 +100,6 @@
+         orbclient::K_LEFT => (KeyCode::ArrowLeft, Some(NamedKey::ArrowLeft)),
+         orbclient::K_LEFT_SHIFT => (KeyCode::ShiftLeft, Some(NamedKey::Shift)),
+         orbclient::K_MINUS => (KeyCode::Minus, None),
+-
+         orbclient::K_NUM_0 => (KeyCode::Numpad0, None),
+         orbclient::K_NUM_1 => (KeyCode::Numpad1, None),
+         orbclient::K_NUM_2 => (KeyCode::Numpad2, None),
+@@ -113,20 +110,12 @@
+         orbclient::K_NUM_7 => (KeyCode::Numpad7, None),
+         orbclient::K_NUM_8 => (KeyCode::Numpad8, None),
+         orbclient::K_NUM_9 => (KeyCode::Numpad9, None),
+-        orbclient::K_NUM_ASTERISK => (KeyCode::NumpadMultiply, None),
+-        orbclient::K_NUM_ENTER => (KeyCode::NumpadEnter, Some(NamedKey::Enter)),
+-        orbclient::K_NUM_MINUS => (KeyCode::NumpadSubtract, None),
+-        orbclient::K_NUM_PLUS => (KeyCode::NumpadAdd, None),
+-        orbclient::K_NUM_SLASH => (KeyCode::NumpadDivide, None),
+-        orbclient::K_NUM_PERIOD => (KeyCode::NumpadDecimal, None),
+-
+         orbclient::K_PERIOD => (KeyCode::Period, None),
+         orbclient::K_PGDN => (KeyCode::PageDown, Some(NamedKey::PageDown)),
+         orbclient::K_PGUP => (KeyCode::PageUp, Some(NamedKey::PageUp)),
+         orbclient::K_QUOTE => (KeyCode::Quote, None),
+         orbclient::K_RIGHT => (KeyCode::ArrowRight, Some(NamedKey::ArrowRight)),
+         orbclient::K_RIGHT_SHIFT => (KeyCode::ShiftRight, Some(NamedKey::Shift)),
+-        orbclient::K_RIGHT_SUPER => (KeyCode::MetaRight, Some(NamedKey::Meta)),
+         orbclient::K_SEMICOLON => (KeyCode::Semicolon, None),
+         orbclient::K_SLASH => (KeyCode::Slash, None),
+         orbclient::K_SPACE => (KeyCode::Space, None),
+@@ -138,20 +127,6 @@
+         orbclient::K_VOLUME_TOGGLE => (KeyCode::AudioVolumeMute, Some(NamedKey::AudioVolumeMute)),
+         orbclient::K_VOLUME_UP => (KeyCode::AudioVolumeUp, Some(NamedKey::AudioVolumeUp)),
+ 
+-        orbclient::K_INS => (KeyCode::Insert, Some(NamedKey::Insert)),
+-        orbclient::K_PRTSC => (KeyCode::PrintScreen, Some(NamedKey::PrintScreen)),
+-        orbclient::K_NUM => (KeyCode::NumLock, Some(NamedKey::NumLock)),
+-        orbclient::K_SCROLL => (KeyCode::ScrollLock, Some(NamedKey::ScrollLock)),
+-        orbclient::K_APP => (KeyCode::ContextMenu, Some(NamedKey::ContextMenu)),
+-
+-        orbclient::K_MEDIA_FAST_FORWARD => {
+-            (KeyCode::MediaFastForward, Some(NamedKey::MediaFastForward))
+-        },
+-        orbclient::K_MEDIA_REWIND => (KeyCode::MediaRewind, Some(NamedKey::MediaRewind)),
+-        orbclient::K_MEDIA_STOP => (KeyCode::MediaStop, Some(NamedKey::MediaStop)),
+-
+-        orbclient::K_POWER => (KeyCode::Power, Some(NamedKey::Power)),
+-
+         _ => return (PhysicalKey::Unidentified(NativeKeyCode::Unidentified), None),
+     };
+     (PhysicalKey::Code(key_code), named_key_opt)
+@@ -188,7 +163,6 @@
+ struct EventState {
+     keyboard: KeyboardModifierState,
+     mouse: MouseButtonState,
+-    mouse_pos: (i32, i32),
+     resize_opt: Option<(u32, u32)>,
+ }
+ 
+@@ -314,12 +288,16 @@
+         let (user_events_sender, user_events_receiver) = mpsc::sync_channel(1);
+ 
+         let event_socket =
+-            Arc::new(EventQueue::new().map_err(|error| os_error!(format!("{error}")))?);
++            Arc::new(RedoxSocket::event().map_err(|error| os_error!(format!("{error}")))?);
+ 
+         let wake_socket = TimeSocket::open().map_err(|error| os_error!(format!("{error}")))?;
+ 
+         event_socket
+-            .subscribe(wake_socket.0.fd(), EventSource::Time, EventFlags::READ)
++            .write(&syscall::Event {
++                id: wake_socket.0.fd,
++                flags: syscall::EventFlags::EVENT_READ,
++                data: wake_socket.0.fd,
++            })
+             .map_err(|error| os_error!(format!("{error}")))?;
+ 
+         Ok(Self {
+@@ -424,50 +402,35 @@
+                 );
+             },
+             EventOption::Mouse(MouseEvent { x, y }) => {
+-                event_state.mouse_pos = (x, y);
+-                app.window_event(
+-                    window_target,
+-                    window_id,
+-                    event::WindowEvent::PointerMoved {
+-                        device_id: None,
+-                        primary: true,
+-                        position: event_state.mouse_pos.into(),
+-                        source: event::PointerSource::Mouse,
+-                    },
+-                );
++                app.window_event(window_target, window_id, event::WindowEvent::PointerMoved {
++                    device_id: None,
++                    primary: true,
++                    position: (x, y).into(),
++                    source: event::PointerSource::Mouse,
++                });
+             },
+             EventOption::MouseRelative(MouseRelativeEvent { dx, dy }) => {
+-                app.device_event(
+-                    window_target,
+-                    None,
+-                    event::DeviceEvent::PointerMotion { delta: (dx as f64, dy as f64) },
+-                );
++                app.device_event(window_target, None, event::DeviceEvent::PointerMotion {
++                    delta: (dx as f64, dy as f64),
++                });
+             },
+             EventOption::Button(ButtonEvent { left, middle, right }) => {
+                 while let Some((button, state)) = event_state.mouse(left, middle, right) {
+-                    app.window_event(
+-                        window_target,
+-                        window_id,
+-                        event::WindowEvent::PointerButton {
+-                            device_id: None,
+-                            primary: true,
+-                            state,
+-                            position: event_state.mouse_pos.into(),
+-                            button: button.into(),
+-                        },
+-                    );
++                    app.window_event(window_target, window_id, event::WindowEvent::PointerButton {
++                        device_id: None,
++                        primary: true,
++                        state,
++                        position: dpi::PhysicalPosition::default(),
++                        button: button.into(),
++                    });
+                 }
+             },
+             EventOption::Scroll(ScrollEvent { x, y }) => {
+-                app.window_event(
+-                    window_target,
+-                    window_id,
+-                    event::WindowEvent::MouseWheel {
+-                        device_id: None,
+-                        delta: event::MouseScrollDelta::LineDelta(x as f32, y as f32),
+-                        phase: event::TouchPhase::Moved,
+-                    },
+-                );
++                app.window_event(window_target, window_id, event::WindowEvent::MouseWheel {
++                    device_id: None,
++                    delta: event::MouseScrollDelta::LineDelta(x as f32, y as f32),
++                    phase: event::TouchPhase::Moved,
++                });
+             },
+             EventOption::Quit(QuitEvent {}) => {
+                 app.window_event(window_target, window_id, event::WindowEvent::CloseRequested);
+@@ -535,7 +498,7 @@
+                 let mut creates = self.window_target.creates.lock().unwrap();
+                 creates.pop_front()
+             } {
+-                let window_id = WindowId::from_raw(window.fd());
++                let window_id = WindowId::from_raw(window.fd);
+ 
+                 let mut buf: [u8; 4096] = [0; 4096];
+                 let path = window.fpath(&mut buf).expect("failed to read properties");
+@@ -559,18 +522,18 @@
+             } {
+                 app.window_event(&self.window_target, destroy_id, event::WindowEvent::Destroyed);
+                 self.windows
+-                    .retain(|(window, _event_state)| WindowId::from_raw(window.fd()) != destroy_id);
++                    .retain(|(window, _event_state)| WindowId::from_raw(window.fd) != destroy_id);
+             }
+ 
+             // Handle window events.
+             let mut i = 0;
+             // While loop is used here because the same window may be processed more than once.
+             while let Some((window, event_state)) = self.windows.get_mut(i) {
+-                let window_id = WindowId::from_raw(window.fd());
++                let window_id = WindowId::from_raw(window.fd);
+ 
+                 let mut event_buf = [0u8; 16 * mem::size_of::<orbclient::Event>()];
+-                let count = libredox::call::read(window.fd(), &mut event_buf)
+-                    .expect("failed to read window events");
++                let count =
++                    syscall::read(window.fd, &mut event_buf).expect("failed to read window events");
+                 // Safety: orbclient::Event is a packed struct designed to be transferred over a
+                 // socket.
+                 let events = unsafe {
+@@ -650,7 +613,11 @@
+ 
+             self.window_target
+                 .event_socket
+-                .subscribe(timeout_socket.0.fd(), EventSource::Time, EventFlags::READ)
++                .write(&syscall::Event {
++                    id: timeout_socket.0.fd,
++                    flags: syscall::EventFlags::EVENT_READ,
++                    data: 0,
++                })
+                 .unwrap();
+ 
+             let start = Instant::now();
+@@ -659,7 +626,7 @@
+ 
+                 if let Some(duration) = instant.checked_duration_since(start) {
+                     time.tv_sec += duration.as_secs() as i64;
+-                    time.tv_nsec += duration.subsec_nanos() as c_long;
++                    time.tv_nsec += duration.subsec_nanos() as i32;
+                     // Normalize timespec so tv_nsec is not greater than one second.
+                     while time.tv_nsec >= 1_000_000_000 {
+                         time.tv_sec += 1;
+@@ -671,22 +638,18 @@
+             }
+ 
+             // Wait for event if needed.
+-            let event = loop {
+-                match self.window_target.event_socket.next_event() {
+-                    Ok(event) => break event,
+-                    Err(err) if err.is_interrupt() => continue,
+-                    Err(err) => {
+-                        return Err(os_error!(format!("failed to read event: {err}")).into());
+-                    },
++            let mut event = syscall::Event::default();
++            loop {
++                match self.window_target.event_socket.read(&mut event) {
++                    Ok(_) => break,
++                    Err(syscall::Error { errno: syscall::EINTR }) => continue,
++                    Err(err) => unreachable!("failed to read event: {}", err),
+                 }
+-            };
++            }
+ 
+             // TODO: handle spurious wakeups (redraw caused wakeup but redraw already handled)
+             match requested_resume {
+-                Some(requested_resume)
+-                    if event.fd == timeout_socket.0.fd()
+-                        && matches!(event.user_data, EventSource::Time) =>
+-                {
++                Some(requested_resume) if event.id == timeout_socket.0.fd => {
+                     // If the event is from the special timeout socket, report that resume
+                     // time was reached.
+                     start_cause = StartCause::ResumeTimeReached { start, requested_resume };
+@@ -724,13 +687,6 @@
+ 
+ impl Unpin for EventLoopProxy {}
+ 
+-redox_event::user_data! {
+-    pub enum EventSource {
+-        Orbital,
+-        Time,
+-    }
+-}
+-
+ #[derive(Debug)]
+ pub struct ActiveEventLoop {
+     control_flow: Cell<ControlFlow>,
+@@ -738,7 +694,7 @@
+     pub(super) creates: Mutex<VecDeque<Arc<RedoxSocket>>>,
+     pub(super) redraws: Arc<Mutex<VecDeque<WindowId>>>,
+     pub(super) destroys: Arc<Mutex<VecDeque<WindowId>>>,
+-    pub(super) event_socket: Arc<EventQueue<EventSource>>,
++    pub(super) event_socket: Arc<RedoxSocket>,
+     pub(super) event_loop_proxy: Arc<EventLoopProxy>,
+ }
+ 
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/lib.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/lib.rs
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/lib.rs	2026-08-20 20:10:22.713641399 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/lib.rs	2026-08-20 18:06:39.673982444 +0100
+@@ -3,12 +3,7 @@
+ //! Redox OS has some functionality not yet present that will be implemented
+ //! when its orbital display server provides it.
+ 
+-use std::fs::{File, OpenOptions};
+-use std::io::{Read, Result, Write};
+-use std::os::fd::AsRawFd;
+-use std::{fmt, mem, slice, str};
+-
+-use libredox::data::TimeSpec;
++use std::{fmt, str};
+ 
+ pub use self::event_loop::{EventLoop, PlatformSpecificEventLoopAttributes};
+ 
+@@ -21,11 +16,15 @@
+ 
+ #[derive(Debug)]
+ struct RedoxSocket {
+-    fd: File,
++    fd: usize,
+ }
+ 
+ impl RedoxSocket {
+-    fn orbital(properties: &WindowProperties<'_>) -> Result<Self> {
++    fn event() -> syscall::Result<Self> {
++        Self::open_raw("/scheme/event")
++    }
++
++    fn orbital(properties: &WindowProperties<'_>) -> syscall::Result<Self> {
+         Self::open_raw(&format!("{properties}"))
+     }
+ 
+@@ -33,27 +32,30 @@
+     // non-socket path is used, it could cause read and write to not function as expected. For
+     // example, the seek would change in a potentially unpredictable way if either read or write
+     // were called at the same time by multiple threads.
+-    fn open_raw(path: &str) -> Result<Self> {
+-        let fd = OpenOptions::new().read(true).write(true).open(path)?;
++    fn open_raw(path: &str) -> syscall::Result<Self> {
++        let fd = libredox::call::open(path, libredox::flag::O_RDWR | libredox::flag::O_CLOEXEC, 0)?;
+         Ok(Self { fd })
+     }
+ 
+-    fn fd(&self) -> usize {
+-        self.fd.as_raw_fd() as usize
++    fn read(&self, buf: &mut [u8]) -> syscall::Result<()> {
++        let count = syscall::read(self.fd, buf)?;
++        if count == buf.len() { Ok(()) } else { Err(syscall::Error::new(syscall::EINVAL)) }
+     }
+ 
+-    fn read(&self, buf: &mut [u8]) -> Result<()> {
+-        (&self.fd).read_exact(buf)
++    fn write(&self, buf: &[u8]) -> syscall::Result<()> {
++        let count = syscall::write(self.fd, buf)?;
++        if count == buf.len() { Ok(()) } else { Err(syscall::Error::new(syscall::EINVAL)) }
+     }
+ 
+-    fn write(&self, buf: &[u8]) -> Result<()> {
+-        (&self.fd).write_all(buf)
++    fn fpath<'a>(&self, buf: &'a mut [u8]) -> syscall::Result<&'a str> {
++        let count = syscall::fpath(self.fd, buf)?;
++        str::from_utf8(&buf[..count]).map_err(|_err| syscall::Error::new(syscall::EINVAL))
+     }
++}
+ 
+-    fn fpath<'a>(&self, buf: &'a mut [u8]) -> Result<&'a str> {
+-        let count = libredox::call::fpath(self.fd(), buf)?;
+-        str::from_utf8(&buf[..count])
+-            .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidData))
++impl Drop for RedoxSocket {
++    fn drop(&mut self) {
++        let _ = syscall::close(self.fd);
+     }
+ }
+ 
+@@ -61,36 +63,26 @@
+ struct TimeSocket(RedoxSocket);
+ 
+ impl TimeSocket {
+-    fn open() -> Result<Self> {
++    fn open() -> syscall::Result<Self> {
+         RedoxSocket::open_raw("/scheme/time/4").map(Self)
+     }
+ 
+     // Read current time.
+-    fn current_time(&self) -> Result<TimeSpec> {
+-        let mut timespec: libredox::data::TimeSpec = unsafe { mem::zeroed() };
+-        let timespec_bytes = unsafe {
+-            slice::from_raw_parts_mut(
+-                &mut timespec as *mut _ as *mut u8,
+-                mem::size_of::<TimeSpec>(),
+-            )
+-        };
+-        self.0.read(timespec_bytes)?;
++    fn current_time(&self) -> syscall::Result<syscall::TimeSpec> {
++        let mut timespec = syscall::TimeSpec::default();
++        self.0.read(&mut timespec)?;
+         Ok(timespec)
+     }
+ 
+     // Write a timeout.
+-    fn timeout(&self, timespec: &TimeSpec) -> Result<()> {
+-        let timespec_bytes = unsafe {
+-            slice::from_raw_parts(timespec as *const _ as *const u8, mem::size_of::<TimeSpec>())
+-        };
+-        self.0.write(timespec_bytes)
++    fn timeout(&self, timespec: &syscall::TimeSpec) -> syscall::Result<()> {
++        self.0.write(timespec)
+     }
+ 
+     // Wake immediately.
+-    fn wake(&self) -> Result<()> {
++    fn wake(&self) -> syscall::Result<()> {
+         // Writing a default TimeSpec will always trigger a time event.
+-        let timespec: TimeSpec = unsafe { mem::zeroed() };
+-        self.timeout(&timespec)
++        self.timeout(&syscall::TimeSpec::default())
+     }
+ }
+ 
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/window.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/window.rs
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/window.rs	2026-08-20 20:10:22.713641399 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/window.rs	2026-08-20 18:06:39.673982444 +0100
+@@ -3,13 +3,12 @@
+ use std::sync::{Arc, Mutex};
+ 
+ use dpi::{PhysicalInsets, PhysicalPosition, PhysicalSize, Position, Size};
+-use redox_event::EventFlags;
+ use winit_core::cursor::Cursor;
+ use winit_core::error::{NotSupportedError, RequestError};
+ use winit_core::monitor::{Fullscreen, MonitorHandle as CoreMonitorHandle};
+ use winit_core::window::{self, Window as CoreWindow, WindowId};
+ 
+-use crate::event_loop::{ActiveEventLoop, EventLoopProxy, EventSource};
++use crate::event_loop::{ActiveEventLoop, EventLoopProxy};
+ use crate::{RedoxSocket, WindowProperties};
+ 
+ // These values match the values uses in the `window_new` function in orbital:
+@@ -104,7 +103,13 @@
+         .expect("failed to open window");
+ 
+         // Add to event socket.
+-        el.event_socket.subscribe(window.fd(), EventSource::Orbital, EventFlags::READ).unwrap();
++        el.event_socket
++            .write(&syscall::Event {
++                id: window.fd,
++                flags: syscall::EventFlags::EVENT_READ,
++                data: window.fd,
++            })
++            .unwrap();
+ 
+         let window_socket = Arc::new(window);
+ 
+@@ -141,7 +146,7 @@
+     #[inline]
+     fn raw_window_handle_rwh_06(&self) -> Result<rwh_06::RawWindowHandle, rwh_06::HandleError> {
+         let handle = rwh_06::OrbitalWindowHandle::new({
+-            let window = self.window_socket.fd() as *mut _;
++            let window = self.window_socket.fd as *mut _;
+             std::ptr::NonNull::new(window).expect("orbital fd should never be null")
+         });
+         Ok(rwh_06::RawWindowHandle::Orbital(handle))
+@@ -155,7 +160,7 @@
+ 
+ impl CoreWindow for Window {
+     fn id(&self) -> WindowId {
+-        WindowId::from_raw(self.window_socket.fd())
++        WindowId::from_raw(self.window_socket.fd)
+     }
+ 
+     fn ime_capabilities(&self) -> Option<window::ImeCapabilities> {

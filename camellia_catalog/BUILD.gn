@@ -1,0 +1,145 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# P2: the catalogue, `fuchsia-pkg://camelliadesktop.org/catalog`: every app
+# the repository offers, at the exact version built, with its listing and
+# icon (documentation/p2_catalogue.md). In neither base nor cache: it lives
+# only in the repository.
+
+import("//build/components.gni")
+import("//build/python/python_action.gni")
+import("//build/python/python_binary.gni")
+
+# Every application package the repository offers: its target, its package
+# name, and its directory (app.ron and icon.svg).
+_apps = [
+  {
+    label = "//src/camellia/camellia_edit:camellia_edit"
+    package = "camellia_edit"
+    dir = "//src/camellia/camellia_edit"
+  },
+  {
+    label = "//src/camellia/camellia_files:camellia_files"
+    package = "camellia_files"
+    dir = "//src/camellia/camellia_files"
+  },
+  {
+    label = "//src/camellia/camellia_play:camellia_play_pkg"
+    package = "camellia_play"
+    dir = "//src/camellia/camellia_play"
+  },
+  {
+    label = "//src/camellia/cosmic_gallery_app:cosmic_gallery_app_pkg"
+    package = "cosmic_gallery_app_pkg"
+    dir = "//src/camellia/cosmic_gallery_app"
+  },
+  {
+    label = "//src/camellia/cosmic_hello_app:cosmic_hello_app_pkg"
+    package = "cosmic_hello_app_pkg"
+    dir = "//src/camellia/cosmic_hello_app"
+  },
+  {
+    label = "//src/camellia/cosmic_multi_window_app:cosmic_multi_window_app_pkg"
+    package = "cosmic_multi_window_app_pkg"
+    dir = "//src/camellia/cosmic_multi_window_app"
+  },
+  {
+    label = "//src/camellia/hello_world_app:hello_world_app_pkg"
+    package = "hello_world_app_pkg"
+    dir = "//src/camellia/hello_world_app"
+  },
+
+  # P3: repository-only (not in the image).
+  {
+    label = "//src/camellia/camellia_sample:camellia_sample"
+    package = "camellia_sample"
+    dir = "//src/camellia/camellia_sample"
+  },
+
+  # F8 (test only, repository-only): a third-party applet that crashes on
+  # a right click, and one that never presents. Leaves with the release
+  # catalogue (P0d), with camellia_shell_stub.
+  {
+    label = "//src/camellia/camellia_test_applet:camellia_test_applet"
+    package = "camellia_test_applet"
+    dir = "//src/camellia/camellia_test_applet"
+  },
+  {
+    label = "//src/camellia/camellia_test_applet:camellia_test_applet_hang"
+    package = "camellia_test_applet_hang"
+    dir = "//src/camellia/camellia_test_applet/hang"
+  },
+
+  # SEC3 (test only, repository-only): three wide applets for the bar's
+  # overflow.
+  {
+    label = "//src/camellia/camellia_test_applet:camellia_test_applet_wide_a"
+    package = "camellia_test_applet_wide_a"
+    dir = "//src/camellia/camellia_test_applet/wide_a"
+  },
+  {
+    label = "//src/camellia/camellia_test_applet:camellia_test_applet_wide_b"
+    package = "camellia_test_applet_wide_b"
+    dir = "//src/camellia/camellia_test_applet/wide_b"
+  },
+  {
+    label = "//src/camellia/camellia_test_applet:camellia_test_applet_wide_c"
+    package = "camellia_test_applet_wide_c"
+    dir = "//src/camellia/camellia_test_applet/wide_c"
+  },
+]
+
+python_binary("make_catalog") {
+  main_source = "make_catalog.py"
+}
+
+python_action("catalog_ron") {
+  binary_label = ":make_catalog"
+  outputs = [ "$target_gen_dir/catalog.ron" ]
+  args = [
+    "--output",
+    rebase_path(outputs[0], root_build_dir),
+  ]
+  inputs = []
+  deps = []
+  foreach(app, _apps) {
+    _manifest = get_label_info(app.label, "target_out_dir") + "/" +
+                get_label_info(app.label, "name") + "/package_manifest.json"
+    _app_ron = app.dir + "/app.ron"
+    _icon = app.dir + "/icon.svg"
+    args += [
+      "--app",
+      app.package + ":" + rebase_path(_manifest, root_build_dir) + ":" +
+          rebase_path(_app_ron, root_build_dir) + ":" +
+          rebase_path(_icon, root_build_dir),
+    ]
+    inputs += [
+      _manifest,
+      _app_ron,
+      _icon,
+    ]
+    deps += [ app.label ]
+  }
+}
+
+resource("catalog_resource") {
+  sources = get_target_outputs(":catalog_ron")
+  outputs = [ "data/catalog.ron" ]
+  deps = [ ":catalog_ron" ]
+}
+
+_icon_targets = []
+foreach(app, _apps) {
+  _target = "icon_" + app.package
+  resource(_target) {
+    sources = [ app.dir + "/icon.svg" ]
+    outputs = [ "data/icons/" + app.package + ".svg" ]
+  }
+  _icon_targets += [ ":" + _target ]
+}
+
+fuchsia_package("catalog") {
+  repository = "camelliadesktop.org"
+  deps = [ ":catalog_resource" ] + _icon_targets
+}

@@ -1,0 +1,17 @@
+# Editors and operating systems
+.vscode/
+.idea/
+.zed
+.DS_Store
+
+# Local tool settings (coding agents and the like)
+.claude/
+
+# Python bytecode from the test harness (run_all.py, golden/).
+__pycache__/
+
+# Test output: failing screenshots (golden/failures/) and scratch captures.
+testing/golden/failures/
+
+# Cargo build output in the forks (the Fuchsia build never writes here).
+target/

@@ -1,0 +1,57 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("camellia_panel_bin") {
+  edition = "2024"
+  source_root = "src/main.rs"
+  with_unit_tests = true
+  sources = [
+    "src/applets.rs",
+    "src/main.rs",
+    "src/menu.rs",
+    "src/power_button.rs",
+    "src/settings.rs",
+    "src/workspaces.rs",
+  ]
+
+  # F0: the catalogue is held to the manifest's static children and offers.
+  inputs = [ "meta/camellia_panel.cml" ]
+  test_deps = [ "//src/camellia/testing/camellia_cml" ]
+  deps = [
+    "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+    "//src/camellia/camellia_apps",
+    "//src/camellia/camellia_relaunch",
+    "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
+    "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
+    "//src/camellia/winit_fuchsia_runtime",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:libcosmic",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:ron",
+    "//third_party/rust_crates:serde",
+  ]
+}
+
+fuchsia_component("camellia_panel_component") {
+  component_name = "camellia_panel"
+  manifest = "meta/camellia_panel.cml"
+  deps = [ ":camellia_panel_bin" ]
+}
+
+fuchsia_package("camellia_panel") {
+  package_name = "camellia_panel"
+  deps = [ ":camellia_panel_component" ]
+}
+
+fuchsia_unittest_package("camellia_panel_tests") {
+  deps = [ ":camellia_panel_bin_test" ]
+}

@@ -1,0 +1,227 @@
+diff --git a/src/session/bin/element_manager/src/element_manager.rs b/src/session/bin/element_manager/src/element_manager.rs
+index 3da57d9c4c3..d795df8d3ec 100644
+--- a/src/session/bin/element_manager/src/element_manager.rs
++++ b/src/session/bin/element_manager/src/element_manager.rs
+@@ -160,10 +160,22 @@ impl ElementManager {
+     ///
+     /// # Returns
+     /// An Element backed by the component.
++    #[cfg_attr(not(test), allow(dead_code))] // Camellia patch: kept for the tests.
+     pub async fn launch_element(
+         &self,
+         child_url: &str,
+         child_name: &str,
++    ) -> Result<Element, ElementManagerError> {
++        self.launch_element_with_offers(child_url, child_name, Vec::new()).await
++    }
++
++    /// `launch_element`, creating the child with `dynamic_offers` (Camellia
++    /// patch).
++    pub async fn launch_element_with_offers(
++        &self,
++        child_url: &str,
++        child_name: &str,
++        dynamic_offers: Vec<fdecl::Offer>,
+     ) -> Result<Element, ElementManagerError> {
+         let collection = self.collection_config.for_url(child_url);
+ 
+@@ -175,6 +187,10 @@ impl ElementManager {
+         );
+ 
+         let create_eager_child = || async {
++            let args = fcomponent::CreateChildArgs {
++                dynamic_offers: (!dynamic_offers.is_empty()).then(|| dynamic_offers.clone()),
++                ..Default::default()
++            };
+             let child_decl = fdecl::Child {
+                 name: Some(child_name.to_string()),
+                 url: Some(child_url.to_string()),
+@@ -187,7 +203,7 @@ impl ElementManager {
+                 .create_child(
+                     &fdecl::CollectionRef { name: collection.to_string() },
+                     &child_decl,
+-                    fcomponent::CreateChildArgs::default(),
++                    args,
+                 )
+                 .await
+                 .map_err(|_| fcomponent::Error::Internal)?
+@@ -367,6 +383,11 @@ impl ElementManager {
+             None => vec![],
+         };
+ 
++        let dynamic_offers = take_dynamic_offers(&mut initial_annotations).map_err(|err| {
++            error!(err:?; "ProposeElement() bad dynamic_offers annotation");
++            felement::ManagerError::InvalidArgs
++        })?;
++
+         let mut has_url = false;
+         let mut name = None;
+         let mut persist = false;
+@@ -417,6 +438,10 @@ impl ElementManager {
+         });
+ 
+         let persist = if persist {
++            if !dynamic_offers.is_empty() {
++                error!("ProposeElement() persist_element with dynamic_offers is not supported");
++                return Err(felement::ManagerError::InvalidArgs);
++            }
+             if has_non_text {
+                 error!(
+                     "ProposeElement() failed to launch element: persist_element is set with \
+@@ -463,7 +488,8 @@ impl ElementManager {
+             felement::ManagerError::InvalidArgs
+         })?;
+ 
+-        self.run_element(&component_url, &name, annotation_holder, element_controller).await?;
++        self.run_element(&component_url, &name, annotation_holder, element_controller, dynamic_offers)
++            .await?;
+ 
+         if let Some((annotations, temp_file)) = persist {
+             let mut persistent_elements = self.persistent_elements.lock().await;
+@@ -485,9 +511,12 @@ impl ElementManager {
+         child_name: &str,
+         annotation_holder: AnnotationHolder,
+         element_controller: Option<ServerEnd<felement::ControllerMarker>>,
++        dynamic_offers: Vec<fdecl::Offer>,
+     ) -> Result<(), felement::ManagerError> {
+-        let mut element =
+-            self.launch_element(component_url, child_name).await.map_err(|err| match err {
++        let mut element = self
++            .launch_element_with_offers(component_url, child_name, dynamic_offers)
++            .await
++            .map_err(|err| match err {
+                 ElementManagerError::NotCreated { .. } => felement::ManagerError::NotFound,
+                 err => {
+                     error!(err:?; "ProposeElement() failed to launch element");
+@@ -594,7 +623,7 @@ impl ElementManager {
+         let name = name.to_string();
+ 
+         // Now we can try and run the element.
+-        self.run_element(&url, &name, annotation_holder, None)
++        self.run_element(&url, &name, annotation_holder, None, Vec::new())
+             .await
+             .map_err(|e| anyhow!("Failed to run persistent element: {e:?}"))
+     }
+@@ -820,6 +849,38 @@ async fn handle_element_controller_stream(
+     }
+ }
+ 
++/// Camellia patch (third_party_patches/element-manager-dynamic-offers.patch):
++/// a proposed element may carry this annotation, a buffer holding a persisted
++/// `fuchsia.component.decl.Component` with only `offers` set. The offers are
++/// passed as `CreateChildArgs.dynamic_offers` when the element's component is
++/// created, and the annotation is removed from the element's annotations.
++const DYNAMIC_OFFERS_NAMESPACE: &str = "element_manager";
++const DYNAMIC_OFFERS_KEY: &str = "dynamic_offers";
++/// The largest dynamic-offers annotation accepted, checked before anything
++/// is allocated for it.
++const DYNAMIC_OFFERS_MAX_BYTES: u64 = 64 * 1024;
++
++/// Removes the dynamic-offers annotation from `annotations` and decodes it.
++fn take_dynamic_offers(
++    annotations: &mut Vec<felement::Annotation>,
++) -> Result<Vec<fdecl::Offer>, Error> {
++    let Some(at) = annotations.iter().position(|a| {
++        a.key.namespace == DYNAMIC_OFFERS_NAMESPACE && a.key.value == DYNAMIC_OFFERS_KEY
++    }) else {
++        return Ok(Vec::new());
++    };
++    let felement::AnnotationValue::Buffer(buffer) = annotations.remove(at).value else {
++        bail!("the dynamic_offers annotation is not a buffer");
++    };
++    if buffer.size > DYNAMIC_OFFERS_MAX_BYTES {
++        bail!("the dynamic_offers annotation is {} bytes, over {DYNAMIC_OFFERS_MAX_BYTES}", buffer.size);
++    }
++    let mut bytes = vec![0; buffer.size as usize];
++    buffer.vmo.read(&mut bytes, 0).context("reading the dynamic_offers buffer")?;
++    let decl: fdecl::Component = fidl::unpersist(&bytes).context("decoding dynamic_offers")?;
++    Ok(decl.offers.unwrap_or_default())
++}
++
+ fn name_key() -> felement::AnnotationKey {
+     felement::AnnotationKey {
+         namespace: felement::MANAGER_NAMESPACE.to_string(),
+@@ -1150,3 +1211,83 @@ mod tests {
+         }
+     }
+ }
++
++/// Camellia patch: the dynamic-offers annotation.
++#[cfg(test)]
++mod dynamic_offers_tests {
++    use super::{DYNAMIC_OFFERS_KEY, DYNAMIC_OFFERS_MAX_BYTES, DYNAMIC_OFFERS_NAMESPACE, take_dynamic_offers};
++    use fidl_fuchsia_component_decl as fdecl;
++    use fidl_fuchsia_element as felement;
++
++    fn key(namespace: &str, value: &str) -> felement::AnnotationKey {
++        felement::AnnotationKey { namespace: namespace.into(), value: value.into() }
++    }
++
++    fn buffer(bytes: &[u8]) -> felement::AnnotationValue {
++        let vmo = zx::Vmo::create(bytes.len() as u64).unwrap();
++        vmo.write(bytes, 0).unwrap();
++        felement::AnnotationValue::Buffer(fidl_fuchsia_mem::Buffer { vmo, size: bytes.len() as u64 })
++    }
++
++    fn offer() -> fdecl::Offer {
++        fdecl::Offer::Directory(fdecl::OfferDirectory {
++            source: Some(fdecl::Ref::Child(fdecl::ChildRef { name: "files".into(), collection: None })),
++            source_name: Some("user_root".into()),
++            target_name: Some("media_music".into()),
++            subdir: Some("files/Music".into()),
++            ..Default::default()
++        })
++    }
++
++    #[fuchsia::test]
++    async fn offers_are_taken_and_the_annotation_removed() {
++        let decl = fdecl::Component { offers: Some(vec![offer()]), ..Default::default() };
++        let mut annotations = vec![
++            felement::Annotation {
++                key: key("other", "x"),
++                value: felement::AnnotationValue::Text("kept".into()),
++            },
++            felement::Annotation {
++                key: key(DYNAMIC_OFFERS_NAMESPACE, DYNAMIC_OFFERS_KEY),
++                value: buffer(&fidl::persist(&decl).unwrap()),
++            },
++        ];
++        assert_eq!(take_dynamic_offers(&mut annotations).unwrap(), vec![offer()]);
++        assert_eq!(annotations.len(), 1);
++        assert_eq!(annotations[0].key, key("other", "x"));
++    }
++
++    #[fuchsia::test]
++    async fn no_annotation_means_no_offers() {
++        let mut annotations = vec![];
++        assert!(take_dynamic_offers(&mut annotations).unwrap().is_empty());
++    }
++
++    #[fuchsia::test]
++    async fn a_malformed_annotation_is_refused() {
++        let mut text = vec![felement::Annotation {
++            key: key(DYNAMIC_OFFERS_NAMESPACE, DYNAMIC_OFFERS_KEY),
++            value: felement::AnnotationValue::Text("offers".into()),
++        }];
++        assert!(take_dynamic_offers(&mut text).is_err());
++        let mut junk = vec![felement::Annotation {
++            key: key(DYNAMIC_OFFERS_NAMESPACE, DYNAMIC_OFFERS_KEY),
++            value: buffer(b"not fidl"),
++        }];
++        assert!(take_dynamic_offers(&mut junk).is_err());
++    }
++
++    #[fuchsia::test]
++    async fn an_oversized_annotation_is_refused() {
++        let vmo = zx::Vmo::create(1).unwrap();
++        let mut huge = vec![felement::Annotation {
++            key: key(DYNAMIC_OFFERS_NAMESPACE, DYNAMIC_OFFERS_KEY),
++            value: felement::AnnotationValue::Buffer(fidl_fuchsia_mem::Buffer {
++                vmo,
++                size: DYNAMIC_OFFERS_MAX_BYTES + 1,
++            }),
++        }];
++        let e = take_dynamic_offers(&mut huge).unwrap_err();
++        assert!(e.to_string().contains("over"), "{e}");
++    }
++}

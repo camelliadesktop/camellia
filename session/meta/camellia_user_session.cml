@@ -1,0 +1,540 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// U4: the user layer. One instance, `user:session` in `camellia_session`,
+// is created by `camellia_accounts` at login (with the unlocked volume's root
+// as a dynamic offer) and destroyed at logout, before the volume locks. It
+// holds what belongs to the logged-in user: their apps (`#elements`, through
+// `element_manager`), each app's two folders on their volume, and the files
+// service. See //src/camellia/documentation/u4_user_layer.md.
+//
+// Nothing can be routed statically out of a dynamic child, so the system
+// layer reaches this one at run time: the app host opens its exposed
+// directory for `fuchsia.element.Manager` and this layer's `Realm`.
+{
+    include: [
+        "inspect/offer.shard.cml",
+        "syslog/offer.shard.cml",
+    ],
+    children: [
+        {
+            name: "element_manager",
+            url: "element_manager#meta/element_manager.cm",
+        },
+
+        // S1: lays out the user root, then serves it to the storage below
+        // and to Open With. Started by the first route into it.
+        {
+            name: "camellia_files_service",
+            url: "camellia_files_service#meta/camellia_files_service.cm",
+        },
+
+        // S2: `files-ctl` (Open With and the user's files from ffx, until
+        // the Files app). A namespace, like camellia_settings_ctl.
+        {
+            name: "camellia_files_ctl",
+            url: "camellia_files_ctl#meta/camellia_files_ctl.cm",
+        },
+
+        // S3.4: the system file chooser (GPL, s3_file_chooser.md section
+        // 4.7). Started by the first FileChooser connection; it has no
+        // access to the user's files.
+        {
+            name: "camellia_file_chooser",
+            url: "camellia_file_chooser#meta/camellia_file_chooser.cm",
+        },
+    ],
+    collections: [
+        {
+            name: "elements",
+            environment: "#apps-env",
+            durability: "transient",
+            persistent_storage: true,
+
+            // P7: each app's grants arrive as dynamic offers (the media
+            // folders, from #camellia_files_service's user_root).
+            allowed_offers: "static_and_dynamic",
+        },
+
+        // S3.2: the Files app (cosmic-files, GPL). Launched by the same
+        // element_manager (its `url_to_collection`), but offered the whole of
+        // the user's files read/write, which no ordinary app gets (Open With
+        // joins with S4). The collection is the privilege boundary
+        // (s3_file_chooser.md §4.2).
+        {
+            name: "files_app",
+            environment: "#apps-env",
+            durability: "transient",
+            persistent_storage: true,
+
+            // W5: Files declares `render: "cpu+gpu"`, so its grants (the
+            // Vulkan loader) arrive as a dynamic offer, as #elements' do.
+            allowed_offers: "static_and_dynamic",
+        },
+
+        // F8: apps' panel applets, created here by the app host
+        // (`AppletHost.EmbedApplet`) and embedded by the panel. Statically
+        // offered only the drawing set (below); the app's own grants (P7)
+        // arrive as dynamic offers. Not element_manager's: an applet is
+        // never presented as a window. Its own `data`, named by app id.
+        {
+            name: "applets",
+            environment: "#apps-env",
+            durability: "transient",
+            persistent_storage: true,
+            allowed_offers: "static_and_dynamic",
+        },
+    ],
+
+    // S1 (s0_files_design.md §4.2): each app's two folders, isolated by CF
+    // storage, so the element's name (its app id, P1a) picks them. Hidden:
+    // `data` at /data. Visible, shown in Files as Application Data:
+    // `documents` at /documents. Paths are relative to this component, so
+    // every user volume has the same layout (U0 §7.4). S3.2a: backed by the
+    // files service's `app_data` and `app_documents`, so on disk an app's
+    // folders are `apps/<app id>` and `files/AppData/<app id>`
+    // (s3_file_chooser.md §4.10).
+    capabilities: [
+        {
+            storage: "user_app_data",
+            from: "#camellia_files_service",
+            backing_dir: "app_data",
+            storage_id: "static_instance_id_or_moniker",
+        },
+        {
+            storage: "user_documents",
+            from: "#camellia_files_service",
+            backing_dir: "app_documents",
+            storage_id: "static_instance_id_or_moniker",
+        },
+
+        // S3.2: element_manager's configuration. The Files app's URL
+        // launches into `files_app` (offered the user's files, read/write),
+        // everything else into `elements`. Since F33 element_manager reads
+        // these as configuration capabilities from its parent (upstream
+        // 156a23702ef); its packaged values are gone.
+        {
+            config: "fuchsia.element.UrlToCollection",
+            type: "vector",
+            max_count: 100,
+            element: {
+                type: "string",
+                max_size: 512,
+            },
+            value: [ "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm|files_app" ],
+        },
+        {
+            config: "fuchsia.element.DefaultCollection",
+            type: "string",
+            max_size: 512,
+            value: "elements",
+        },
+    ],
+    offer: [
+        // P5: the applications' own icons (the store's copies), for Files'
+        // Open With menu. Optional: without them it draws the names.
+        {
+            directory: "app_icons",
+            from: "parent",
+            to: [ "#files_app" ],
+            availability: "optional",
+        },
+
+        // W5: the system file chooser draws with wgpu (cpu+gpu). It is a
+        // static child, so its loader is a static offer; apps get theirs as
+        // a dynamic offer by declaration (W3a, above).
+        {
+            protocol: [ "fuchsia.vulkan.loader.Loader" ],
+            from: "parent",
+            to: [ "#camellia_file_chooser" ],
+        },
+
+        // K4a: fonts, from Camellia's own server, to everything that draws.
+        // The WM offers them onward into its shell, privileged and applet
+        // collections.
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            from: "parent",
+            to: [
+                "#applets",
+                "#camellia_file_chooser",
+                "#elements",
+                "#files_app",
+            ],
+        },
+
+        // F8: what an applet draws with, and nothing more: its view's
+        // Flatland, buffers, the keyboard protocol the runtime opens (an
+        // applet never has focus), and `WindowSelf` for its popups.
+        {
+            protocol: [
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+            from: "parent",
+            to: "#applets",
+        },
+
+        // Dependencies for elements
+        {
+            protocol: [ "camellia.media.playback.Player" ],
+            from: "parent",
+            to: "#elements",
+        },
+
+        // S3.4: what the picker draws its dialogs with, and nothing more.
+        {
+            protocol: [
+                "camellia.window.WindowGeometryRegistry",
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+            from: "parent",
+            to: "#camellia_file_chooser",
+        },
+
+        // B36: cut, copy and paste, for the user's apps, Files and the
+        // picker's name field.
+        {
+            protocol: [ "camellia.clipboard.Clipboard" ],
+            from: "parent",
+            to: [
+                "#camellia_file_chooser",
+                "#elements",
+                "#files_app",
+            ],
+        },
+
+        // S3.4: every app's file dialogs; the Files app's too (S3.6).
+        {
+            protocol: [ "camellia.files.FileChooser" ],
+            from: "#camellia_file_chooser",
+            to: [
+                "#elements",
+                "#files_app",
+            ],
+        },
+
+        // E5: posting is unprivileged and goes to every application; the
+        // window manager gets both halves **only to offer them onward** into
+        // `#shell` (the panel, which offers `Notifications` on to its applets)
+        // and never connects itself. `Notifications` is deliberately NOT
+        // offered to `#elements`: seeing and dismissing every application's
+        // notifications is a shell capability, and this omission is the
+        // privilege boundary.
+        {
+            protocol: [ "camellia.notifications.Notifier" ],
+            from: "parent",
+            to: [
+                "#elements",
+                "#files_app",
+            ],
+        },
+
+        // Shared bundled icons (read /icons/<name>.svg at runtime). Offered to
+        // both the shell apps (#elements) and the WM chrome.
+        {
+            directory: "icons",
+            from: "parent",
+            to: [
+                "#applets",
+                "#camellia_file_chooser",
+                "#elements",
+                "#files_app",
+            ],
+        },
+        {
+            protocol: [
+                "camellia.window.WindowGeometryRegistry",
+
+                // E0: the unprivileged self-request surface (activate self,
+                // request a window state, learn whether we are focused, ask
+                // for another toplevel). Every request is scoped to a window
+                // the caller already owns.
+                //
+                // `camellia.window.WindowManager` is deliberately NOT here:
+                // enumerating and controlling *other* applications' windows
+                // is a shell capability, and the privilege boundary is this
+                // routing decision rather than a check inside the WM.
+                "camellia.window.WindowSelf",
+                "fuchsia.element.GraphicalPresenter",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+            from: "parent",
+            to: [
+                "#elements",
+                "#files_app",
+            ],
+        },
+        {
+            protocol: [
+                "fuchsia.accessibility.semantics.SemanticsManager",
+                "fuchsia.diagnostics.ArchiveAccessor",
+                "fuchsia.intl.PropertyProvider",
+                "fuchsia.media.Audio",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.composition.internal.ScreenCapture",
+                "fuchsia.ui.composition.ScreenCapture",
+                "fuchsia.ui.display.singleton.Info",
+                "fuchsia.ui.input.ImeService",
+
+                // W3a: not `fuchsia.vulkan.loader.Loader`. It reaches an app
+                // only as a dynamic offer, when its app.ron declares a GPU
+                // render backend (camellia_apps::permissions::RENDER_GPU,
+                // documentation/w0_w3a_wgpu_backend.md §5); this layer still
+                // gets it from the session, as the offers' source.
+            ],
+            from: "parent",
+            to: [
+                "#elements",
+                "#files_app",
+            ],
+        },
+        {
+            // TODO(https://fxbug.dev/406844662) - remove this when SDK shard is updated
+            protocol: [ "fuchsia.logger.LogSink" ],
+            from: "parent/diagnostics",
+            to: [
+                "#applets",
+                "#camellia_file_chooser",
+                "#elements",
+                "#files_app",
+            ],
+        },
+
+        // G3 phase 1b: the theme, to everything that draws. The WM paints
+        // chrome from it; every element's runtime feeds it to libcosmic; the
+        // WM offers it onward to #shell, and the panel to #applets.
+        {
+            protocol: [ "camellia.settings.Theme" ],
+            from: "parent",
+            to: [
+                "#applets",
+                "#camellia_file_chooser",
+                "#elements",
+                "#files_app",
+            ],
+        },
+
+        // S1: apps' storage is on the user root, not the session's.
+        {
+            storage: "user_app_data",
+            from: "self",
+            as: "data",
+            to: [
+                "#applets",
+                "#elements",
+                "#files_app",
+            ],
+        },
+        {
+            storage: "user_documents",
+            from: "self",
+            as: "documents",
+            to: "#elements",
+        },
+
+        // S1's shared media folders are no longer offered to every app: P7
+        // routes each one only to an app granted it, as a dynamic offer
+        // when the app host launches it (documentation/p7_permissions.md).
+        {
+            storage: "tmp",
+            from: "parent",
+            to: [
+                "#camellia_file_chooser",
+                "#elements",
+                "#files_app",
+            ],
+        },
+
+        // What every app gets: audio and codecs. P7b: nothing else from the
+        // platform. The workbench list this replaced also offered every app
+        // Paver, the system-update Installer, net.stack.Stack, Wlanix,
+        // Bluetooth, battery, routes and interfaces: ambient authority no app
+        // used (a third-party app could have rewritten the system
+        // partitions). The network (sockets, name lookup, root certificates)
+        // is the `network` permission: a dynamic offer from this layer's
+        // parent to an app granted it (p7b_apps_and_grants.md).
+        {
+            protocol: [
+                "fuchsia.audio.device.ControlCreator",
+                "fuchsia.audio.device.Provider",
+                "fuchsia.audio.device.Registry",
+                "fuchsia.buildinfo.Provider",
+                "fuchsia.device.NameProvider",
+                "fuchsia.kernel.VmexResource",
+                "fuchsia.media.AudioCore",
+                "fuchsia.media.AudioDeviceEnumerator",
+                "fuchsia.media.ProfileProvider",
+                "fuchsia.mediacodec.CodecFactory",
+                "fuchsia.memorypressure.Provider",
+                "fuchsia.process.Launcher",
+                "fuchsia.scheduler.RoleManager",
+                "fuchsia.web.ContextProvider",
+            ],
+            from: "parent",
+            to: "#elements",
+            availability: "same_as_target",
+        },
+
+        // Dependencies for element_manager. The `stopped` events are scoped
+        // to this layer's own `#elements`, so element_manager sees its
+        // elements as `elements:<name>`, as it did in the session.
+        {
+            protocol: [ "fuchsia.element.GraphicalPresenter" ],
+            from: "parent",
+            to: [ "#element_manager" ],
+            dependency: "weak",
+        },
+        {
+            event_stream: [ "stopped" ],
+            from: "parent",
+            to: "#element_manager",
+            scope: [
+                "#elements",
+                "#files_app",
+            ],
+        },
+        {
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+            to: "#element_manager",
+        },
+        {
+            config: [
+                "fuchsia.element.DefaultCollection",
+                "fuchsia.element.UrlToCollection",
+            ],
+            from: "self",
+            to: "#element_manager",
+        },
+
+        // S1/S2: the files service holds the user's volume root (U4: from
+        // the accounts daemon, by dynamic offer at login) and launches Open
+        // With through the app host.
+        {
+            directory: "user_root",
+            from: "parent",
+            to: "#camellia_files_service",
+            rights: [ "rw*" ],
+        },
+        {
+            protocol: "camellia.apps.Launcher",
+            from: "parent",
+            to: "#camellia_files_service",
+        },
+
+        // S2: Open With is privileged: files-ctl, and (S4) the Files app's
+        // double-click and Open With menu. Never `#elements`.
+        {
+            protocol: "camellia.files.OpenWith",
+            from: "#camellia_files_service",
+            to: [
+                "#camellia_files_ctl",
+                "#files_app",
+            ],
+        },
+
+        // S6a: the Trash is the Files app's alone: the protocol, and its
+        // items read-only to look inside (s6_trash_recents_dnd.md 4.1).
+        {
+            protocol: "camellia.files.Trash",
+            from: "#camellia_files_service",
+            to: "#files_app",
+        },
+        {
+            directory: "trash",
+            from: "#camellia_files_service",
+            to: "#files_app",
+            rights: [ "r*" ],
+        },
+
+        // S3.2: the Files app sees the whole of the user's files, read/write
+        // (S0 §4.2), and names each app's folder in Application Data from
+        // the app library.
+        {
+            directory: "user_root",
+            from: "#camellia_files_service",
+            as: "files",
+            to: "#files_app",
+            rights: [ "rw*" ],
+            subdir: "files",
+        },
+        {
+            protocol: "camellia.settings.Library",
+            from: "parent",
+            to: "#files_app",
+        },
+
+        // S4: Files sets the user's default app per file type; no element
+        // gets this.
+        {
+            protocol: "camellia.settings.AssociationsManager",
+            from: "parent",
+            to: "#files_app",
+        },
+        {
+            directory: "user_root",
+            from: "#camellia_files_service",
+            as: "user_files",
+            to: "#camellia_files_ctl",
+            rights: [ "rw*" ],
+            subdir: "files",
+        },
+    ],
+    expose: [
+        {
+            protocol: [ "fuchsia.element.Manager" ],
+            from: "#element_manager",
+        },
+        {
+            // The app host's view of `#elements`: which apps run.
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+        },
+        {
+            // P3: an uninstalled app's folders, for the app host alone (it
+            // opens this layer's exposed directory; the session routes
+            // nothing from a dynamic child).
+            protocol: "camellia.files.AppStorage",
+            from: "#camellia_files_service",
+        },
+    ],
+
+    // P0 §4.5: apps resolve `fuchsia-pkg` through camellia_store, which
+    // hands each request to pkg-cache's full resolver: the version the store
+    // pinned (installed, or the image's own), offline; then the repository;
+    // then the image. Only the app collections: the user layer's own
+    // children are session subpackages.
+    environments: [
+        {
+            name: "apps-env",
+            extends: "realm",
+            resolvers: [
+                {
+                    resolver: "camellia_app_resolver",
+                    from: "parent",
+                    scheme: "fuchsia-pkg",
+                },
+            ],
+        },
+    ],
+}

@@ -1,0 +1,66 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// P5: the Store. Launched by the window manager into its `privileged`
+// collection, the only place the store's Installer and Catalog are offered
+// (documentation/p5_store_app.md).
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+
+        // W5: drawn with wgpu (cpu+gpu): the Vulkan loader and sysmem.
+        "vulkan/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_store_app_bin",
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        {
+            protocol: [
+                // What it is for.
+                "camellia.apps.Catalog",
+
+                // Opening an installed app (the app host).
+                "camellia.apps.Launcher",
+                "camellia.apps.StoreInstaller",
+                "camellia.settings.Theme",
+                "camellia.window.WindowGeometryRegistry",
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.component.Binder",
+            from: "framework",
+        },
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

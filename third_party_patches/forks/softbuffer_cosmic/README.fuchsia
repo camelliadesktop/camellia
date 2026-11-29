@@ -1,0 +1,58 @@
+softbuffer (cosmic-4.0) — Fuchsia fork
+======================================
+
+Forked from pop-os/softbuffer at SHA
+`c2b2c19ddb38ff17495643699f97cb1f2064a1be` (tag `cosmic-4.0`,
+package version `0.4.1`). This is the fork that the pop-os/iced 0.14
+fork depends on, which libcosmic transitively pulls in.
+
+This is the **cosmic** softbuffer fork. The Camellia tree also carries
+a separate `//third_party/rust_crates/forks/softbuffer/` based on
+upstream crates.io softbuffer `0.4.6`, used by the upstream-iced 0.14
+path that `hello_world_app` builds against. Both forks add the same
+callback-driven Fuchsia backend; only the file layout / dispatch
+plumbing differs (0.4.1 uses top-level `src/<backend>.rs` files; 0.4.6
+uses `src/backends/<backend>.rs` + a `backends/mod.rs`).
+
+Divergence from `pop-os/softbuffer cosmic-4.0`:
+
+- Added `src/fuchsia.rs` implementing the concrete-type backend
+  (`FuchsiaImpl<D, W>` + `BufferImpl<'a, D, W>`) that 0.4.1's
+  `make_dispatch!` macro expects.
+- Declared the module in `src/lib.rs` under
+  `#[cfg(target_os = "fuchsia")]`, added the `Fuchsia` arm to the
+  `make_dispatch!` invocation, and added the corresponding
+  `Context::new` (`try_init!`) and `Surface::new` (`ContextDispatch`
+  match) branches.
+- Re-exported `register_view`, `unregister_view`, and `PresentFn` from
+  `src/lib.rs` under `#[cfg(target_os = "fuchsia")]`.
+- **Performance Optimization:** Modified `FuchsiaImpl` to hold a persistent `pixels: Vec<u32>` buffer, only reallocating on surface `resize`. The `BufferImpl` borrows this vector mutable slice rather than allocating and zero-initializing a fresh `Vec` on every single frame. This eliminates CPU memory write storms and garbage collection/heap allocation churn.
+
+The Fuchsia backend does **not** talk to FIDL directly. Carrying a
+Flatland proxy through `RawWindowHandle::Fuchsia` would have meant
+adding FIDL crates to softbuffer's dep tree, which is awkward both
+upstream and inside Fuchsia's cargo-gnaw. Instead, embedders register
+a per-view `present` callback up front; softbuffer's
+`Surface::present()` simply hands the pixel buffer to that callback.
+The callback (defined in `//src/camellia/winit_fuchsia_runtime/`) is
+responsible for copying pixels into a sysmem VMO and calling
+`Flatland.SetContent` / `Flatland.Present`.
+
+Wire-up sequence (from the embedder, e.g.
+`//src/camellia/winit_fuchsia_runtime/src/lib.rs`):
+
+```rust
+// During view setup, after Flatland.CreateView2:
+softbuffer::register_view(view_ref_koid, Arc::new(move |frame, w, h, damage| {
+    // `frame` is a `PresentedFrame`: `Direct { index }` when the frame was
+    // rendered straight into the embedder's VMO buffer (the provider path),
+    // `Copied(pixels)` when it must be copied into one. Then
+    // Flatland.SetContent + Flatland.Present.
+}));
+
+// Then hand a raw_window_handle::FuchsiaWindowHandle { view_ref_koid }
+// to anything that uses softbuffer (e.g. iced_tiny_skia inside
+// pop-os/iced via libcosmic).
+```
+
+Broader integration plan: `//src/camellia/LIBCOSMIC_FUCHSIA_PLAN.md`.

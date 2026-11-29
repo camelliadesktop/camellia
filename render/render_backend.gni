@@ -1,0 +1,66 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# W3a: the cosmic stack an app links, chosen at compile time
+# (documentation/w0_w3a_wgpu_backend.md §4.7).
+#
+#   camellia_cosmic_stack("cosmic") {
+#     render_backend = "gpu"   # "cpu" | "gpu" | "cpu_gpu"
+#   }
+#   rustc_binary("bin") {
+#     deps = [ ":cosmic", ... ]   # instead of libcosmic + the runtime
+#   }
+#
+# The group carries libcosmic and winit_fuchsia_runtime built for that
+# backend; an app must not also name //third_party/rust_crates:libcosmic or
+# //src/camellia/winit_fuchsia_runtime directly (two libcosmics in one binary
+# do not link).
+# What a cpu build must never link (§4.7, W3a's acceptance): applied with
+# `assert_no_deps` to the cpu runtime and the cpu Gallery, so `gn gen` fails
+# if wgpu ever reaches the cpu stack again (as iced_renderer's weak features
+# once made it, W0b). tools/test_gen_render_variants.py checks every label
+# here still names a target, so a wgpu bump cannot silently empty it.
+camellia_gpu_only_targets = [
+  "//src/camellia/wgpu_fuchsia:*",
+  "//third_party/rust_crates:cryoglyph-v0_1_0",
+  "//third_party/rust_crates:iced_wgpu-v0_14_0",
+  "//third_party/rust_crates:naga-v28_0_0",
+  "//third_party/rust_crates:wgpu-core-v28_0_1",
+  "//third_party/rust_crates:wgpu-hal-v28_0_1",
+  "//third_party/rust_crates:wgpu-v28_0_0",
+]
+
+# W5: what a gpu or cpu+gpu build must never link -- the cpu stack. Two
+# libcosmics (or two runtimes) in one binary link, but each has its own
+# global state (theme, fonts, the runtime's worker and registries), so a
+# Camellia crate that still names the cpu stack would split the app in two.
+# Applied with `assert_no_deps` to every non-cpu binary.
+camellia_cpu_stack_targets = [
+  "//src/camellia/winit_fuchsia_runtime:winit_fuchsia_runtime",
+  "//third_party/rust_crates:libcosmic-v1_0_0",
+]
+
+template("camellia_cosmic_stack") {
+  _backend = invoker.render_backend
+  assert(_backend == "cpu" || _backend == "gpu" || _backend == "cpu_gpu",
+         "render_backend must be \"cpu\", \"gpu\" or \"cpu_gpu\"")
+  group(target_name) {
+    forward_variables_from(invoker,
+                           [
+                             "visibility",
+                             "testonly",
+                           ])
+    if (_backend == "cpu") {
+      public_deps = [
+        "//src/camellia/winit_fuchsia_runtime",
+        "//third_party/rust_crates:libcosmic",
+      ]
+    } else {
+      public_deps = [
+        "//src/camellia/render:libcosmic_${_backend}",
+        "//src/camellia/winit_fuchsia_runtime:winit_fuchsia_runtime_${_backend}",
+      ]
+    }
+  }
+}

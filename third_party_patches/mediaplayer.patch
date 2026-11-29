@@ -1,0 +1,74 @@
+diff --git a/build/cpp/hlcpp_visibility.gni b/build/cpp/hlcpp_visibility.gni
+index 67c66e12080..e3e2ec70af9 100644
+--- a/build/cpp/hlcpp_visibility.gni
++++ b/build/cpp/hlcpp_visibility.gni
+@@ -10,6 +10,9 @@ hlcpp_visibility = [
+   # Dependencies between SDK FIDL libraries.
+   "//sdk/fidl/*",
+ 
++  # Local Carmine/Camellia FIDL library
++  "//src/camellia/*",
++
+   # Unusually located FIDL libraries.
+   "//src/camera/bin/factory:fuchsia.factory.camera_cpp_hlcpp_conversion",
+   "//src/camera/bin/factory:fuchsia.factory.camera_hlcpp",
+diff --git a/sdk/fidl/fuchsia.scheduler.deprecated/BUILD.gn b/sdk/fidl/fuchsia.scheduler.deprecated/BUILD.gn
+index 3226cd05661..8b5a430a965 100644
+--- a/sdk/fidl/fuchsia.scheduler.deprecated/BUILD.gn
++++ b/sdk/fidl/fuchsia.scheduler.deprecated/BUILD.gn
+@@ -14,6 +14,7 @@ fidl("fuchsia.scheduler.deprecated") {
+     "//src/connectivity/network/tests/integration/sys:*",
+ 
+     # Needed by the audio output pipeline benchmarks.
++    "//src/camellia/camellia-media-player/graph:*",
+     "//src/media/audio/audio_core/tools/output_pipeline_benchmark:*",
+     "//vendor/google/media/*",
+ 
+diff --git a/sdk/lib/fidl/hlcpp/BUILD.bazel b/sdk/lib/fidl/hlcpp/BUILD.bazel
+index 17152c1203a..083507b432a 100644
+--- a/sdk/lib/fidl/hlcpp/BUILD.bazel
++++ b/sdk/lib/fidl/hlcpp/BUILD.bazel
+@@ -71,6 +71,7 @@ hlcpp_bindings_libraries_visibility = [
+     "//tools/fidl/measure-tape/testdata:__pkg__",
+     "//tools/fidl/fidlc/testdata:__subpackages__",
+     "//vendor:__subpackages__",
++    "//src/camellia:__subpackages__",
+ ]
+ 
+ # The complete high-level C++ bindings library supporting both asynchronous
+diff --git a/sdk/lib/fidl/hlcpp/BUILD.gn b/sdk/lib/fidl/hlcpp/BUILD.gn
+index 19eaa2dd340..ab0c5535ce2 100644
+--- a/sdk/lib/fidl/hlcpp/BUILD.gn
++++ b/sdk/lib/fidl/hlcpp/BUILD.gn
+@@ -101,6 +101,7 @@ hlcpp_bindings_libraries_visibility = [
+   "//tools/fidl/measure-tape/testdata:*",
+   "//tools/fidl/fidlc/testdata/*",
+   "//vendor/*",
++  "//src/camellia/*",
+ ]
+ 
+ # To avoid "Assignment had no effect" from GN.
+diff --git a/src/media/lib/ffmpeg/BUILD.gn b/src/media/lib/ffmpeg/BUILD.gn
+index 9e647dc8ddd..224433266b0 100644
+--- a/src/media/lib/ffmpeg/BUILD.gn
++++ b/src/media/lib/ffmpeg/BUILD.gn
+@@ -7,6 +7,7 @@ import("ffmpeg_args.gni")
+ 
+ group("ffmpeg") {
+   visibility = [
++    "//src/camellia/camellia-media-player/ffmpeg:*",
+     "//src/media/codec/codecs/sw/ffmpeg:codec_runner_sw_ffmpeg",
+     "//src/media/lib",
+   ]
+diff --git a/src/session/bin/session_manager/meta/session_manager.core_shard.cml b/src/session/bin/session_manager/meta/session_manager.core_shard.cml
+index 3aeeda38fc1..f2b65b213d3 100644
+--- a/src/session/bin/session_manager/meta/session_manager.core_shard.cml
++++ b/src/session/bin/session_manager/meta/session_manager.core_shard.cml
+@@ -584,6 +584,7 @@
+             from: "#codec_factory",
+             to: "#session-manager",
+             source_availability: "unknown",
++            availability: "optional",
+         },
+         {
+             protocol: "fuchsia.location.position.EmergencyProvider",

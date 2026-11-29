@@ -1,0 +1,59 @@
+# Camellia: trimmed to a Fuchsia-only manifest. The upstream winit crate declares
+# every platform backend (appkit/uikit/win32/x11/wayland/orbital/web/android) as
+# target-gated path deps and defaults to ["x11","wayland"]. Fuchsia's Bazel
+# crate_universe resolves deps for ALL supported triples (linux/darwin/fuchsia),
+# so leaving those in would drag the entire x11/wayland/objc2 dependency universe
+# into the vendor. Camellia only ever builds winit for the Fuchsia target, so the
+# non-Fuchsia backends, their features, and dev-deps are removed here.
+[package]
+categories = ["gui"]
+description = "Cross-platform window creation library."
+documentation = "https://docs.rs/winit"
+edition = "2024"
+keywords = ["windowing"]
+license = "Apache-2.0"
+name = "winit"
+repository = "https://github.com/rust-windowing/winit"
+rust-version = "1.85"
+version = "0.31.0-beta.2"
+
+[features]
+default = []
+mint = ["dpi/mint"]
+serde = [
+    "dep:serde",
+    "cursor-icon/serde",
+    "smol_str/serde",
+    "dpi/serde",
+    "bitflags/serde",
+    "winit-core/serde",
+]
+# Camellia: no-op stubs so consumers (iced_winit) that reference winit's
+# x11/wayland features still resolve. They pull no deps; the cfg aliases in
+# build.rs gate the real backends behind `free_unix`, which excludes Fuchsia.
+x11 = []
+wayland = []
+wayland-dlopen = []
+wayland-csd-adwaita = []
+wayland-csd-adwaita-crossfont = []
+wayland-csd-adwaita-notitle = []
+wayland-csd-adwaita-notitlebar = []
+android-game-activity = []
+android-native-activity = []
+
+[build-dependencies]
+cfg_aliases = { version = "0.2.1" }
+
+[dependencies]
+bitflags = { version = "2" }
+cursor-icon = { version = "1.1.0" }
+dpi = { version = "0.1.2", path = "../dpi" }
+rwh_06 = { version = "0.6", package = "raw-window-handle", features = ["std"] }
+serde = { version = "1", optional = true, features = ["serde_derive"] }
+smol_str = { version = "0.3" }
+tracing = { version = "0.1.40", default-features = false }
+winit-core = { version = "=0.31.0-beta.2", path = "../winit-core" }
+
+# Camellia: Fuchsia backend.
+[target.'cfg(target_os = "fuchsia")'.dependencies]
+winit-fuchsia = { version = "=0.31.0-beta.2", path = "../winit-fuchsia" }

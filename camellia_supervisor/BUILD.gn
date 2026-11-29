@@ -1,0 +1,142 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# H7: the window manager's supervisor. See
+# //src/camellia/documentation/h7_wm_restart.md.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+import("//build/rust/rustc_test.gni")
+
+rustc_binary("bin") {
+  output_name = "camellia_supervisor"
+  edition = "2024"
+  with_unit_tests = true
+  sources = [
+    "src/main.rs",
+    "src/policy.rs",
+  ]
+  deps = [
+    "//sdk/fidl/fuchsia.component:fuchsia.component_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+    "//src/camellia/fidl/camellia.window:camellia.window_rust",
+    "//src/lib/diagnostics/inspect/runtime/rust",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_component("component") {
+  manifest = "meta/camellia_supervisor.cml"
+  component_name = "camellia_supervisor"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_supervisor_pkg") {
+  package_name = "camellia_supervisor"
+  deps = [ ":component" ]
+}
+
+fuchsia_unittest_package("camellia_supervisor_unittests") {
+  deps = [ ":bin_test" ]
+}
+
+# Hermetic: the real supervisor, a window manager that crashes, a recording
+# launcher (h7_wm_restart.md §6).
+rustc_binary("fake_wm_bin") {
+  testonly = true
+  output_name = "fake_wm"
+  edition = "2024"
+  source_root = "tests/src/fake_wm.rs"
+  sources = [ "tests/src/fake_wm.rs" ]
+  deps = [
+    ":fake_wm_config",
+    "//src/camellia/fidl/camellia.window:camellia.window_rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_component_manifest("fake_wm_manifest") {
+  testonly = true
+  component_name = "fake_wm"
+  manifest = "tests/meta/fake_wm.cml"
+}
+
+fuchsia_structured_config_rust_lib("fake_wm_config") {
+  testonly = true
+  cm_label = ":fake_wm_manifest"
+}
+
+fuchsia_structured_config_values("fake_wm_config_values") {
+  testonly = true
+  cm_label = ":fake_wm_manifest"
+  values = {
+    crash_runs = 0
+  }
+}
+
+fuchsia_component("fake_wm") {
+  testonly = true
+  cm_label = ":fake_wm_manifest"
+  deps = [ ":fake_wm_bin" ]
+}
+
+rustc_test("supervisor_test") {
+  output_name = "camellia_supervisor_test"
+  edition = "2024"
+  source_root = "tests/src/test.rs"
+  sources = [ "tests/src/test.rs" ]
+  deps = [
+    "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+    "//src/camellia/fidl/camellia.window:camellia.window_rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-component-test",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+  ]
+}
+
+fuchsia_test_component("supervisor_test_component") {
+  manifest = "tests/meta/supervisor_test.cml"
+  component_name = "supervisor_test"
+  deps = [ ":supervisor_test" ]
+}
+
+fuchsia_test_package("camellia_supervisor_tests") {
+  test_components = [ ":supervisor_test_component" ]
+  deps = [
+    ":component",
+    ":fake_wm",
+    ":fake_wm_config_values",
+  ]
+
+  # The supervisor logs its restarts at WARN, and the fake window manager
+  # exits with an error on purpose.
+  test_specs = {
+    log_settings = {
+      max_severity = "WARN"
+    }
+  }
+}
+
+group("tests") {
+  testonly = true
+  deps = [
+    ":camellia_supervisor_tests",
+    ":camellia_supervisor_unittests",
+  ]
+}

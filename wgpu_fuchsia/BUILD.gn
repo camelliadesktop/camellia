@@ -1,0 +1,89 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+import("//build/rust/rustc_test.gni")
+import("//src/lib/vulkan/vulkan.gni")
+
+# W2: wgpu on Fuchsia without a platform surface -- the process's device and
+# per-window swapchains of sysmem images shared with Flatland
+# (documentation/w0_w3a_wgpu_backend.md). Linked only by gpu builds.
+rustc_library("wgpu_fuchsia") {
+  edition = "2024"
+  with_unit_tests = true
+  sources = [
+    "src/context.rs",
+    "src/lib.rs",
+    "src/slots.rs",
+    "src/swapchain.rs",
+    "src/sync.rs",
+    "src/sysmem.rs",
+    "src/vulkan_import.rs",
+  ]
+  deps = [
+    "//sdk/fidl/fuchsia.images2:fuchsia.images2_rust",
+    "//sdk/fidl/fuchsia.sysmem2:fuchsia.sysmem2_rust",
+    "//sdk/fidl/fuchsia.ui.composition:fuchsia.ui.composition_rust",
+    "//sdk/rust/zx",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-runtime",
+    "//src/lib/ui/fuchsia-scenic",
+
+    # The platform's Vulkan loader library (ash links it).
+    "//src/lib/vulkan",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:ash",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:wgpu",
+  ]
+}
+
+# The pure parts (slot state machine, format and barrier choices): no device.
+fuchsia_unittest_package("wgpu_fuchsia_tests") {
+  deps = [ ":wgpu_fuchsia_test" ]
+}
+
+# The swapchain on whatever Vulkan device the platform's test realm has:
+# frames cycle, the acquire fence fires, and a foreign consumer reads what
+# was rendered (the release and acquire transfers are right).
+rustc_test("device_tests_bin") {
+  edition = "2024"
+  output_name = "wgpu_fuchsia_device_tests"
+  source_root = "tests/device.rs"
+  sources = [ "tests/device.rs" ]
+  deps = [
+    ":wgpu_fuchsia",
+    "//sdk/rust/zx",
+    "//src/lib/fuchsia",
+    "//src/lib/vulkan",
+    "//third_party/rust_crates:ash",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:wgpu",
+  ]
+}
+
+fuchsia_test_component("device_tests_component") {
+  component_name = "wgpu_fuchsia_device_tests"
+  manifest = "meta/device_tests.cml"
+  deps = [ ":device_tests_bin" ]
+  test_type = "vulkan"
+}
+
+fuchsia_test_package("wgpu_fuchsia_device_tests") {
+  test_components = [ ":device_tests_component" ]
+  test_specs = {
+    environments = vulkan_envs
+  }
+}
+
+group("tests") {
+  testonly = true
+  deps = [
+    ":wgpu_fuchsia_device_tests",
+    ":wgpu_fuchsia_tests",
+  ]
+}

@@ -1,0 +1,77 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# F8 (test only): two third-party apps whose applets are this binary --
+# one that draws, opens a popup and crashes on a right click, and one that
+# never presents. Repository-only (the catalogue, like camellia_sample);
+# never in a release image (P0d). The apps themselves are the Counter's
+# component. See documentation/f8_third_party_applets.md section 5.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+import("//src/camellia/camellia_apps/camellia_app_package.gni")
+
+rustc_binary("bin") {
+  output_name = "camellia_test_applet"
+  edition = "2024"
+  testonly = false
+  sources = [ "src/main.rs" ]
+  deps = [
+    "//src/camellia/winit_fuchsia_runtime",
+    "//src/lib/fuchsia",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:libcosmic",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_component("test_applet_component") {
+  component_name = "test_applet"
+  manifest = "meta/test_applet.cml"
+  deps = [ ":bin" ]
+}
+
+fuchsia_component("test_applet_hang_component") {
+  component_name = "test_applet_hang"
+  manifest = "meta/test_applet_hang.cml"
+  deps = [ ":bin" ]
+}
+
+camellia_app_package("camellia_test_applet") {
+  app_metadata = "app.ron"
+  app_icon = "icon.svg"
+  deps = [
+    ":test_applet_component",
+    "//src/camellia/hello_world_app:hello_world_app_component",
+  ]
+}
+
+camellia_app_package("camellia_test_applet_hang") {
+  app_metadata = "hang/app.ron"
+  app_icon = "hang/icon.svg"
+  deps = [
+    ":test_applet_hang_component",
+    "//src/camellia/hello_world_app:hello_world_app_component",
+  ]
+}
+
+# SEC3 (test only): three wide applets (240 px) that, with the narrow one,
+# exceed a third of the bar, so the last overflows behind << (see
+# documentation/sec3_ef_review_fixes.md section 7). The drawing applet.
+foreach(x,
+        [
+          "a",
+          "b",
+          "c",
+        ]) {
+  camellia_app_package("camellia_test_applet_wide_${x}") {
+    app_metadata = "wide_${x}/app.ron"
+    app_icon = "wide_${x}/icon.svg"
+    deps = [
+      ":test_applet_component",
+      "//src/camellia/hello_world_app:hello_world_app_component",
+    ]
+  }
+}

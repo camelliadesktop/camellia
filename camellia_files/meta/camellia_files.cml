@@ -1,0 +1,118 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// S3.2: the Files app. element_manager launches it into the user layer's
+// `files_app` collection, which alone is offered the whole of the user's files
+// read/write (s3_file_chooser.md section 4.2). S4 adds Open With.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+
+        // W5: drawn with wgpu (cpu+gpu): the Vulkan loader and sysmem.
+        "vulkan/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_files",
+
+        // cosmic-files finds its places through `dirs` (XDG on unix). Home is
+        // the user's files; its config, state and cache go to its hidden
+        // /data, never the user's files (spike section 8.4). Music, Pictures
+        // and Videos come from user-dirs.dirs, written by the fork's
+        // `fuchsia::run()`.
+        environ: [
+            "HOME=/files",
+            "XDG_CONFIG_HOME=/data/config",
+            "XDG_STATE_HOME=/data/state",
+            "XDG_DATA_HOME=/data/share",
+            "XDG_CACHE_HOME=/data/cache",
+            "TMPDIR=/tmp",
+        ],
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        // B36: cut, copy and paste (b36_clipboard.md).
+        {
+            protocol: [ "camellia.clipboard.Clipboard" ],
+            availability: "optional",
+        },
+        {
+            directory: "files",
+            rights: [ "rw*" ],
+            path: "/files",
+        },
+        {
+            // S6a: the Trash's items, to look inside; changed only through
+            // camellia.files.Trash.
+            directory: "trash",
+            rights: [ "r*" ],
+            path: "/trash",
+        },
+        {
+            protocol: [
+                // S4: Open With (a document for the chosen app) and the
+                // user's default app per file type.
+                "camellia.files.OpenWith",
+
+                // S6a: the Trash, kept by the files service.
+                "camellia.files.Trash",
+                "camellia.settings.AssociationsManager",
+
+                // S3.2: app names for Application Data; S4: the apps, their
+                // file types and the user's defaults.
+                "camellia.settings.Library",
+                "camellia.settings.Theme",
+                "camellia.window.WindowGeometryRegistry",
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+        {
+            // P5: the applications' own icons, for the Open With menu.
+            // Optional: without them it draws the icon names.
+            directory: "app_icons",
+            rights: [ "r*" ],
+            path: "/app_icons",
+            availability: "optional",
+        },
+        {
+            storage: "data",
+            path: "/data",
+        },
+        {
+            storage: "tmp",
+            path: "/tmp",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.component.Binder",
+            from: "framework",
+        },
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

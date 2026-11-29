@@ -1,0 +1,39 @@
+# Copyright 2026 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# Camellia S3.1: trash's Windows backend (cosmic-files) asks for windows 0.62;
+# stubbed like windows 0.61.3 so no Windows source is vendored.
+# Camellia W0b: wgpu-hal's DX12/GL backends and gpu-allocator's d3d12 ask
+# for more features (never built: dx12/gles are off and Fuchsia is not
+# Windows); declared here so cargo keeps the stub rather than vendoring the
+# real 111 MB crate.
+[package]
+name = "windows"
+version = "0.62.1"
+authors = ["The Fuchsia Authors <rust-fuchsia@fuchsia.com>"]
+
+[features]
+Win32_Foundation = []
+Win32_Storage_EnhancedStorage = []
+Win32_System_Com_StructuredStorage = []
+Win32_System_SystemServices = []
+Win32_System_Variant = []
+Win32_UI_Shell_PropertiesSystem = []
+Win32 = []
+Win32_Devices_DeviceAndDriverInstallation = []
+Win32_Graphics_Direct3D = []
+Win32_Graphics_Direct3D12 = []
+Win32_Graphics_Direct3D_Dxc = []
+Win32_Graphics_Direct3D_Fxc = []
+Win32_Graphics_DirectComposition = []
+Win32_Graphics_Dxgi_Common = []
+Win32_Graphics_Gdi = []
+Win32_Graphics_OpenGL = []
+Win32_Security = []
+Win32_System_Diagnostics_Debug = []
+Win32_System_Kernel = []
+Win32_System_LibraryLoader = []
+Win32_System_Performance = []
+Win32_System_Threading = []
+Win32_UI_WindowsAndMessaging = []

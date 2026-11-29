@@ -1,0 +1,33 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("bin") {
+  output_name = "camellia_shell_probe"
+  edition = "2024"
+
+  deps = [
+    "//src/camellia/fidl/camellia.window:camellia.window_rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+  ]
+
+  sources = [ "src/main.rs" ]
+}
+
+fuchsia_component("component") {
+  manifest = "meta/camellia_shell_probe.cml"
+  component_name = "camellia_shell_probe"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_shell_probe_pkg") {
+  package_name = "camellia_shell_probe"
+  deps = [ ":component" ]
+}

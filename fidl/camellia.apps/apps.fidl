@@ -1,0 +1,469 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+/// P1a step 2 -- starting applications by app id.
+///
+/// Served by `camellia_app_host`, a static session child beside
+/// `element_manager`. It is the one launch path: the dock, the launcher,
+/// window-manager hotkeys and Open With (S2) all go through it, so every
+/// launch names its element with the app id and every launch of a running
+/// app brings it forward. See
+/// //src/camellia/documentation/p1a_app_identity.md section 9.
+library camellia.apps;
+
+using camellia.files;
+using fuchsia.mem;
+using fuchsia.ui.views;
+
+/// Why a launch failed.
+type LaunchError = flexible enum {
+    /// No library entry has this id, or the entry is a `camellia:` verb
+    /// rather than a component.
+    UNKNOWN_APP = 1;
+    /// The component could not be created or presented.
+    FAILED = 2;
+    /// U4: no user is logged in, so there is nowhere to run apps.
+    NOT_LOGGED_IN = 3;
+    /// P3b: the app is being uninstalled.
+    UNINSTALLING = 4;
+};
+
+/// Why delivering documents failed.
+type OpenError = flexible enum {
+    /// As `LaunchError.UNKNOWN_APP`.
+    UNKNOWN_APP = 1;
+    /// The app could not be started, or failed to take the documents.
+    FAILED = 2;
+    /// The app does not expose `camellia.files.DocumentHandler`.
+    NO_HANDLER = 3;
+    /// As `LaunchError.NOT_LOGGED_IN`.
+    NOT_LOGGED_IN = 4;
+    /// As `LaunchError.UNINSTALLING`.
+    UNINSTALLING = 5;
+};
+
+/// Routed to the window manager, the shell and the files service; never to
+/// applications.
+@discoverable
+open protocol Launcher {
+    /// Starts the app with this id, or, if it is running, brings its most
+    /// recently focused window forward (switching workspace). Calls for one
+    /// id within the host's coalescing interval, or while a launch of it is
+    /// in flight, are answered by that launch.
+    flexible Launch(struct {
+        app_id string:255;
+    }) -> () error LaunchError;
+
+    /// S2: Launch the app, then hand it `documents` through its
+    /// `camellia.files.DocumentHandler` and bring it forward.
+    flexible Open(resource struct {
+        app_id string:255;
+        documents vector<camellia.files.Document>:64;
+    }) -> () error OpenError;
+};
+
+/// SEC3: installed apps' panel applets (F8), served by the app host. The
+/// panel's alone: the window manager offers it to the panel's child and to
+/// no other shell surface. See
+/// //src/camellia/documentation/sec3_ef_review_fixes.md section 6.
+@discoverable
+open protocol AppletHost {
+    /// F8: start the panel applet `app_id` declares (its `app.ron`'s
+    /// `applet`) in the logged-in account's user layer, with its app's
+    /// grants (P7) as they are now, and give it `view_creation_token`: the
+    /// caller keeps the viewport half and embeds the view. `applet` is its
+    /// lifetime: the caller closing it destroys the applet, and the applet
+    /// stopping closes it. Refused without the `panel.applet` permission.
+    /// See //src/camellia/documentation/f8_third_party_applets.md.
+    flexible EmbedApplet(resource struct {
+        app_id string:255;
+        view_creation_token fuchsia.ui.views.ViewCreationToken;
+        applet server_end:AppletController;
+    }) -> () error AppletError;
+};
+
+/// F8: why an applet was not started.
+type AppletError = flexible enum {
+    /// As `LaunchError.NOT_LOGGED_IN`.
+    NOT_LOGGED_IN = 1;
+    /// No library entry has this id, or it declares no applet.
+    NOT_AN_APPLET = 2;
+    /// The account has not granted (or has revoked) `panel.applet`.
+    NOT_GRANTED = 3;
+    /// It could not be created, or gave no view.
+    FAILED = 4;
+};
+
+/// F8: one running applet. No methods: the channel is its lifetime
+/// (`AppletHost.EmbedApplet`).
+closed protocol AppletController {};
+
+/// P0 (software delivery): why an install, update or uninstall failed. See
+/// //src/camellia/documentation/p0_software_delivery_spike.md section 3.2.
+type InstallError = flexible enum {
+    /// Not a pinned `fuchsia-pkg://camelliadesktop.org/<name>?hash=...` URL.
+    INVALID_URL = 1;
+    /// The package could not be fetched from the repository.
+    FETCH_FAILED = 2;
+    /// pkg-cache refused the new pin (or is not offered to the store).
+    PIN_FAILED = 3;
+    /// The installed set could not be written.
+    STORAGE = 4;
+    /// The account does not have this package installed.
+    NOT_INSTALLED = 5;
+    /// P0b: the system installer refused to start the update, or failed.
+    UPDATE_FAILED = 6;
+    /// P0b: no system update is staged and waiting for a restart.
+    NO_UPDATE_WAITING = 7;
+    /// P2: the catalogue does not list it (or there is no catalogue yet).
+    NOT_LISTED = 8;
+    /// P3: nobody is logged in; installed apps are an account's.
+    NOT_LOGGED_IN = 9;
+    /// P3: the app could not be stopped or its folders removed; nothing
+    /// else changed.
+    CLEANUP_FAILED = 10;
+    /// P3b: the package's app id belongs to another package (an image app,
+    /// or one already installed), or an update would change its package's
+    /// id. One id, one package.
+    ID_TAKEN = 11;
+    /// P3b: the app declined to close (unsaved work); nothing changed.
+    APP_BUSY = 12;
+};
+
+/// P2: why the catalogue could not be refreshed or read.
+type CatalogError = flexible enum {
+    /// It could not be fetched (no network, the repository refused it, a
+    /// blob or signature did not verify). The last good copy is kept.
+    UNAVAILABLE = 1;
+    /// It was fetched but does not validate. The last good copy is kept.
+    INVALID = 2;
+    /// No catalogue has ever been fetched.
+    NONE_YET = 3;
+    /// P3: the catalogue does not list that package.
+    NOT_LISTED = 4;
+};
+
+/// P2: one app the catalogue offers.
+type CatalogEntry = table {
+    1: package string:255;
+    2: name string:255;
+    3: summary string:255;
+    /// The catalogue's version.
+    4: version string:32;
+    /// The pinned version's, if the app is installed or preinstalled.
+    5: installed_version string:32;
+    /// The catalogue offers another build than the one pinned, at a version
+    /// at least as new.
+    6: update_available bool;
+    /// P5: the app id (to open it through `Launcher`).
+    7: app_id string:255;
+};
+
+/// One pinned package the logged-in account sees.
+type InstalledPackage = table {
+    /// The pinned URL.
+    1: url string:4096;
+    /// The image's preinstalled version, not one fetched from the repository.
+    3: from_image bool;
+    /// P3b: the logged-in account installed it (another account's installs
+    /// are never listed).
+    4: installed bool;    /// P5: the package is one of the image's (preinstalled), whatever
+    /// version is pinned now: it cannot be uninstalled, only its update
+    /// removed.
+    5: in_image bool;
+};
+
+/// P0 step 3: the installed set, served by `camellia_store`. Privileged:
+/// routed to `store-ctl` only until P3 gives it to the Store app and
+/// Settings. P3: every call is for the logged-in account; browsing is
+/// `Catalog`.
+@discoverable
+open protocol Installer {
+    /// Installs `url`, or updates the installed version: the
+    /// package is fetched first (only its missing blobs), then pinned, so the
+    /// app's next launch runs it, offline too.
+    ///
+    /// P3: for the logged-in account (`NOT_LOGGED_IN` otherwise).
+    flexible Install(struct {
+        url string:4096;
+    }) -> () error InstallError;
+
+    /// P3: removes the package from the logged-in account's apps. A
+    /// repository app is asked to close if it is running (`APP_BUSY` if it
+    /// declines), its hidden folder deleted and its visible folder kept under
+    /// `Application Data/Uninstalled/<app name>` or deleted (S0 section 4.6). An image app keeps its folders: this removes
+    /// the account's update of it. Once no account has a package it is left
+    /// out of the next boot's pins and GC reclaims its blobs after that
+    /// reboot.
+    flexible Uninstall(struct {
+        package string:255;
+        documents camellia.files.AppDocuments;
+    }) -> () error InstallError;
+
+    /// What the logged-in account sees of the pinned packages (P3b: never
+    /// another account's installs).
+    flexible List() -> (struct {
+        packages vector<InstalledPackage>:MAX;
+    });
+
+    /// P0b: stage the system update at `url` (a pinned update package) in
+    /// the background, A/B, and hold the reboot: when it is staged the user
+    /// gets a "Restart to update" notification. Returns once the update has
+    /// started. P2: an empty `url` takes the catalogue's system update
+    /// (`NOT_LISTED` if it names none).
+    flexible StartSystemUpdate(struct {
+        url string:4096;
+    }) -> () error InstallError;
+
+    /// P0b: restart into the staged system update, as the notification's
+    /// "Restart now" does.
+    flexible RestartForUpdate() -> () error InstallError;
+
+    /// P2: `Install` the version the catalogue offers for `package`.
+    flexible InstallFromCatalog(struct {
+        package string:255;
+    }) -> () error InstallError;
+
+    /// P6: run the automatic update check now, as the store's timer does:
+    /// refresh the catalogue, install every update the logged-in account's
+    /// apps have, start the system update if the catalogue's release is
+    /// newer than the running one, and notify the updated apps. Fails only
+    /// if the catalogue could not be refreshed.
+    flexible CheckForUpdates() -> (UpdateCheck) error CatalogError;
+};
+
+/// P6b: the Store's part of `Installer`, and nothing more: it installs only
+/// what the catalogue lists and starts only the system update the device
+/// should take. Served by `camellia_store`; routed to the Store application
+/// alone. `Installer`, URL-taking, stays the operator's (`store-ctl`).
+@discoverable
+open protocol StoreInstaller {
+    /// As `Installer.InstallFromCatalog`.
+    flexible InstallFromCatalog(struct {
+        package string:255;
+    }) -> () error InstallError;
+
+    /// As `Installer.Uninstall`.
+    flexible Uninstall(struct {
+        package string:255;
+        documents camellia.files.AppDocuments;
+    }) -> () error InstallError;
+
+    /// As `Installer.List`.
+    flexible List() -> (struct {
+        packages vector<InstalledPackage>:MAX;
+    });
+
+    /// As `Installer.CheckForUpdates`.
+    flexible CheckForUpdates() -> (UpdateCheck) error CatalogError;
+
+    /// Start the system update `Catalog.List` offers (newer than the
+    /// running release); `NOT_LISTED` if there is none.
+    flexible StartSystemUpdate() -> () error InstallError;
+
+    /// As `Installer.RestartForUpdate`.
+    flexible RestartForUpdate() -> () error InstallError;
+};
+
+/// P6: what one update check did.
+type UpdateCheck = table {
+    /// The packages updated, for the logged-in account.
+    1: updated vector<string:255>:MAX;
+    /// The packages whose update failed (logged; retried by the next check).
+    2: failed vector<string:255>:MAX;
+    /// A newer system release started downloading (P0b).
+    3: system_update_started bool;
+};
+
+/// P3: browsing what the repository offers, against what the logged-in
+/// account has. Served by `camellia_store`; privileged (what an account has
+/// installed is its own): `store-ctl`, later the Store app and Settings.
+@discoverable
+open protocol Catalog {
+    /// Fetch the catalogue from the repository now. Returns how many apps it
+    /// lists. On failure the last good one is kept.
+    flexible Refresh() -> (struct {
+        apps uint32;
+    }) error CatalogError;
+
+    /// The last good catalogue, against what is pinned, and the system
+    /// update this device should take (P6: the catalogue's, only when its
+    /// release is newer than the running one; empty otherwise).
+    flexible List() -> (struct {
+        apps vector<CatalogEntry>:MAX;
+        system_update string:4096;
+    }) error CatalogError;
+
+    /// One app's whole entry, for a store page: RON text of
+    /// `camellia_apps::catalog::CatalogApp` (the listing, screenshots, icon
+    /// path in the catalogue package).
+    flexible GetListing(struct {
+        package string:255;
+    }) -> (resource struct {
+        listing fuchsia.mem.Buffer;
+    }) error CatalogError;
+
+    /// P5: the app's icon (SVG) from the last good catalogue, for an app that
+    /// is not installed yet. Kept with the catalogue, so browsing works
+    /// offline.
+    flexible GetIcon(struct {
+        package string:255;
+    }) -> (resource struct {
+        icon fuchsia.mem.Buffer;
+    }) error CatalogError;
+};
+
+/// P3: why `AppRemover.RemoveApp` failed.
+type RemoveAppError = flexible enum {
+    /// Nobody is logged in.
+    NOT_LOGGED_IN = 1;
+    /// The app could not be stopped.
+    STOP_FAILED = 2;
+    /// The files service refused or failed.
+    STORAGE_FAILED = 3;
+    /// P3b: the logged-in account is not `account` (a switch raced the
+    /// request); nothing was touched.
+    WRONG_ACCOUNT = 4;
+    /// P3b: the app declined to close (unsaved work); nothing was touched.
+    DECLINED = 5;
+};
+
+/// P3: what uninstall needs from the user layer, which only the app host
+/// reaches. Served by `camellia_app_host`, routed to `camellia_store` alone.
+@discoverable
+open protocol AppRemover {
+    /// For `account` only (P3b): while the app is removed it cannot be
+    /// launched; if it is running its windows are asked to close (`DECLINED`
+    /// if it says no) and its element removed; then its folders are removed
+    /// as `camellia.files.AppStorage.Remove` does.
+    flexible RemoveApp(struct {
+        account string:255;
+        app_id string:255;
+        name string:255;
+        documents camellia.files.AppDocuments;
+    }) -> () error RemoveAppError;
+};
+
+/// P1: the applications the store has pinned, each with its own metadata
+/// (`data/app.ron`, read from the pinned version). See
+/// //src/camellia/documentation/p1_app_metadata.md.
+///
+/// The buffer is **RON text**: a list of
+/// `camellia_apps::metadata::PackagedApp` (`package`, the launch `url` the
+/// store composed, and the `metadata`).
+type PackagedAppsSnapshot = resource table {
+    1: generation uint64;
+    2: apps fuchsia.mem.Buffer;
+};
+
+/// Routed to `camellia_settings` alone, which composes the library from it
+/// and `apps.ron`; everyone else reads the library.
+@discoverable
+closed protocol PackagedApps {
+    /// Hanging get: the first call answers at once, later ones when the set
+    /// changes (an install, an update, an uninstall).
+    strict Watch() -> (PackagedAppsSnapshot);
+};
+
+
+/// P7: one permission an app declares, and whether this account grants it.
+type PermissionState = table {
+    /// `files.music` (camellia_apps::permissions).
+    1: name string:64;
+    /// "Read your Music".
+    2: title string:128;
+    /// Why the app asks, in its own words (its app.ron).
+    3: reason string:1024;
+    4: granted bool;
+};
+
+/// P7b: what removing an app means for this account.
+type AppRemoval = flexible enum {
+    /// Part of the system: nothing to remove.
+    NONE = 1;
+    /// Installed from the Store: `Uninstall` removes it.
+    UNINSTALL = 2;
+    /// An image app this account updated: `Uninstall` goes back to the
+    /// image's version.
+    REMOVE_UPDATE = 3;
+};
+
+/// P7c: an app the logged-in account runs: its details and its
+/// permissions, for Settings > Apps.
+type AppInfo = table {
+    1: app_id string:255;
+    /// The app's display name.
+    2: name string:255;
+    3: permissions vector<PermissionState>:32;
+    /// P7b: the version this account runs.
+    4: version string:64;
+    5: developer string:255;
+    /// The package (`StoreInstaller.Uninstall`'s name for it).
+    6: package string:255;
+    7: removal AppRemoval;
+};
+
+/// Why an `Apps` call failed.
+type AppsError = flexible enum {
+    NOT_LOGGED_IN = 1;
+    /// No app with that id is installed for this account.
+    UNKNOWN_APP = 2;
+    /// The app's running version does not declare that permission.
+    NOT_DECLARED = 3;
+    /// The decision could not be saved; nothing changed.
+    STORAGE = 4;
+};
+
+/// P7c: the apps the logged-in account runs, and its permission decisions
+/// (documentation/p7_permissions.md, p7c_review_fixes.md §3). Served by
+/// `camellia_store`; Settings > Apps and `store-ctl` alone. A permission
+/// change applies the next time the app starts.
+@discoverable
+open protocol Apps {
+    /// Every app this account runs, with its details and permissions.
+    flexible List() -> (struct {
+        apps vector<AppInfo>:MAX;
+    }) error AppsError;
+
+    /// Grant or revoke one permission of one app.
+    flexible SetPermission(struct {
+        app_id string:255;
+        permission string:64;
+        granted bool;
+    }) -> () error AppsError;
+};
+
+/// P7: what an app is granted, read by the app host at each launch to route
+/// those capabilities to it. Served by `camellia_store`; the app host alone.
+@discoverable
+open protocol Grants {
+    /// The logged-in account's effective grants for `app_id`; empty with
+    /// nobody logged in or for an unknown app.
+    flexible GrantedFor(struct {
+        app_id string:255;
+    }) -> (struct {
+        permissions vector<string:64>:32;
+    });
+};
+
+/// P7b: restart an app, so a permission change applies now. Served by the
+/// app host; Settings > Apps alone.
+@discoverable
+open protocol AppRestarter {
+    /// Asks `app_id` to close, as uninstall does (`APP_BUSY` if it declines:
+    /// unsaved work), then launches it again with its grants as they are now.
+    /// An app that is not running is left alone (its next start has them).
+    flexible Restart(struct {
+        app_id string:255;
+    }) -> () error RestartError;
+};
+
+/// Why `AppRestarter.Restart` failed.
+type RestartError = flexible enum {
+    NOT_LOGGED_IN = 1;
+    /// Asked to close, the app said no (unsaved work).
+    APP_BUSY = 2;
+    /// It could not be stopped or started again.
+    FAILED = 3;
+};

@@ -1,0 +1,263 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_panel_bin",
+    },
+
+    // A8 phase 4b: applets are children of the **panel**, not of the window
+    // manager -- SHELL_ARCHITECTURE section 3a's recursion, and E1's ownership
+    // rule one level down.
+    //
+    // F0: each first-party applet is a **static child**, offered exactly what
+    // it uses (below), so privilege is per applet and checked by cmc; no
+    // setting can put another component in an applet's place. Lazy: started
+    // only when the layout shows it, by the panel (`Controller.Start`), and
+    // stopped when it is hidden. The names are `src/applets.rs`'s catalogue
+    // (a unit test holds the two to each other). Third-party applets (F8)
+    // will get a collection of their own, offered only the drawing set.
+    children: [
+        {
+            name: "audio",
+            url: "fuchsia-pkg://fuchsia.com/camellia_audio_applet#meta/camellia_audio_applet.cm",
+            startup: "lazy",
+        },
+        {
+            name: "network",
+            url: "fuchsia-pkg://fuchsia.com/camellia_network_applet#meta/camellia_network_applet.cm",
+            startup: "lazy",
+        },
+        {
+            name: "power",
+            url: "fuchsia-pkg://fuchsia.com/camellia_power_applet#meta/camellia_power_applet.cm",
+            startup: "lazy",
+        },
+        {
+            name: "clock",
+            url: "fuchsia-pkg://fuchsia.com/camellia_clock_applet#meta/camellia_clock_applet.cm",
+            startup: "lazy",
+        },
+        {
+            name: "notifications",
+            url: "fuchsia-pkg://fuchsia.com/camellia_notifications_applet#meta/camellia_notifications_applet.cm",
+            startup: "lazy",
+        },
+    ],
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        // A8 phase 4b, F0: start and stop the applets above
+        // (`Realm.OpenController`). **A framework capability**, so it needs
+        // no route from the window manager at all.
+        {
+            protocol: [ "fuchsia.component.Realm" ],
+            from: "framework",
+        },
+
+        // F0: the applet layout (`panel.applets`), per account. Read-only;
+        // offered to every shell surface already. F8: and the app library,
+        // for the installed apps' applets (read-only, as the dock's).
+        {
+            protocol: [
+                "camellia.settings.Config",
+                "camellia.settings.Library",
+            ],
+            availability: "optional",
+        },
+        {
+            protocol: [
+                "camellia.apps.Launcher",
+
+                // G3: the theme, fed to libcosmic by the runtime.
+                "camellia.settings.Theme",
+
+                // A8 phase 4a (E2a): the workspace indicator's data, and
+                // launching from the system menu. Both are FIDL, so both are
+                // served on the runtime's fasync worker and reach this
+                // application through `winit_fuchsia_runtime::shell`.
+                "camellia.window.WindowManager",
+
+                // E0: the self-request surface. The runtime uses it for
+                // `WatchScale` (G1) and for A8 phase 3's `CreatePopup`, which
+                // is what the system-menu button will use.
+                //
+                // `WindowGeometryRegistry` is deliberately **not** here: A3's
+                // registry stores a *window's* preferred geometry keyed by
+                // component URL, and a shell surface's size comes from
+                // `camellia.toml`. The runtime asks for it at bring-up and
+                // logs one WARN when it is absent, which is the intended
+                // outcome (E2 design SS0.3).
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+
+        // SEC3 §6: installed apps' applets (F8), started by the app host.
+        // Offered to this panel alone, by the window manager's dynamic
+        // offer when it creates the panel's child.
+        {
+            protocol: [ "camellia.apps.AppletHost" ],
+        },
+
+        // F7: the system menu's Lock, Log Out, Restart and Shut Down, on
+        // the runtime's fasync worker. Optional: without it (a test realm)
+        // the rows log and do nothing. Never offered on to an applet.
+        {
+            protocol: [ "camellia.accounts.Session" ],
+            availability: "optional",
+        },
+
+        // K2: system fonts (Roboto + Noto Sans CJK + Noto Color Emoji) from
+        // the platform's open-fonts collection, fetched once at start-up by
+        // camellia_fonts. Optional on purpose: without it the app still
+        // launches and renders Latin from its embedded floor, it just shows
+        // tofu for CJK/emoji.
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+
+        // A8 phase 4c: re-injecting a press into an applet's own view. The
+        // window manager injects into the panel with EXCLUSIVE_TARGET, so a
+        // view nested inside the panel receives nothing until the panel names
+        // it -- and only the panel knows where its applets are.
+        //
+        // Optional: without it applets draw and tick but cannot be clicked,
+        // which is a better failure than a panel that will not start.
+        {
+            protocol: [ "fuchsia.ui.pointerinjector.Registry" ],
+            availability: "optional",
+        },
+
+        // Shared bundled icons (libcosmic reads /icons/<name>.svg).
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    offer: [
+        // F0: the drawing set, to every applet: what any libcosmic surface
+        // needs to draw, take the theme and anchor a popup. Everything here
+        // is offered to the panel by the window manager, so the panel passes
+        // on only what it holds.
+        {
+            protocol: [
+                // G3: an applet restyles with the panel.
+                "camellia.settings.Theme",
+                "camellia.window.WindowSelf",
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+            from: "parent",
+            to: [
+                "#audio",
+                "#clock",
+                "#network",
+                "#notifications",
+                "#power",
+            ],
+        },
+        {
+            directory: "icons",
+            from: "parent",
+            to: [
+                "#audio",
+                "#clock",
+                "#network",
+                "#notifications",
+                "#power",
+            ],
+        },
+
+        // F0: each applet's own, and no other's.
+        //
+        // A20a: the clock's local time and, U6, its preferences on the
+        // account's volume.
+        {
+            protocol: [
+                "fuchsia.intl.PropertyProvider",
+                "fuchsia.intl.TimeZones",
+            ],
+            from: "parent",
+            to: [ "#clock" ],
+            availability: "optional",
+        },
+        {
+            protocol: "camellia.accounts.UserState.clock",
+            from: "parent",
+            as: "camellia.accounts.UserState",
+            to: [ "#clock" ],
+            availability: "optional",
+        },
+
+        // F5: setui's system volume and the output's name, for the volume
+        // applet alone.
+        {
+            protocol: [
+                "fuchsia.media.AudioDeviceEnumerator",
+                "fuchsia.settings.Audio",
+            ],
+            from: "parent",
+            to: [ "#audio" ],
+            availability: "optional",
+        },
+
+        // F4: the network applet's own: the interfaces and reachability
+        // (read-only), and wlancfg's client provider (F4b: the machine's
+        // single Wi-Fi controller, so it goes nowhere else).
+        {
+            protocol: [
+                "fuchsia.net.interfaces.State",
+                "fuchsia.net.reachability.Monitor",
+                "fuchsia.wlan.policy.ClientProvider",
+            ],
+            from: "parent",
+            to: [ "#network" ],
+            availability: "optional",
+        },
+
+        // F3: the battery, for the power applet alone.
+        {
+            protocol: [ "fuchsia.power.battery.BatteryManager" ],
+            from: "parent",
+            to: [ "#power" ],
+            availability: "optional",
+        },
+
+        // E5: the shell half of the notification protocol (read and dismiss
+        // every notification), for the bell alone.
+        {
+            protocol: [ "camellia.notifications.Notifications" ],
+            from: "parent",
+            to: [ "#notifications" ],
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

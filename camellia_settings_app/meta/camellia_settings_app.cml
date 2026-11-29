@@ -1,0 +1,112 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// G6: the Settings application. Launched by the window manager into its
+// `privileged` collection, which is the only place the two settings
+// managers are offered.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+
+        // W5: drawn with wgpu (cpu+gpu): the Vulkan loader and sysmem.
+        "vulkan/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_settings_app_bin",
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        // B36: cut, copy and paste (b36_clipboard.md).
+        {
+            protocol: [ "camellia.clipboard.Clipboard" ],
+            availability: "optional",
+        },
+        {
+            protocol: [
+                "camellia.apps.AppRestarter",
+
+                // P7: Settings > Apps grants and revokes permissions; P7b:
+                // restarts an app, uninstalls it, and sets default apps.
+                "camellia.apps.Apps",
+                "camellia.apps.StoreInstaller",
+
+                // K4d: the Fonts page lists and removes installed fonts.
+                "camellia.fonts.Manager",
+                "camellia.settings.AssociationsManager",
+
+                // What it is for.
+                "camellia.settings.Config",
+                "camellia.settings.ConfigManager",
+                "camellia.settings.Theme",
+                "camellia.settings.ThemeManager",
+
+                // The window's initial size is registered here (A2); without
+                // it the window manager falls back to its default cell.
+                "camellia.window.WindowGeometryRegistry",
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+        {
+            // P7b: each app's file types and the defaults (Settings > Apps).
+            // Optional, as the window manager offers it.
+            protocol: "camellia.settings.Library",
+            availability: "optional",
+        },
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+
+        // U6: the account's role (display rows read-only to a standard
+        // account). Optional: without it every row is editable and the
+        // settings service still refuses what it must.
+        // U7: the Accounts page. Optional, as above: without it the page
+        // lists nobody.
+        {
+            protocol: [
+                "camellia.accounts.AccountManager",
+                "camellia.accounts.SessionObserver",
+            ],
+            availability: "optional",
+        },
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+
+        // G5: the bundled wallpapers -- the index for the chooser's names and
+        // credits, `thumbs/` for its chips. Optional: without it the chooser
+        // offers only "None".
+        {
+            directory: "wallpapers",
+            rights: [ "r*" ],
+            path: "/wallpapers",
+            availability: "optional",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.component.Binder",
+            from: "framework",
+        },
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

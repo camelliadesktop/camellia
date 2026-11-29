@@ -1,0 +1,37 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// G3: the namespace `settings-ctl` runs in (see src/main.rs). Never eager;
+// the binary is what `ffx component explore --tools` launches inside it, and
+// the component's own program is the same binary with no arguments, which
+// prints usage and exits.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/settings-ctl",
+    },
+    use: [
+        {
+            protocol: [
+                // K4d: `settings-ctl fonts ...`.
+                "camellia.fonts.Manager",
+                "camellia.settings.AssociationsManager",
+                "camellia.settings.Config",
+                "camellia.settings.ConfigManager",
+                "camellia.settings.Library",
+                "camellia.settings.LibraryManager",
+                "camellia.settings.Theme",
+                "camellia.settings.ThemeManager",
+            ],
+        },
+
+        // K4d: where `install-font.sh` pushes a font file before
+        // `settings-ctl fonts install /data/<file>` sends it to the server.
+        {
+            storage: "data",
+            path: "/data",
+        },
+    ],
+}

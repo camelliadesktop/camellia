@@ -1,0 +1,133 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+
+# E4: the application library -- schema, parser, favourites, filter and the
+# activate-or-launch rule -- shared by the launcher, the dock and the
+# Settings application. The window manager does not depend on it: it knows
+# surfaces, not applications.
+# W5: built once per render backend, because the `watch` pump runs on the
+# client runtime, and an app links exactly one runtime (render_backend.gni):
+# the launcher and the dock use the cpu build, Settings (cpu+gpu) its own.
+template("camellia_apps_library") {
+  if (invoker.render_backend == "cpu") {
+    _runtime = "//src/camellia/winit_fuchsia_runtime"
+  } else {
+    _runtime = "//src/camellia/winit_fuchsia_runtime:winit_fuchsia_runtime_${invoker.render_backend}"
+  }
+  rustc_library(target_name) {
+    edition = "2024"
+    with_unit_tests = invoker.render_backend == "cpu"
+    crate_name = "camellia_apps"
+    if (invoker.render_backend != "cpu") {
+      output_name = "camellia_apps_${invoker.render_backend}"
+    }
+    features = [ "watch" ]
+    sources = [
+      "src/catalog.rs",
+      "src/lib.rs",
+      "src/metadata.rs",
+      "src/permissions.rs",
+      "src/watch.rs",
+    ]
+
+    # The packaged library, held to the code by the tests.
+    inputs = [
+      "../camellia_settings/data/apps.ron",
+      "../camellia_icons/icon_sources.gni",
+      "testdata/apps_before_p1.ron",
+      "../camellia_files_service/meta/media_read.shard.cml",
+      "../camellia_files_service/meta/media_write.shard.cml",
+      "../camellia_edit/meta/camellia_edit.cml",
+      "../camellia_files/meta/camellia_files.cml",
+      "../camellia_play/meta/camellia_play.cml",
+      "../cosmic_gallery_app/meta/cosmic_gallery_app.cml",
+      "../cosmic_gallery_app/meta/cosmic_gallery_gpu_app.cml",
+      "../cosmic_hello_app/meta/cosmic_hello_app.cml",
+      "../cosmic_multi_window_app/meta/cosmic_multi_window_app.cml",
+      "../cosmic_multi_window_app/meta/cosmic_multi_window_gpu_app.cml",
+      "../hello_world_app/meta/hello_world_app.cml",
+
+      # P1: every bundled application's metadata.
+      "../camellia_edit/app.ron",
+      "../camellia_files/app.ron",
+      "../camellia_play/app.ron",
+      "../cosmic_gallery_app/app.ron",
+      "../cosmic_gallery_app/gpu_app.ron",
+      "../cosmic_hello_app/app.ron",
+      "../cosmic_multi_window_app/app.ron",
+      "../cosmic_multi_window_app/gpu_app.ron",
+      "../hello_world_app/app.ron",
+
+      # P3: repository-only apps.
+      "../camellia_sample/app.ron",
+
+      # P1a: each libcosmic app's APP_ID, held to its apps.ron id.
+      "../camellia_settings_app/src/main.rs",
+      "../cosmic_gallery_app/src/main.rs",
+      "../cosmic_hello_app/src/main.rs",
+      "../cosmic_multi_window_app/src/main.rs",
+    ]
+    deps = [
+      "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
+      "//src/lib/fuchsia-async",
+      "//src/lib/fuchsia-component",
+      "//third_party/rust_crates:futures",
+      "//third_party/rust_crates:log",
+      "//third_party/rust_crates:ron",
+      "//third_party/rust_crates:serde",
+      _runtime,
+    ]
+  }
+}
+
+camellia_apps_library("camellia_apps") {
+  render_backend = "cpu"
+}
+
+camellia_apps_library("camellia_apps_cpu_gpu") {
+  render_backend = "cpu_gpu"
+}
+
+fuchsia_unittest_package("camellia_apps_tests") {
+  deps = [ ":camellia_apps_test" ]
+}
+
+# P1a step 2: the same crate without the `watch` pump and its client-runtime
+# dependency, for the app host and the settings service (no UI).
+rustc_library("schema") {
+  name = "camellia_apps"
+  edition = "2024"
+  sources = [
+    "src/catalog.rs",
+    "src/lib.rs",
+    "src/metadata.rs",
+    "src/permissions.rs",
+    "src/watch.rs",
+  ]
+  deps = [
+    "//third_party/rust_crates:ron",
+    "//third_party/rust_crates:serde",
+  ]
+  visibility = [
+    "//src/camellia/camellia_app_host/*",
+
+    # S4: AssociationsManager checks a default names a listed app.
+    "//src/camellia/camellia_settings/*",
+
+    # S4: the Files app's Open With (the cosmic-files fork, both builds).
+    "//src/camellia/camellia_files/*",
+
+    # P1: the store reads each package's data/app.ron.
+    "//src/camellia/camellia_store/*",
+
+    # P3b: the one id validator.
+    "//src/camellia/camellia_files_service/*",
+
+    # P5: the Store reads catalogue listings.
+    "//src/camellia/camellia_store_app/*",
+  ]
+}

@@ -1,0 +1,10 @@
+Name: cryoglyph
+URL: https://github.com/iced-rs/cryoglyph
+Revision: e429a025df36ab8145708acb309080ae3deec17a
+License: MIT OR Apache-2.0 OR Zlib
+Description: iced_wgpu's text renderer (a glyphon fork), pinned by iced
+229186b5 as a git dependency. Vendored for Camellia's wgpu port (Epic W,
+src/camellia/documentation/w0_w3a_wgpu_backend.md). Local change: the
+[dev-dependencies] and [[bench]] sections are removed (winit, pollster and
+criterion would be resolved and vendored for nothing); benches/, examples/
+and samples/ are not copied.

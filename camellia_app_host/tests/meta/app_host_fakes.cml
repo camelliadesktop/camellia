@@ -1,0 +1,55 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// P1a step 2 test: a fixed library and a recording AppActivator.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/app-host-fakes",
+    },
+    capabilities: [
+        {
+            protocol: [
+                "camellia.settings.Library",
+                "camellia.window.AppActivator",
+            ],
+        },
+        {
+            // `log`: one app id per line, per ActivateApp.
+            directory: "activations",
+            rights: [ "r*" ],
+            path: "/activations",
+        },
+        {
+            // S2: what the handler probe was given.
+            directory: "reports",
+            rights: [ "rw*" ],
+            path: "/reports",
+        },
+    ],
+    use: [
+        {
+            storage: "tmp",
+            path: "/tmp",
+        },
+    ],
+    expose: [
+        {
+            protocol: [
+                "camellia.settings.Library",
+                "camellia.window.AppActivator",
+            ],
+            from: "self",
+        },
+        {
+            directory: "activations",
+            from: "self",
+        },
+        {
+            directory: "reports",
+            from: "self",
+        },
+    ],
+}

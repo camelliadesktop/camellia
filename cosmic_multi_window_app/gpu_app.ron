@@ -1,0 +1,32 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// P1: this package's metadata, installed as data/app.ron by
+// camellia_app_package(), with icon.svg as data/icon.svg
+// (documentation/p1_app_metadata.md; schema:
+// camellia_apps::metadata::AppMetadata). The URL is the store's to compose.
+// icon.svg starts as the cosmic-icons icon this app showed before P1
+// (CC-BY-SA-4.0, camellia_icons).
+// W4/W5 (documentation/w0_w3a_wgpu_backend.md §12, §13): the cpu+gpu build,
+// "Windows (GPU)" beside "Windows".
+(
+    id: "org.camelliadesktop.CosmicMultiWindowGpu",
+    name: "Demo: Multi-Window App (GPU)",
+    summary: "Opens extra windows and popups",
+    version: "0.1.0",
+    component: "meta/cosmic_multi_window_gpu_app.cm",
+    icon: (file: "data/icon.svg", fallback: "preferences-desktop"),
+    description: "Windows opens extra top-level windows and popups, to try how Camellia places, stacks and closes them.",
+    release_notes: "First release in Camellia's repository.",
+    developer: (name: "Camellia Desktop contributors", website: "https://camelliadesktop.org"),
+    links: (homepage: "https://camelliadesktop.org", source: "https://camelliadesktop.org"),
+    categories: ["Development"],
+    keywords: ["multi", "test"],
+    license: "BSD-3-Clause",
+    content_rating: (oars: "1.1", ratings: {}),
+    languages: ["en"],
+    privacy: (collects: [], network: false),
+    requires: (system: "0.1.0"),
+    render: "cpu+gpu",
+)

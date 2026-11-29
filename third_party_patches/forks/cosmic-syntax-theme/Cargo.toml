@@ -1,0 +1,9 @@
+[package]
+name = "cosmic-syntax-theme"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+# Camellia S3.6: no build script. GN runs none; the two themes it renders
+# from templates/ are checked in at compat/cosmic-syntax-theme/ and OUT_DIR
+# points there (README.fuchsia).
+build = false

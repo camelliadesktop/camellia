@@ -1,0 +1,79 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// S3.4: the system file chooser, a static child of the user layer
+// (s3_file_chooser.md sections 4.7, 4.12). It serves FileChooser to every
+// app and draws each dialog as a transient of the asking window. No access to
+// the user's files: each request brings the folders it may show.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+
+        // W5: drawn with wgpu (cpu+gpu): the Vulkan loader and sysmem.
+        "vulkan/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_file_chooser",
+
+        // cosmic-files keeps its dialog settings (sort order, view) under
+        // the XDG homes: the picker's own /tmp, for the session. Never an
+        // app's folder; and the user layer's storage is keyed by app id,
+        // which a static child has not (s3_file_chooser.md section 4.12).
+        environ: [
+            "HOME=/tmp/home",
+            "XDG_CONFIG_HOME=/tmp/config",
+            "XDG_STATE_HOME=/tmp/state",
+            "XDG_DATA_HOME=/tmp/share",
+            "XDG_CACHE_HOME=/tmp/cache",
+            "TMPDIR=/tmp",
+        ],
+    },
+    capabilities: [
+        { protocol: "camellia.files.FileChooser" },
+    ],
+    use: [
+        // B36: cut, copy and paste (b36_clipboard.md).
+        {
+            protocol: [ "camellia.clipboard.Clipboard" ],
+            availability: "optional",
+        },
+        {
+            protocol: [
+                "camellia.window.WindowGeometryRegistry",
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+        {
+            protocol: [
+                "camellia.settings.Theme",
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+                "fuchsia.tracing.provider.Registry",
+            ],
+            availability: "optional",
+        },
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+        {
+            storage: "tmp",
+            path: "/tmp",
+        },
+    ],
+    expose: [
+        {
+            protocol: "camellia.files.FileChooser",
+            from: "self",
+        },
+    ],
+}

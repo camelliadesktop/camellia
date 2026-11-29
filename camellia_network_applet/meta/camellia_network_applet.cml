@@ -1,0 +1,63 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// F4: the panel's network applet -- a static child of camellia_panel
+// ("network"), offered the drawing set and its own capabilities.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_network_applet_bin",
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        {
+            protocol: [
+                "camellia.settings.Theme",
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+
+        // F4a: netstack's interfaces and the platform's reachability check
+        // (read-only). F4b: wlancfg's client provider -- the machine's single
+        // Wi-Fi controller, taken for one action at a time. Optional: without them the icon shows no network.
+        {
+            protocol: [
+                "fuchsia.net.interfaces.State",
+                "fuchsia.net.reachability.Monitor",
+                "fuchsia.wlan.policy.ClientProvider",
+            ],
+            availability: "optional",
+        },
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

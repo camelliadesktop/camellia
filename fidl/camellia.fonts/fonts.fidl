@@ -1,0 +1,108 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+/// K4d: installing and removing fonts.
+///
+/// Off the shell-to-compositor axis (SHELL_ARCHITECTURE §3i): font bytes are
+/// a system service. Reading fonts needs nothing from here -- that is the
+/// platform's `fuchsia.fonts.Provider` and `fuchsia.fonts.experimental.Provider`,
+/// served by `camellia_font_server` -- so this library has only a privileged
+/// half, routed to the Settings application and `settings-ctl` alone.
+/// Design: documentation/k4d_user_fonts.md.
+library camellia.fonts;
+
+using fuchsia.fonts;
+using fuchsia.mem;
+
+/// The longest file name a font is stored under.
+const MAX_FILE_NAME uint32 = 128;
+/// The most families one file may name.
+const MAX_FAMILIES uint32 = 64;
+
+type InstallError = flexible enum {
+    /// Not a TrueType / OpenType font or collection, or no face parsed.
+    INVALID = 1;
+    /// A family in the file has the name of a bundled family (or one of its
+    /// aliases): installing it would impersonate a system font.
+    SHADOWS_BUNDLED = 2;
+    /// Larger than the server accepts (64 MiB).
+    TOO_LARGE = 3;
+    /// The file name is not a plain `name.ttf` / `.otf` / `.ttc`.
+    BAD_NAME = 4;
+    /// The server could not store the file.
+    STORAGE = 5;
+};
+
+type RemoveError = flexible enum {
+    /// No installed font has that file name. Bundled fonts cannot be removed.
+    NOT_FOUND = 1;
+};
+
+type InstalledFont = struct {
+    file_name string:MAX_FILE_NAME;
+    families vector<string:128>:MAX_FAMILIES;
+};
+
+/// Privileged. Routed only to the Settings application and `settings-ctl`.
+const MAX_GROUPS uint32 = 256;
+const MAX_SCRIPTS uint32 = 64;
+const MAX_WEIGHTS uint32 = 16;
+
+/// K7b: one family as a font picker shows it -- a family with the families
+/// the catalog folds into it (IBM Plex Sans with its Arabic, ..., SC
+/// designs; Noto Sans with its script families). A family the catalog
+/// groups nowhere is a group of one.
+type FamilyGroup = table {
+    /// The family a choice names, and the first member.
+    1: name string:128;
+    /// Every family in the group, `name` first.
+    2: members vector<string:128>:MAX_FAMILIES;
+    /// Scripts the group's faces cover, measured from their character maps,
+    /// in a fixed order ("Latin", "Greek", "Cyrillic", ..., "Korean",
+    /// "Emoji").
+    3: scripts vector<string:32>:MAX_SCRIPTS;
+    /// The generic family of `name`, when known.
+    4: generic fuchsia.fonts.GenericFontFamily;
+    /// Starred by default (the catalog's list).
+    5: starred bool;
+    /// Installed by the user (removable through `Remove`).
+    6: installed bool;
+    /// K8: the text to preview the family in, when its scripts give no
+    /// sensible sample (emoji, an icon font). Absent otherwise.
+    7: sample string:256;
+    /// C24: the weights (CSS, 100-900) of `name`'s upright faces, ascending
+    /// and distinct -- what a weight picker may offer. A family is used only
+    /// at a weight it has (cosmic-text matches weights exactly).
+    8: weights vector<uint16>:MAX_WEIGHTS;
+};
+
+@discoverable
+closed protocol Manager {
+    /// Validate, store and announce one font file. `file_name` is the name it
+    /// is stored and later removed under; installing an existing name
+    /// replaces it. Every client is told through
+    /// `fuchsia.fonts.FontSetEventListener.OnFontSetUpdated`.
+    strict Install(resource struct {
+        file_name string:MAX_FILE_NAME;
+        file fuchsia.mem.Buffer;
+    }) -> (struct {
+        families vector<string:128>:MAX_FAMILIES;
+    }) error InstallError;
+
+    /// Remove an installed font and announce it.
+    strict Remove(struct {
+        file_name string:MAX_FILE_NAME;
+    }) -> () error RemoveError;
+
+    /// The installed (removable) fonts.
+    strict ListInstalled() -> (struct {
+        fonts vector<InstalledFont>:256;
+    });
+
+    /// K7b: every family, grouped and annotated for a font picker, in the
+    /// server's order (the catalog's starred families first).
+    strict ListFamilies() -> (struct {
+        groups vector<FamilyGroup>:MAX_GROUPS;
+    });
+};

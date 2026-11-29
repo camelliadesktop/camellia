@@ -1,0 +1,20 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// E0 QA probe for the privileged `camellia.window.WindowManager` surface.
+// Started by hand (`ffx component start`), never eagerly.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_shell_probe",
+    },
+    use: [
+        {
+            // The shell-only surface. This component is a session child, not
+            // an element, which is precisely why it may have this.
+            protocol: [ "camellia.window.WindowManager" ],
+        },
+    ],
+}

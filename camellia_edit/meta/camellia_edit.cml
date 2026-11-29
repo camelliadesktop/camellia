@@ -1,0 +1,102 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// S3.6: the text editor, cosmic-edit (GPL-3.0, BUILD.gn). An ordinary
+// element: it opens and saves through the system file chooser, over its own
+// /documents and /media/* (user_files.shard.cml, which also brings
+// camellia.files.FileChooser).
+{
+    include: [
+        // S4: files handed over by Open With (a document each); the fork
+        // opens them in tabs.
+        "//src/camellia/camellia_files_service/meta/document_handler.shard.cml",
+
+        // S1: /documents (its visible folder) and /media/* (read-only).
+        "//src/camellia/camellia_files_service/meta/user_files.shard.cml",
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+
+        // W5: drawn with wgpu (cpu+gpu): the Vulkan loader and sysmem.
+        "vulkan/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_edit",
+
+        // cosmic-config and cosmic-edit's state go to its hidden /data, as
+        // the Files app's do; home (where a dialog without a start folder
+        // starts) is its own visible folder.
+        environ: [
+            "HOME=/documents",
+            "XDG_CONFIG_HOME=/data/config",
+            "XDG_STATE_HOME=/data/state",
+            "XDG_DATA_HOME=/data/share",
+            "XDG_CACHE_HOME=/data/cache",
+            "TMPDIR=/tmp",
+        ],
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        {
+            protocol: [
+                // G3: the theme, fed to libcosmic by the runtime.
+                "camellia.settings.Theme",
+                "camellia.window.WindowGeometryRegistry",
+
+                // E0: the self-request surface. winit_fuchsia_runtime needs
+                // it for `WatchFocused` (A11/M4 — without it this window is
+                // never told it is focused, so its text fields stay dead
+                // until one is clicked) and for the interim
+                // click-to-raise `ActivateSelf`.
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+
+        // K2: system fonts (Roboto + Noto Sans CJK + Noto Color Emoji) from
+        // the platform's open-fonts collection, fetched once at start-up by
+        // camellia_fonts. Optional on purpose: without it the app still
+        // launches and renders Latin from its embedded floor, it just shows
+        // tofu for CJK/emoji.
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+        {
+            storage: "data",
+            path: "/data",
+        },
+        {
+            storage: "tmp",
+            path: "/tmp",
+        },
+
+        // Shared bundled icons (libcosmic reads /icons/<name>.svg).
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.component.Binder",
+            from: "framework",
+        },
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

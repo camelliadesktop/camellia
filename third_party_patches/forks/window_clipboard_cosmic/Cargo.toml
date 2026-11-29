@@ -1,0 +1,26 @@
+[package]
+name = "window_clipboard"
+version = "0.4.1"
+authors = ["Héctor Ramón Jiménez <hector0193@gmail.com>"]
+edition = "2021"
+description = "A library to obtain clipboard access from a `raw-window-handle`"
+license = "MIT"
+repository = "https://github.com/hecrj/window_clipboard"
+documentation = "https://docs.rs/window_clipboard"
+readme = "README.md"
+keywords = ["clipboard", "window", "ui", "gui", "raw-window-handle"]
+categories = ["gui"]
+
+[dependencies]
+raw-window-handle = { version = "0.6", features = ["std"] }
+thiserror = "1.0"
+mime = { path = "./mime" }
+dnd = { path = "./dnd" }
+
+# Stubbed for Fuchsia port - no external OS dependencies
+
+[workspace]
+members = ["dnd", "mime"]
+
+[patch.crates-io]
+raw-window-handle = { path = "../raw-window-handle" }

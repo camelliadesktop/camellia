@@ -1,0 +1,31 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+
+# F5: the system volume's pure logic over fuchsia.settings.Audio -- the
+# level, a key's step, one request for every stream, the icon -- and, in
+# `client`, the connections themselves. Shared by the
+# on-screen display and the audio applet.
+rustc_library("camellia_volume") {
+  edition = "2024"
+  with_unit_tests = true
+  sources = [
+    "src/client.rs",
+    "src/lib.rs",
+  ]
+  deps = [
+    "//sdk/fidl/fuchsia.media:fuchsia.media_rust",
+    "//sdk/fidl/fuchsia.settings:fuchsia.settings_rust",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_unittest_package("camellia_volume_tests") {
+  deps = [ ":camellia_volume_test" ]
+}

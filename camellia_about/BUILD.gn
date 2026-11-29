@@ -1,0 +1,64 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# About Camellia: launched by the window manager into its `#about` collection
+# (`WindowManager.OpenAbout`) from the panel's system menu.
+
+import("//build/components.gni")
+import("//build/python/python_action.gni")
+import("//build/python/python_binary.gni")
+import("//build/rust/rustc_binary.gni")
+
+python_binary("gen_build_date") {
+  main_source = "gen_build_date.py"
+}
+
+python_action("camellia_build_date") {
+  binary_label = ":gen_build_date"
+  outputs = [ "$target_gen_dir/camellia_build_date.txt" ]
+  args = [
+    "--output",
+    rebase_path(outputs[0], root_build_dir),
+  ]
+}
+
+resource("camellia_build_date_resource") {
+  sources = get_target_outputs(":camellia_build_date")
+  outputs = [ "data/camellia_build_date.txt" ]
+  deps = [ ":camellia_build_date" ]
+}
+
+rustc_binary("camellia_about_bin") {
+  edition = "2024"
+  source_root = "src/main.rs"
+  with_unit_tests = true
+  sources = [ "src/main.rs" ]
+  deps = [
+    "//sdk/fidl/fuchsia.buildinfo:fuchsia.buildinfo_rust",
+    "//src/camellia/winit_fuchsia_runtime",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:libcosmic",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_component("camellia_about_component") {
+  component_name = "camellia_about"
+  manifest = "meta/camellia_about.cml"
+  deps = [ ":camellia_about_bin" ]
+}
+
+fuchsia_package("camellia_about") {
+  package_name = "camellia_about"
+  deps = [
+    ":camellia_about_component",
+    ":camellia_build_date_resource",
+  ]
+}
+
+fuchsia_unittest_package("camellia_about_tests") {
+  deps = [ ":camellia_about_bin_test" ]
+}

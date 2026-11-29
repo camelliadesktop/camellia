@@ -1,0 +1,312 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// G3: the window manager's compiled-in defaults, key for key what the retired
+// `camellia.toml` shipped. A user's overrides (`ConfigManager.Set`) are merged
+// over this document; the schema is `camellia_wm::AppConfig`.
+//
+// This is the whole of the WM's *behaviour* configuration. Everything that is
+// *look* -- colours, radii, the ring width, gaps, shadows -- moves to the theme
+// half of the provider in G3 phase 1b; the `[theme]` keys below are the last
+// values they had and are read until then.
+#![enable(implicit_some)]
+(
+    mod_key: "LEFTALT",
+
+    // G1. Fractional, absolute, startup-only.
+    scale: (
+        factor: 1.35,
+        content_mode: "none",
+    ),
+
+    layout: (
+        inner_gap: 10,
+        outer_gap: 15,
+        // B11: macOS-style live resize, A/B'd against A1's deferred resize.
+        live_resize: true,
+        // B12a: a hidden window leaves the scene graph and its client parks.
+        detach_parked: true,
+    ),
+
+    theme: (
+        // C2 SS10: libcosmic's own header metrics, measured on device.
+        title_bar_height: 43,
+        close_button_size: 32,
+        control_icon_size: 16,
+        close_button_inset: 7,
+        title_padding: 7,
+        csd_drag_band: 9,
+        control_spacing: 8,
+        corner_radius: 10,
+        // C3; C18: camellia-dark's deep, wide shadow.
+        shadow_margin: 40,
+        shadow_offset_y: 12,
+        shadow_opacity_focused: 0.80,
+        shadow_opacity_unfocused: 0.55,
+        shadow_color: "#000000",
+        // C5. `ring_width` and `floating_border` move together.
+        ring_width: 2,
+        // C10: every colour below is camellia-dark's derived `Chrome`, so a
+        // desktop with no settings provider looks like the packaged default
+        // (held there by camellia_settings' lint).
+        ring_focused_color: "#4fbf97",
+        ring_muted_color: "#484848",
+        floating_border: 2,
+        // C7.
+        grab_margin: 7,
+        hover_hysteresis: 2,
+        // C8: the hover chip, libcosmic's icon_button.hover; a theme
+        // overrides both (Chrome.control_hover / control_radius).
+        control_hover_color: "#63636333",
+        control_radius: 160,
+        // The desktop colour when no settings provider answers (the theme's
+        // `desktop_bg` wins otherwise; both are camellia-dark's neutral #161616
+        // since C11, what a launching session shows). C0
+        // decision 8 still applies: it is converted to linear light.
+        background_color: "#161616",
+        // C2 SS11: the header colours; C10: camellia-dark's.
+        focused_color: "#1e1e1e",
+        unfocused_color: "#727272",
+        title_text_color: "#eeeeee",
+        control_accent_color: "#4fbf97",
+        close_button_color: "#4fbf97",
+        resize_handle_color: "#4fbf97",
+        title_font_px: 14.0,
+    ),
+
+    animations: (
+        enabled: true,
+        // Deliberately slow motion: every D-epic acceptance is a hand pass at
+        // this scale, because FEMU's ~11 Hz frame signal makes a 200 ms
+        // transition unwatchable at 1.0.
+        duration_scale: 2.0,
+    ),
+
+    input: (
+        // D7.
+        pointer_resample: true,
+        resample_offset_us: 5000,
+        max_extrapolation_us: 8333,
+        // C6a/C6b. Button 2 is the secondary button on Fuchsia, not X11's 3.
+        mod_drag: true,
+        mod_resize_button: 2,
+        double_click_ms: 400,
+        double_click_slop_px: 6,
+        drag_slop_px: 4,
+        // A12: the installed keyboard layouts in cycle order, by xkb name
+        // (camellia_wm/src/layout_data). The first is the start-up default;
+        // Mod+Shift+Space cycles; the last choice is remembered.
+        layouts: ["us", "gr"],
+    ),
+
+    // G5: the wallpaper, drawn by the `camellia_bg` shell surface below. The
+    // window manager ignores this section; the layer watches it (and, G5b,
+    // the theme, to know which mode is active).
+    background: (
+        // One per mode (G5b): a name from the bundled set (camellia_wallpapers/
+        // wallpapers/index.ron), or "" for the solid desktop colour.
+        wallpaper_dark: "camellia-dark",
+        wallpaper_light: "camellia-light",
+        // "zoom" fills the display and crops; "fit" shows the whole image
+        // with the desktop colour either side; "stretch" ignores the aspect.
+        scaling: "zoom",
+    ),
+
+    // E1/E2: the panel; G5: the wallpaper layer. Order is placement order.
+    shell_surface: [
+        (
+            url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+            anchor: "top",
+            layer: "top",
+            size: 36,
+            exclusive_zone: 36,
+            // C14: the header colour, the theme's or the fallback's.
+            background: "theme",
+            margin: 0,
+        ),
+        (
+            url: "fuchsia-pkg://fuchsia.com/camellia_bg#meta/camellia_bg.cm",
+            // The whole display, below every window, reserving nothing. No
+            // backdrop: the desktop colour shows wherever the image does not.
+            anchor: "fill",
+            layer: "background",
+            size: 0,
+            exclusive_zone: 0,
+            background: "",
+            margin: 0,
+        ),
+        (
+            // F5: the volume keys' on-screen display. Centred at the card's
+            // own size; above fullscreen windows (overlay) and never taking a
+            // click (pointer none) -- the entry's own values, so its grants
+            // (E6); hidden until a key, then on at once, held a second after
+            // the last key and faded out by the window manager as a
+            // notification is (150 ms). It paints its own translucent
+            // card.
+            url: "fuchsia-pkg://fuchsia.com/camellia_osd#meta/camellia_osd.cm",
+            anchor: "center",
+            layer: "overlay",
+            size: 0,
+            exclusive_zone: 0,
+            background: "",
+            margin: 0,
+            visible: false,
+            pointer: "none",
+            show_fade_ms: 0,
+            hide_fade_ms: 150,
+        ),
+    ],
+
+    workspaces: (
+        count: 4,
+    ),
+
+    // U5: lock after this many minutes without a key or pointer event; 0
+    // never (u1_accounts_design.md: 5 by default).
+    lock: (
+        idle_minutes: 5,
+    ),
+
+    // F3: turn the screen off after this many minutes without a key or
+    // pointer event; 0 never (f3_power.md: 10 by default, after the lock).
+    // The waking input is swallowed.
+    power: (
+        screen_off_minutes: 10,
+    ),
+
+    // C21: the display's corners, rounded and black whatever the mode, in
+    // design pixels; 0 is square. A fullscreen window covers them.
+    display: (
+        corner_radius: 12,
+    ),
+
+    // The panel's background opacity over the `shell_surface` colour the
+    // window manager paints behind it. C20: "auto" is just opaque enough for
+    // the panel's text to read at 4.5:1 over the wallpaper; a number, 0 to 1,
+    // is the user's own, honoured even below that.
+    panel: (
+        opacity: "auto",
+        // F0: the applets the bar shows, by name, in order, per zone: start
+        // (after the system menu and workspaces), center, end (after the
+        // keyboard layout). The names are the panel's own applets or an
+        // installed app's (its id); anything else is ignored. F9: `off`
+        // keeps an installed app's applet off the bar (one no zone names is
+        // otherwise shown first on the right). An account's own setting,
+        // edited in Settings > Dock & Panel.
+        applets: (
+            start: [],
+            center: ["clock"],
+            end: ["audio", "network", "power", "notifications"],
+            off: [],
+        ),
+    ),
+    // C17: popups, menus, notifications and the launcher, slightly
+    // translucent. Linear light: 0.92 lets 8% of what is behind through.
+    // Below about 0.86 light text on a dark popup drops under 4.5:1 over a
+    // white window (camellia_settings' lint checks the packaged value).
+    popup: (
+        opacity: 0.92,
+    ),
+
+    // E4: the launcher. A centred, toggleable overlay surface the window
+    // manager synthesises from this section; the application list is the
+    // library (apps.ron), not this file. `Mod+Return`, the dock's first
+    // button and the panel's Launcher row all toggle it.
+    launcher: (
+        enabled: true,
+        // Logical pixels, read by the launcher.
+        width: 480,
+        height: 520,
+        radius: 16,
+        // "#rrggbb" or "#rrggbbaa"; "" is the theme's surface colour.
+        background: "",
+        border: "",
+    ),
+
+    // E3: the dock. The single authority for its position: the window
+    // manager synthesises the dock's shell surface from this section, so
+    // there is no `shell_surface` entry for it and no second key to drift.
+    dock: (
+        // `false` launches no dock (the B8 harness).
+        enabled: true,
+        // "bottom", "left" or "right". A change re-places the surface without
+        // relaunching; the move is a snap.
+        position: "bottom",
+        // "never": always shown, reserves a strut of its depth + margin.
+        // "always": hidden until the pointer presses the screen edge.
+        // "dodge": shown unless a window on the active workspace overlaps it.
+        // `always` and `dodge` reserve nothing.
+        autohide: "dodge",
+        // Logical pixels; the icon's ink. The pill's depth is derived.
+        icon_size: 48,
+        // Gap between the screen edge and the pill, logical pixels.
+        margin: 12,
+        // The pill's corner radius, logical pixels.
+        radius: 20,
+        // The pill's fill colour, "#rrggbb"; "" is the theme's surface colour.
+        background: "",
+        // The fill's opacity, 0 (transparent) to 1.
+        opacity: 0.2,
+        // The pill's one-pixel border, same forms; "" is the theme's divider
+        // colour.
+        border: "",
+    ),
+
+    // Shared shortcuts active in both tiling and floating modes.
+    keybindings: {
+        // U5: lock the session (COSMIC's own lock key).
+        "Mod+Escape": "lock",
+        "Mod+Tab": "focus_next",
+        "Mod+Shift+Tab": "focus_prev",
+        "Mod+A": "focus_next",
+        "Mod+Shift+A": "focus_prev",
+        "Mod+Q": "close",
+        "Mod+Space": "toggle_float",
+        "Mod+R": "resize_mode",
+        "Mod+G": "grab_mode",
+        "Mod+Shift+Space": "cycle_layout",
+        "Mod+Shift+F": "maximize",
+        "Mod+F": "fullscreen",
+        "Mod+M": "minimize",
+        "Mod+Shift+M": "restore_last",
+        "Mod+H": "hide",
+        "Mod+Enter": "launcher",
+        "Mod+1": "workspace:1",
+        "Mod+2": "workspace:2",
+        "Mod+3": "workspace:3",
+        "Mod+4": "workspace:4",
+        "Mod+5": "workspace:5",
+        "Mod+6": "workspace:6",
+        "Mod+7": "workspace:7",
+        "Mod+8": "workspace:8",
+        "Mod+9": "workspace:9",
+        "Mod+Shift+1": "move_to_workspace:1",
+        "Mod+Shift+2": "move_to_workspace:2",
+        "Mod+Shift+3": "move_to_workspace:3",
+        "Mod+Shift+4": "move_to_workspace:4",
+        "Mod+Shift+5": "move_to_workspace:5",
+        "Mod+Shift+6": "move_to_workspace:6",
+        "Mod+Shift+7": "move_to_workspace:7",
+        "Mod+Shift+8": "move_to_workspace:8",
+        "Mod+Shift+9": "move_to_workspace:9",
+    },
+
+    // Shortcuts active only in tiling mode (checked before `keybindings`).
+    tiling_keybindings: {
+        "Mod+Left": "focus_left",
+        "Mod+Right": "focus_right",
+        "Mod+Up": "focus_up",
+        "Mod+Down": "focus_down",
+        "Mod+Shift+Left": "swap_left",
+        "Mod+Shift+Right": "swap_right",
+        "Mod+Shift+Up": "swap_up",
+        "Mod+Shift+Down": "swap_down",
+    },
+
+    // Shortcuts active only in floating mode (checked before `keybindings`).
+    floating_keybindings: {
+        "Mod+Left": "snap_left",
+        "Mod+Right": "snap_right",
+    },
+)

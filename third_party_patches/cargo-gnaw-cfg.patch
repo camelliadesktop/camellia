@@ -1,0 +1,37 @@
+diff --git a/tools/cargo-gnaw/src/cfg.rs b/tools/cargo-gnaw/src/cfg.rs
+index e23bde4b054..afa5725d473 100644
+--- a/tools/cargo-gnaw/src/cfg.rs
++++ b/tools/cargo-gnaw/src/cfg.rs
+@@ -36,6 +36,17 @@ pub fn target_to_gn_conditional(target: &str) -> Result<String> {
+             "riscv32i-unknown-none-elf" => ("riscv32i", "unknown"),
+             "riscv32imc-unknown-none-elf" => ("riscv32imc", "unknown"),
+             "thumbv6m-none-eabi" => ("thumbv6m", "unknown"),
++            // Windows triples — referenced by windows-targets per-triple deps.
++            // We never compile these on Fuchsia, but cargo-gnaw needs to
++            // emit conditionals that evaluate to false.
++            "aarch64-pc-windows-gnullvm" => ("aarch64", "windows"),
++            "aarch64-pc-windows-msvc" => ("aarch64", "windows"),
++            "i686-pc-windows-gnu" => ("x86", "windows"),
++            "i686-pc-windows-gnullvm" => ("x86", "windows"),
++            "i686-pc-windows-msvc" => ("x86", "windows"),
++            "x86_64-pc-windows-gnu" => ("x86_64", "windows"),
++            "x86_64-pc-windows-gnullvm" => ("x86_64", "windows"),
++            "x86_64-pc-windows-msvc" => ("x86_64", "windows"),
+             // Return an error for unknown targets, to notify the dev that they should
+             // update this list.
+             _ => {
+@@ -188,8 +199,12 @@ pub fn cfg_to_gn_conditional(cfg: &str) -> Result<String> {
+     } else if cfg == "criterion" {
+         Ok(String::from("false"))
+     } else {
+-        // TODO(https://fxbug.dev/42061225) better handling needed for these cases.
+-        Err(anyhow!("Unknown cfg option used: {}", cfg))
++        // Local Camellia patch: default unknown cfgs to "false" (i.e. code
++        // gated by them is excluded). Unblocks vendoring softbuffer +
++        // windows-targets transitive deps, whose build scripts emit many
++        // crate-private cfgs cargo-gnaw doesn't recognise. Upstream TODO
++        // is https://fxbug.dev/42061225.
++        Ok(String::from("false"))
+     }
+ }
+ 

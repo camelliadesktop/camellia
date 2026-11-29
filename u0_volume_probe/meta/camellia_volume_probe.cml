@@ -1,0 +1,49 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// U0: the namespace `volume-probe` runs in (see src/main.rs and
+// documentation/u0_encrypted_volumes_spike.md). Never eager; the binary is
+// what `ffx component explore --tools` launches inside it, and the
+// component's own program is the same binary with no arguments, which prints
+// usage and exits.
+//
+// This is the only Camellia component that holds the data Fxfs container's
+// `Volumes` protocol and `volumes` directory. Both are TCB capabilities (they
+// reach every volume in the container) and must never be offered further.
+{
+    include: [
+        "inspect/offer.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/volume-probe",
+    },
+
+    // `--crypt child`: one fxfs-crypt instance per mounted volume, the
+    // deleted storage_manager's shape. Destroying the child is what zeroizes
+    // the keys.
+    collections: [
+        {
+            name: "crypt",
+            durability: "transient",
+        },
+    ],
+    use: [
+        {
+            protocol: "fuchsia.fs.startup.Volumes",
+            availability: "optional",
+        },
+        {
+            directory: "volumes",
+            rights: [ "rw*" ],
+            path: "/volumes",
+            availability: "optional",
+        },
+        {
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+        },
+    ],
+}

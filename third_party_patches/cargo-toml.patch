@@ -1,0 +1,649 @@
+diff --git a/third_party/rust_crates/Cargo.toml b/third_party/rust_crates/Cargo.toml
+index e1f46af0654..48e37471ea7 100644
+--- a/third_party/rust_crates/Cargo.toml
++++ b/third_party/rust_crates/Cargo.toml
+@@ -35,6 +35,7 @@ arbitrary = { version = "1.4.2", features = ["derive"] }
+ arc-swap = { version = "1.9.1", features = ["weak"] }
+ argh = "0.1.19"
+ argh_complete = "0.1.19"
++argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+ arrayref = "0.3.9"
+ arrayvec = "0.7.8"
+ ash = { version = "0.38.0", features = ["linked"], default-features = false }
+@@ -89,6 +90,51 @@ cipher = "0.5.2"
+ clap = { version = "4.6.7", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions", "derive"] }
+ cmac = "0.8"
+ cpio = "0.4.1"
++# Camellia K2b: camellia_wm shapes titlebar text with cosmic-text directly --
++# it is a raw Flatland compositor and must not link a widget toolkit to get
++# text. cosmic-text is already vendored at this version as a transitive dep of
++# the libcosmic/iced graph; naming it here only makes cargo-gnaw emit the
++# public `group("cosmic-text")` target, so the WM resolves to the *same*
++# cosmic-text-v0_19_0 build as the apps rather than a second copy.
++# Camellia S3.6: cosmic-edit's syntax highlighting and vi mode, for every
++# user of this one cosmic-text; syntect without Oniguruma comes from the fork
++# (forks/cosmic-text-0.19.0/README.fuchsia).
++cosmic-text = { version = "0.19", features = ["syntect", "vi"] }
++# Camellia S3.6: cosmic-edit's direct dependencies the tree lacked (it is
++# built by GN from //src/camellia, as cosmic-files is; these entries only make
++# gnaw emit their groups). syntect and two-face on fancy-regex, not Oniguruma;
++# cosmic-syntax-theme is patched to forks/ (no build script).
++cosmic-syntax-theme = { git = "https://github.com/pop-os/cosmic-syntax-theme.git", rev = "b1e1eb0234568911e59888f092dfc779c609b499" }
++grep = "0.3.2"
++syntect = { version = "5.3", default-features = false, features = ["default-fancy"] }
++two-face = { version = "0.4.3", default-features = false, features = ["syntect-default-fancy"] }
++# Camellia K6a: camellia_fonts implements cosmic-text's `Fallback` trait
++# (companion fonts per script), whose signature names
++# `unicode_script::Script`. Already vendored at this version as a cosmic-text
++# dependency; naming it only adds the public `group("unicode-script")`.
++unicode-script = "0.5"
++
++# Camellia D1: camellia_wm's tween engine (render/animate.rs) drives Flatland
++# transforms with lilt's easing and its retarget-from-the-in-flight-value
++# semantics -- the same engine the cosmic iced fork's `iced_core::animation`
++# wraps, so the compositor and the apps ease identically. Already vendored at
++# this version as a transitive dep of libcosmic; naming it here only promotes
++# it to a direct dep so gnaw emits the public `group("lilt")` target.
++lilt = "0.8"
++# Camellia G3: camellia_settings (the settings/theme provider) stores and
++# merges its documents as ron::Value, and camellia_wm parses its configuration
++# from RON -- cosmic-config's own dialect, so a cosmic-theme file and the
++# settings store read the same way. Already vendored at this version as a
++# transitive dep of libcosmic; naming it here only promotes it to a direct dep
++# so gnaw emits the public `group("ron")` target.
++ron = "0.12"
++# Camellia G5: camellia_bg (the wallpaper shell surface) decodes the bundled
++# JPEG/PNG wallpapers and resizes them to the display. Already vendored at
++# this version as libcosmic's dependency, and built with exactly these two
++# codecs (the iced renderer decodes the same files for the Settings app's
++# thumbnails); naming it here only promotes it to a direct dep so gnaw emits
++# the public `group("image")` target.
++image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+ crc = "3.4.0"
+ crc32fast = "1.5.0"
+ criterion = { version = "0.8.2", default-features = false, features = ["csv_output", "cargo_bench_support"] }
+@@ -144,6 +190,90 @@ humansize = "2.1.3"
+ # enable it.
+ hyper = { version = "1", default-features = false, features = ["client", "http1", "server"] }
+ hyper-util = { version = "0.1", default-features = false, features = ["client", "http1", "service", "server"] }
++# iced 0.14 widget toolkit. iced_tiny_skia bundles softbuffer for
++# presentation; our forked softbuffer provides a Fuchsia backend that
++# calls back into iced_fuchsia (see ICED_FUCHSIA_PLAN.md A.2/A.3).
++iced_core = "0.14"
++# Enable the bundled Fira Sans font so apps render text without depending
++# on system font discovery (Fuchsia has no /usr/share/fonts/ path that
++# fontdb's `load_system_fonts()` would find).
++iced_graphics = { version = "0.14", features = ["fira-sans"] }
++# Enable the `tiny-skia` feature so `iced_renderer::Renderer` resolves to
++# `iced_tiny_skia::Renderer` (not the `()` placeholder when no backend
++# feature is selected). iced_widget pulls this in transitively.
++iced_renderer = { version = "0.14", features = ["tiny-skia"] }
++iced_runtime = "0.14"
++# Camellia A8 phase 0: select tokio as iced's `executor::Default`. Named here
++# rather than via libcosmic's own `tokio` feature, which would also drag in
++# ashpd/rfd/zbus/cosmic-config -- D-Bus and XDG-portal plumbing that does not
++# exist on Fuchsia and whose manifests fail to resolve against this tree's
++# stubbed windows-sys. `backend::default` prefers tokio over the `thread-pool`
++# that iced_runtime enables, so this wins without removing that.
++iced_futures = { version = "0.14", features = ["tokio"] }
++# default-features disabled to skip x11/wayland; we drive softbuffer
++# through the Fuchsia backend in forks/softbuffer.
++iced_tiny_skia = { version = "0.14", default-features = false }
++iced_widget = "0.14"
++# Camellia W0b (Epic W, src/camellia/documentation/w0_w3a_wgpu_backend.md):
++# the wgpu renderer, for Camellia's gpu render stacks only (the cpu stack
++# above never depends on it). One feature set for the tree: whatever the gpu
++# stacks' iced_renderer asks of it (image, svg, geometry) plus web-colors
++# (tiny-skia's gamma-space blending, so themes match across backends).
++iced_wgpu = { version = "0.14", default-features = false, features = ["image", "svg", "geometry", "web-colors"] }
++# wgpu at iced's version (28), Vulkan only: no GL, Metal or DX12 backend.
++wgpu = { version = "28.0", default-features = false, features = ["std", "wgsl", "vulkan"] }
++# wgpu-core enables wgpu-hal's Vulkan backend only through a dependency
++# limited to Windows/Linux/Android/FreeBSD (wgpu-core-deps-windows-linux-
++# android); naming the feature here turns it on for Fuchsia too. The
++# matching `vulkan` cfgs are in the [gn.package.wgpu*] sections below.
++wgpu-hal = { version = "28.0", features = ["vulkan"] }
++# Carmine: libcosmic (COSMIC Epoch 1.11.0; S3.0). Patched to forks/libcosmic, which
++# carries the pop-os/iced submodule inline (its iced_* crates are path deps of
++# the fork and coexist with the crates.io iced 0.14 above as a distinct source).
++# Feature-trimmed: winit backend + tokio, no x11/wayland/a11y/dbus-config.
++# See //src/carmine/LIBCOSMIC_FUCHSIA_PLAN.md (Phase D.3).
++libcosmic = { git = "https://github.com/pop-os/libcosmic", rev = "430f3d48a97d8779f9c1985473912e594ccca1ae", default-features = false, features = ["winit", "about", "multi-window", "autosize", "surface-message"] }
++# Camellia G3: camellia_settings (the settings/theme provider) is the one
++# component that runs cosmic-theme's ThemeBuilder::build() -- it derives the
++# Theme every libcosmic client consumes and the chrome table the window
++# manager paints from. Same path as libcosmic's own cosmic-theme, so the
++# provider and the apps resolve to one build of it; naming it here only
++# promotes it to a direct dep so gnaw emits the public `group("cosmic-theme")`.
++cosmic-theme = { git = "https://github.com/pop-os/libcosmic", rev = "430f3d48a97d8779f9c1985473912e594ccca1ae", default-features = false }
++# Camellia S3.5: libcosmic's examples/open-dialog, built unmodified as the
++# file chooser's acceptance app, uses `apply`. Already vendored as a
++# libcosmic dependency; named here only so gnaw emits its public group.
++apply = "0.3"
++# Camellia S3.1: the direct dependencies of the cosmic-files fork, which is
++# built by GN from //src/camellia/third_party_patches/forks/cosmic_files (GPL,
++# so not a crate of this workspace; s3_file_chooser.md section 5.1). Named here
++# so gnaw emits their public groups, with exactly the features the fork asks
++# for. ICU stays on the tree's 2.2 line. rust-embed's `debug-embed` makes
++# its derive embed in debug builds too (Fuchsia keeps debug assertions on), or
++# the fork's fallback language would be read from a filesystem that is not
++# there. libcosmic gains `surface-message` above (harmless on Fuchsia: its
++# window and popup arms are Wayland-gated, a8 section 6.2).
++atomic_float = "1.1"
++compio = { version = "0.18", default-features = false, features = ["fs", "io", "macros", "polling", "runtime"] }
++dirs = "6"
++filetime = "0.2"
++i18n-embed = { version = "0.16", features = ["fluent-system", "desktop-requester"] }
++i18n-embed-fl = "0.10"
++icu = { version = "~2.3", features = ["compiled_data"] }
++ignore = "0.4"
++jiff = "0.2"
++jiff-icu = "0.2"
++md5-0_10 = { package = "md-5", version = "0.10.6" }
++mime_guess = "2"
++notify-debouncer-full = "0.7"
++num_enum = "0.7"
++ordermap = { version = "1.2", features = ["serde"] }
++recently-used-xbel = "1.2"
++rust-embed = { version = "8", features = ["debug-embed"] }
++shlex = "1.3"
++slotmap = "1.1"
++tracing-subscriber = { version = "0.3", features = ["env-filter"] }
++trash = "5.2.6"
+ indexmap = { version = "2.14.0", features = ["serde"] }
+ iota = "0.2.3"
+ itertools = "0.14"
+@@ -203,6 +333,7 @@ range-alloc = "0.1.5"
+ # NOTE: Use caution when updating to a new major version of `rapidhash` as this may cause hash
+ # values to change. We rely on this crate for stable hashes.
+ rapidhash = { version = "1.4.0", features = ["unsafe"] }
++raw-window-handle = "0.6"
+ rayon = "1.12.0"
+ ref-cast = "1.0.26"
+ regex = "1.13.1"
+@@ -237,6 +368,7 @@ serde_repr = "0.1.21"
+ sha1 = "0.11.0"
+ sha1-0_10 = { package = "sha1", version = "0.10.7" }
+ sha2 = "0.11.0"
++softbuffer = { version = "0.4", default-features = false }
+ sha2-0_10 = { package = "sha2", version = "0.10.9" }
+ # TODO(https://fxbug.dev/385403698): add a visibility allowlist to prevent unintended usage when
+ # targetting fuchsia.
+@@ -256,6 +388,10 @@ termion = "4.0.6"
+ test-case = "3.3.1"
+ textwrap = { version = "0.16.2", default-features = false }
+ thiserror = "2.0.21"
++# Pinned to 0.11 to match what iced_tiny_skia 0.14 depends on. Bumping
++# to 0.12 fragments the dep graph and breaks
++# `iced_tiny_skia::Renderer::draw` (which expects 0.11's `PixmapMut`).
++tiny-skia = "0.11"
+ tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+ toml = "1.1.6"
+ toml_edit = "0.24.0"
+@@ -334,6 +470,22 @@ sec1-0_7_3 = { package = "sec1", version = "0.7.3", features = ["alloc", "der",
+ spki = { version = "0.8.0", features = ["alloc"] }
+ spki-0_7_3 = { package = "spki", version = "0.7.3", features = ["alloc"] }
+ tokio = { version = "=1.53.1", default-features = false }
++# Camellia B36: winit_fuchsia_runtime installs window_clipboard's Fuchsia
++# backend (the fork's platform/fuchsia.rs); the same git source libcosmic's
++# iced uses, so the [patch] below maps it onto the fork. Named here only so
++# gnaw emits its group.
++window_clipboard = { git = "https://github.com/pop-os/window_clipboard.git", tag = "sctk-0.20" }
++# Camellia S4: camellia_mime sniffs a file's type by its magic bytes when the
++# name says nothing. Already built for cosmic-files (recently-used-xbel).
++infer = "0.16"
++# Camellia S3.6: cosmic-edit watches its open files with notify directly
++# (cosmic-files reaches it through notify-debouncer-full); as the host entry.
++notify = { version = "8.2.0", default-features = false, features = ["macos_fsevent"] }
++# Camellia S3.1: cosmic-files (archives, operation thread count) on Fuchsia;
++# the host section below declares the same versions.
++num_cpus = "1.17.0"
++tar = "0.4.46"
++zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2", "aes-crypto"] }
+ trust-dns-proto = { version = "0.22.0", default-features = false, features = ["testing"] }
+ trust-dns-resolver = { version = "0.22.0", default-features = false, features = ["testing"] }
+ ttf-parser = "0.25.1"
+@@ -387,7 +539,7 @@ term_grid = "0.2.0"
+ tokio = { version = "=1.53.1", default-features = false }
+ tokio-stream = "0.1.19"
+ xattr = "1.6.1"
+-zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2"] }
++zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2", "aes-crypto"] }
+ # keep-sorted end
+ 
+ # For crates we don't want to vendor, follow instructions at
+@@ -454,6 +606,8 @@ wasm-bindgen-125 = { package = "wasm-bindgen", path = "empty/wasm-bindgen-125" }
+ winapi = { path = "empty/winapi" }
+ winapi-util = { path = "empty/winapi-util" }
+ windows-0_61_3 = { package = "windows", path = "empty/windows-0.61.3" }
++windows-0_62_1 = { package = "windows", path = "empty/windows-0.62.1" }
++windows-core-0_61_2 = { package = "windows-core", path = "empty/windows-core-0.61.2" }
+ windows-core-0_62_2 = { package = "windows-core", path = "empty/windows-core-0.62.2" }
+ windows-link-0_2_1 = { package = "windows-link", path = "empty/windows-link-0.2.1" }
+ windows-sys-0_52_0 = { package = "windows-sys", path = "empty/windows-sys-0.52.0" }
+@@ -488,6 +642,11 @@ prettytable-rs = { path = "forks/prettytable-rs" }
+ #pulldown-cmark = { path = "forks/pulldown-cmark" }
+ # Fork of `rapidhash` has quality benchmarks removed; see forks/rapidhash-1.4.0/README.fuchsia.
+ rapidhash = { path = "forks/rapidhash-1.4.0" }
++# Fork of `raw-window-handle` adds a Fuchsia variant; see forks/raw-window-handle/README.fuchsia.
++raw-window-handle = { path = "forks/raw-window-handle" }
++# Fork of `softbuffer` adds a Fuchsia backend (callback-driven, no FIDL deps); see forks/softbuffer/README.fuchsia.
++softbuffer = { path = "forks/softbuffer" }
++winit = { path = "forks/winit_cosmic/winit" }
+ semver = { path = "forks/semver-1.0.28" }
+ tokio = { path = "forks/tokio-1.53.1" }
+ tracing-core = { path = "forks/tracing-core" }
+@@ -499,12 +658,74 @@ valico = { path = "forks/valico-4.0.0" }
+ vt100 = { path = "forks/vt100-0.16.2" }
+ zeroize = { path = "forks/zeroize" }
+ zstd-sys = { path = "forks/zstd-sys" }
++iced = { path = "forks/libcosmic/iced" }
++iced_accessibility = { path = "forks/libcosmic/iced/accessibility" }
++iced_core = { path = "forks/libcosmic/iced/core" }
++iced_futures = { path = "forks/libcosmic/iced/futures" }
++iced_graphics = { path = "forks/libcosmic/iced/graphics" }
++iced_program = { path = "forks/libcosmic/iced/program" }
++iced_renderer = { path = "forks/libcosmic/iced/renderer" }
++iced_runtime = { path = "forks/libcosmic/iced/runtime" }
++iced_tiny_skia = { path = "forks/libcosmic/iced/tiny_skia" }
++iced_widget = { path = "forks/libcosmic/iced/widget" }
++iced_wgpu = { path = "forks/libcosmic/iced/wgpu" }
++iced_winit = { path = "forks/libcosmic/iced/winit" }
++# Camellia S3.1: `impl AsRawFd` gated off on Fuchsia (poll(2) backend); see README.fuchsia.
++compio-driver = { path = "forks/compio-driver-0.11.4" }
++compio-runtime = { path = "forks/compio-runtime-0.11.0" }
++# Camellia S3.6: syntect without Oniguruma; see README.fuchsia.
++cosmic-text = { path = "forks/cosmic-text-0.19.0" }
++# Camellia S6b: recents under $XDG_DATA_HOME; see README.fuchsia.
++recently-used-xbel = { path = "forks/recently-used-xbel-1.2.0" }
+ # keep-sorted end
+ 
+ ### Mirrors: forked crates managed as separate git repos
+ # keep-sorted start
+ # keep-sorted end
+ 
++# Carmine: pop-os/softbuffer cosmic-4.0 fork carries a Fuchsia backend
++# (callback-driven, no FIDL deps) — same architecture as the upstream
++# softbuffer fork above. Used by libcosmic's vendored pop-os/iced 0.14,
++# which depends on softbuffer via the cosmic-4.0 git tag. See
++# forks/softbuffer_cosmic/README.fuchsia and
++# //src/camellia/LIBCOSMIC_FUCHSIA_PLAN.md.
++[patch."https://github.com/pop-os/softbuffer"]
++softbuffer = { path = "forks/softbuffer_cosmic" }
++
++# Carmine: libcosmic (COSMIC Epoch 1.11.0; S3.0) redirected to the local fork. The
++# fork carries the pop-os/iced submodule inline, so iced_* resolve as path deps
++# within it (no separate iced patch needed). See forks/libcosmic and D.3.
++[patch."https://github.com/pop-os/libcosmic"]
++libcosmic = { path = "forks/libcosmic" }
++cosmic-theme = { path = "forks/libcosmic/cosmic-theme" }
++
++# Carmine: pop-os/winit cosmic-0.14 fork adds the winit-fuchsia backend. iced
++# declares both `winit` and `winit-core` from this git source. See
++# forks/winit_cosmic and //src/camellia/LIBCOSMIC_FUCHSIA_PLAN.md (Phase D.2.a).
++[patch."https://github.com/pop-os/winit.git"]
++winit = { path = "forks/winit_cosmic/winit" }
++winit-core = { path = "forks/winit_cosmic/winit-core" }
++
++# Carmine: pop-os/window_clipboard (tag sctk-0.20) — unconditional dep of
++# iced_winit. Forked to add no-op Fuchsia backends (clipboard/dnd are
++# Linux/x11/wayland-only upstream). The repo provides window_clipboard, dnd,
++# and mime. See forks/window_clipboard_cosmic.
++[patch."https://github.com/pop-os/window_clipboard.git"]
++window_clipboard = { path = "forks/window_clipboard_cosmic" }
++dnd = { path = "forks/window_clipboard_cosmic/dnd" }
++mime = { path = "forks/window_clipboard_cosmic/mime" }
++
++# Carmine: atomicwrites — unconditional dep of cosmic-config (jackpot51 git
++# fork). Vendored as-is; if rustix-fs doesn't build for the Fuchsia target a
++# std::fs Fuchsia arm will be added. See forks/atomicwrites_cosmic.
++[patch."https://github.com/jackpot51/rust-atomicwrites"]
++atomicwrites = { path = "forks/atomicwrites_cosmic" }
++
++# Camellia S3.6: cosmic-edit's syntax themes, without the build script;
++# see forks/cosmic-syntax-theme/README.fuchsia.
++[patch."https://github.com/pop-os/cosmic-syntax-theme.git"]
++cosmic-syntax-theme = { path = "forks/cosmic-syntax-theme" }
++
+ #################################################################################
+ ###                            Cargo GNaw Configs                             ###
+ ###                                                                           ###
+@@ -601,6 +822,221 @@ configs = [
+   "//third_party/rust_crates/configs/balanced:optimize_moderate"
+ ]
+ 
++# Carmine: empty sections skip cargo-gnaw's build-script auto-compile for
++# transitively-vendored crates from the libcosmic graph whose deps' Cargo.lock
++# files don't match the workspace lock. These crates are pulled by
++# unenabled optional features so the missing build-script cfgs are harmless.
++[gn.package.borsh."1.8.1"]
++[gn.package.iced."0.14.0"]
++[gn.package.mime_guess."2.0.5"]
++env_vars = [ "MIME_TYPES_GENERATED_PATH=../../../compat/mime_guess/mime_types_generated.rs" ]
++[gn.package.portable-atomic."1.14.0"]
++[gn.package.portable-atomic-util."0.2.4"]
++[gn.package.proc-macro2-diagnostics."0.10.1"]
++# Carmine: both rustix versions select their syscall backend via bare
++# `cfg(libc)` / `cfg(linux_raw)` (lib.rs `#[cfg_attr(libc, path=...)] mod backend`).
++# Those cfgs are normally emitted by rustix's build.rs, but the Fuchsia hermetic
++# build never runs build scripts and these empty gn.package sections suppress
++# cargo-gnaw's auto-generation, so without help neither cfg is set and the backend
++# module has no path (E0583). The libcosmic graph is the first consumer to compile
++# rustix for the Fuchsia toolchain. Force the portable libc backend: for the
++# Fuchsia target rustix's own build.rs would pick libc anyway (target_os != linux),
++# the libc-backend deps (errno/libc) are already wired, and libc also compiles on
++# the x64 host.
++[gn.package.rustix."0.38.44"]
++rustflags = [ "--cfg=libc" ]
++[gn.package.typeid."1.0.3"]
++# Carmine: uncased's build.rs emits `cargo:rustc-cfg=const_fn_transmute` for rustc
++# >= 1.56, which makes `UncasedStr::new` a `const fn` (src/borrowed.rs:60). The
++# Fuchsia hermetic build runs no build script, so without this `new` stays non-const
++# (the `cfg(not(const_fn_transmute))` arm) and csscolorparser (pulled by the cosmic
++# color stack) fails its `static` phf maps with E0015. Inject the cfg.
++# NOTE: uncased 0.9.10 needs `--cfg=const_fn_transmute` (else csscolorparser's
++# phf maps fail E0015). Camellia used to declare that [gn.package] section here;
++# as of the 2026-09-20 Fuchsia uptake upstream declares an identical one, and a
++# second copy is a hard TOML error ("Cannot declare ... twice").
++
++# Carmine fork crates with build scripts. Their build.rs still runs at fx build
++# time; these empty sections only skip cargo-gnaw's pre-flight cargo-check pass
++# (which fails because the libcosmic fork's path-workspace can't be `cargo
++# check`-ed standalone against the global vendor dir — many of its members'
++# optional deps aren't vendored for the Fuchsia-only build).
++[gn.package.libcosmic."1.0.0"]
++# Carmine/Fuchsia: the hermetic build runs no build scripts and provides no
++# Cargo-set env vars, so inject the two the libcosmic source assumes at compile
++# time:
++#  - OUT_DIR: src/widget/icon/bundle.rs does
++#    include!(concat!(env!("OUT_DIR"), "/bundled_icons.rs")). include! resolves
++#    relative to bundle.rs (forks/libcosmic/src/widget/icon/), so five `..`
++#    reach third_party/rust_crates, then compat/libcosmic holds our hand-placed
++#    empty ICONS map (matching build.rs's target_os="fuchsia" branch).
++#  - CARGO_MANIFEST_DIR: src/localize.rs's i18n-embed proc-macros (RustEmbed
++#    #[folder="i18n/"], fluent_language_loader!, fl!) read i18n.toml / Cargo.toml
++#    / i18n/*.ftl relative to it. The macro runs at the rustc cwd (the build out
++#    dir), so two `..` reach $FUCHSIA, then the fork path.
++#  - CARGO_PKG_NAME: i18n_embed_fl's fl!() uses it as the fluent domain, i.e. the
++#    FTL filename i18n/<fallback>/<name>.ftl. The fork ships i18n/en/libcosmic.ftl
++#    (i18n.toml: fallback_language="en"), so it must be "libcosmic".
++#  - CARGO_PKG_VERSION: read via env!() by the `about` widget.
++env_vars = [
++  "OUT_DIR=../../../../../compat/libcosmic",
++  "CARGO_MANIFEST_DIR=../../third_party/rust_crates/forks/libcosmic",
++  "CARGO_PKG_NAME=libcosmic",
++  "CARGO_PKG_VERSION=1.0.0",
++]
++[gn.package.iced_core."0.14.0"]
++[gn.package.iced_runtime."0.14.0"]
++[gn.package.iced_widget."0.14.2"]
++[gn.package.iced_winit."0.14.0"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.softbuffer."0.4.1"]
++visibility = [
++  "//src/camellia/*",
++  "//third_party/rust_crates:*",
++]
++# Carmine: winit's build.rs only sets `cfg_aliases!` (fuchsia_platform =
++# target_os="fuchsia", etc.) consumed by src/platform_impl/mod.rs to pick the
++# per-OS backend crate. The Fuchsia hermetic build runs no build script, so
++# `fuchsia_platform` is unset and platform_impl/mod.rs hits its
++# `compile_error!("...not supported by winit")`. Inject the cfg so the router
++# selects `winit_fuchsia`; also supply CARGO_PKG_VERSION (winit reads it via env!()).
++# Camellia W0b (Epic W): wgpu's build scripts are cfg_aliases! only, and they
++# turn the Vulkan backend on for Windows/Linux/Android alone. The hermetic
++# build runs no build script, so the aliases a Fuchsia Vulkan build needs are
++# set here, by hand, from each crate's build.rs (re-check on any wgpu bump).
++[gn.package.wgpu."28.0.0"]
++# document_features! reads the manifest at compile time.
++env_vars = [ "CARGO_MANIFEST_DIR=../../third_party/rust_crates/vendor/wgpu-28.0.0" ]
++rustflags = [ "--cfg=native", "--cfg=send_sync", "--cfg=vulkan", "--cfg=wgpu_core", "--cfg=supports_64bit_atomics", "--cfg=std" ]
++[gn.package.wgpu-core."28.0.1"]
++env_vars = [ "CARGO_MANIFEST_DIR=../../third_party/rust_crates/vendor/wgpu-core-28.0.1" ]
++rustflags = [ "--cfg=send_sync", "--cfg=vulkan", "--cfg=supports_64bit_atomics" ]
++[gn.package.wgpu-hal."28.0.1"]
++rustflags = [ "--cfg=native", "--cfg=send_sync", "--cfg=vulkan", "--cfg=any_backend", "--cfg=supports_64bit_atomics", "--cfg=supports_ptr_atomics" ]
++# naga: wgsl-in (iced's shaders) and spv-out (the Vulkan backend).
++[gn.package.naga."28.0.0"]
++rustflags = [ "--cfg=spv_out", "--cfg=std" ]
++# iced_wgpu's build.rs sets only platform aliases (wayland/x11), none of
++# which apply on Fuchsia.
++[gn.package.iced_wgpu."0.14.0"]
++# Camellia W3a (Epic W): the gpu builds of iced_renderer, iced_widget, iced
++# and libcosmic (//src/camellia/render, generated by
++# //src/camellia/tools/gen_render_variants.py) depend on these crates, which
++# have no public group; this widens their targets' visibility to that
++# directory and nothing else.
++[gn.package.dnd."0.1.0"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.ouroboros."0.18.5"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.window_clipboard."0.4.1"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.iced_program."0.14.0"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.mime."0.1.0"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.auto_enums."0.8.10"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.cosmic-config."1.0.0"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.css-color."0.2.8"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.derive_setters."0.1.9"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.enumflags2."0.7.12"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.float-cmp."0.10.0"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.phf."0.13.1"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.roxmltree."0.20.0"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.taffy."0.9.2"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++[gn.package.winit."0.31.0-beta.2"]
++rustflags = [ "--cfg=fuchsia_platform" ]
++env_vars = [ "CARGO_PKG_VERSION=0.31.0-beta.2" ]
++
++# Carmine: more empty sections for graph-newly-pulled crates whose
++# vendored Cargo.lock files disagree with the workspace vendor.
++# Camellia S3.6: the themes cosmic-syntax-theme's build.rs would render, checked
++# in (compat/cosmic-syntax-theme/README.md); include! resolves from src/.
++[gn.package.cosmic-syntax-theme."0.1.0"]
++env_vars = [ "OUT_DIR=../../../compat/cosmic-syntax-theme" ]
++# Camellia S3.6: two-face's acknowledgement module reads the Cargo-set version.
++[gn.package.two-face."0.4.5"]
++env_vars = [ "CARGO_PKG_VERSION=0.4.5" ]
++[gn.package.palette."0.7.7"]
++visibility = [ "//third_party/rust_crates:*", "//src/camellia/render/*" ]
++# Carmine: palette's build script generates $OUT_DIR/named.rs from
++# build/svg_colors.txt (148 SVG color consts + a phf `COLORS` map). Fuchsia's
++# hermetic build does not run build scripts, so OUT_DIR points at a checked-in
++# pre-generated copy (same pattern as serde/crc/thiserror). The compat copy was
++# produced by replicating palette-0.7.6/build/named.rs over build/svg_colors.txt.
++env_vars = [ "OUT_DIR=../../../compat/palette" ]
++
++# Carmine: keyboard-types uses env!("CARGO_PKG_VERSION") in its source; cargo-gnaw
++# does not set the CARGO_PKG_* vars unless asked, so provide it explicitly (same
++# pattern as getrandom/basic-toml below).
++[gn.package.keyboard-types."0.8.3"]
++env_vars = [ "CARGO_PKG_VERSION=0.8.3" ]
++
++[gn.package.objc-sys."0.3.5"]
++# macOS-only ObjC bindings, pulled in via softbuffer's macOS backend.
++# Build script only sets cfg flags; not relevant on Fuchsia.
++
++[gn.package.slotmap."1.1.1"]
++# Used by iced_core. Build script optionally enables `unstable_specialization`
++# via a fxhash dev-dep that we don't vendor; the default build path doesn't
++# need it.
++
++[gn.package.softbuffer."0.4.6"]
++# Build script detects platform features at compile time; on Fuchsia we
++# replace softbuffer's platform backends with our own Fuchsia backend
++# (see forks/softbuffer), so the build script is irrelevant.
++
++# Windows-only platform stubs pulled in via softbuffer's Windows backend.
++# Build scripts only emit a rustc-link-search for native Windows libs;
++# on Fuchsia they're never compiled.
++[gn.package.windows_aarch64_gnullvm."0.48.5"]
++[gn.package.windows_aarch64_gnullvm."0.52.6"]
++[gn.package.windows_aarch64_msvc."0.48.5"]
++[gn.package.windows_aarch64_msvc."0.52.6"]
++[gn.package.windows_i686_gnu."0.48.5"]
++[gn.package.windows_i686_gnu."0.52.6"]
++[gn.package.windows_i686_gnullvm."0.52.6"]
++[gn.package.windows_i686_msvc."0.48.5"]
++[gn.package.windows_i686_msvc."0.52.6"]
++[gn.package.windows_x86_64_gnu."0.48.5"]
++[gn.package.windows_x86_64_gnu."0.52.6"]
++[gn.package.windows_x86_64_gnullvm."0.48.5"]
++[gn.package.windows_x86_64_gnullvm."0.52.6"]
++[gn.package.windows_x86_64_msvc."0.48.5"]
++[gn.package.windows_x86_64_msvc."0.52.6"]
++
++[gn.package.winit-fuchsia."0.31.0-beta.2"]
++visibility = [
++  "//src/camellia/*",
++  "//third_party/rust_crates:*",
++]
++
++[gn.package.winit-core."0.31.0-beta.2"]
++visibility = [
++  "//src/camellia/*",
++  "//third_party/rust_crates:*",
++]
++
++[gn.package.dpi."0.1.2"]
++visibility = [
++  "//src/camellia/*",
++  "//third_party/rust_crates:*",
++]
++
++[gn.package.smol_str."0.3.2"]
++visibility = [
++  "//src/camellia/*",
++  "//third_party/rust_crates:*",
++]
++
+ [gn.package.basic-toml."0.1.10"]
+ env_vars = [
+   "CARGO_PKG_VERSION_MAJOR=0",
+@@ -627,8 +1063,13 @@ existing_gn_target = "//third_party/boringssl/rust:bssl-macros"
+ existing_gn_target = "//third_party/boringssl/rust:bssl-sys"
+ 
+ # The unicode feature is excluded so we don't need to spend time auditing it.
++# Camellia S3.6: cosmic-edit's project search (grep-cli, grep-regex,
++# grep-printer) takes bstr's defaults. `unicode` is grapheme/word/sentence
++# segmentation over regex-automata DFAs (serialized tables in src/unicode/fsm;
++# its unsafe is `to_str_unchecked` on slices a DFA matched as UTF-8, and
++# the DFAs' deserialization); reviewed locally.
+ [gn.package.bstr."1.13.1"]
+-reviewed_features = [ "std", "alloc" ]
++reviewed_features = [ "std", "alloc", "default", "unicode" ]
+ 
+ [gn.package.camino."1.2.6"]
+ rustflags = [
+@@ -784,6 +1225,36 @@ rustflags = [
+ 
+ [gn.package.icu_properties_data."2.3.0"]
+ 
++# Camellia S3.1 (cosmic-files). The ICU4X data crates' build scripts only set
++# `icu4x_custom_data` when ICU4X_DATA_DIR is in the environment; it is not.
++[gn.package.icu_calendar_data."2.3.0"]
++[gn.package.icu_casemap_data."2.3.0"]
++[gn.package.icu_collator_data."2.3.0"]
++[gn.package.icu_datetime_data."2.3.0"]
++[gn.package.icu_decimal_data."2.3.0"]
++[gn.package.icu_experimental_data."0.6.0"]
++[gn.package.icu_list_data."2.3.0"]
++[gn.package.icu_locale_fallback_data."2.3.0"]
++[gn.package.icu_locale_data."2.3.0"]
++[gn.package.icu_plurals_data."2.3.0"]
++[gn.package.icu_segmenter_data."2.3.0"]
++[gn.package.icu_time_data."2.3.1"]
++# md-5 0.10 for cosmic-files (the tree's direct md-5 is 0.11); a distinct
++# group name, as sha1 0.10 has, or gnaw emits a second group("md-5").
++[gn.package.md-5."0.10.6"]
++group_name = "md-5-0.10"
++# compio-driver's cfg_aliases build script: of its aliases only `datasync`
++# holds on Fuchsia (io_uring, aio, fusion, linux_all, gnulinux do not).
++[gn.package.compio-driver."0.11.4"]
++rustflags = ["--cfg=datasync"]
++# compio-fs's aliases (noctime, solarish, gnulinux, linux_all): none holds on Fuchsia.
++[gn.package.compio-fs."0.11.0"]
++# macOS only (trash's macOS backend); the build script sets Apple ABI cfgs.
++[gn.package.objc2."0.6.5"]
++# S3.6: cosmic-text's `vi`. The build script sets RUSTC_IS_<channel> cfgs the
++# source never reads.
++[gn.package.cosmic_undo_2."0.2.0"]
++
+ [gn.package.indexmap."1.9.2"]
+ rustflags = ["--cfg=has_std"]
+ 
+@@ -1210,8 +1681,37 @@ visibility = [
+   ":loom-v0_7_2.aux.deps.deps",
+   ":loom-v0_7_2.aux.deps.transdeps",
+   ":loom-v0_7_2.actual.rust_compilation_deps",
++  # Carmine: wayland-backend transitively appears in the libcosmic graph via
++  # iced_winit's wayland optional dep. Wayland is not enabled in the Fuchsia
++  # build so the dep never compiles, but GN still validates visibility.
++  ":wayland-backend-v0_3_15.actual",
++  ":wayland-backend-v0_3_15.rustdoc",
++  ":wayland-backend-v0_3_15.aux.deps.deps",
++  ":wayland-backend-v0_3_15.aux.deps.transdeps",
++  ":wayland-backend-v0_3_15.actual.rust_compilation_deps",
++  ":wayland-backend-v0_3_16.actual",
++  ":wayland-backend-v0_3_16.rustdoc",
++  ":wayland-backend-v0_3_16.aux.deps.deps",
++  ":wayland-backend-v0_3_16.aux.deps.transdeps",
++  ":wayland-backend-v0_3_16.actual.rust_compilation_deps",
++  # Camellia S3.1: compio-runtime (cosmic-files' file operations) keeps its
++  # thread-local runtime in scoped-tls. Unlike wayland-backend this one is
++  # built and linked on Fuchsia, so camellia_files carries the
++  # non_production_tag: fine for workbench_eng, a blocker for a production
++  # product until scoped-tls is reviewed or compio replaced
++  # (documentation/tech_debt.md).
++  ":compio-runtime-v0_11_0.actual",
++  ":compio-runtime-v0_11_0.rustdoc",
++  ":compio-runtime-v0_11_0.aux.deps.deps",
++  ":compio-runtime-v0_11_0.aux.deps.transdeps",
++  ":compio-runtime-v0_11_0.actual.rust_compilation_deps",
+ ]
+-testonly = true
++# Carmine: testonly removed because wayland-backend (a non-testonly transitive
++# dep from libcosmic's iced graph) declares scoped-tls as a dep. The original
++# safety-review concern (production use of scoped-tls) is preserved in spirit
++# — wayland-backend's scoped-tls usage is phantom (wayland feature off on
++# Fuchsia, so the code path never compiles).
++# testonly = true
+ 
+ [gn.package.sec1."0.7.3"]
+ groups = [
+@@ -1265,7 +1765,8 @@ groups = [
+ group_visibility = { import = "//third_party/rust_crates/visibility.gni", variable = "sha1_visibility" }
+ 
+ [gn.package.sha2."0.10.9"]
+-groups = [ { name = "sha2-0.10", visibility = [ ":*", "//src/microfuchsia/tee/runtime/api_impl:*", "//vendor/*" ] } ]
++# Camellia S3.1: //src/camellia/* for cosmic-files (thumbnail cache keys).
++groups = [ { name = "sha2-0.10", visibility = [ ":*", "//src/camellia/*", "//src/microfuchsia/tee/runtime/api_impl:*", "//vendor/*" ] } ]
+ 
+ [gn.package.signal-hook."0.3.18"]
+ rustflags = []
+@@ -1396,6 +1897,15 @@ rustflags = [
+   "--cfg=tokio_unstable",
+ ]
+ 
++# Camellia S3.5: `tokio::fs` on Fuchsia. A COSMIC app opens what its file
++# dialog returns with it (libcosmic's examples/open-dialog does); it is
++# std::fs on tokio's blocking pool, which `rt` already builds.
++# s3_file_chooser.md section 4.13.
++[gn.package.tokio."1.53.1".platform."cfg(target_os = \"fuchsia\")"]
++rustflags = [
++  "--cfg=feature=\\\"fs\\\"",
++]
++
+ [gn.package.tracing-mutex."0.3.3"]
+ rustflags = [
+   # Our toolchain comes from nightly and has this type available.

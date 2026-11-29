@@ -1,0 +1,94 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+import("//src/camellia/render/render_backend.gni")
+
+# W5 (documentation/w0_w3a_wgpu_backend.md §13): cpu+gpu -- the GPU first,
+# tiny-skia if no Vulkan device can be opened at start.
+camellia_cosmic_stack("cosmic") {
+  render_backend = "cpu_gpu"
+}
+
+rustc_binary("camellia_settings_app_bin") {
+  # W5: never the cpu stack as well (render_backend.gni).
+  assert_no_deps = camellia_cpu_stack_targets
+  edition = "2024"
+  source_root = "src/main.rs"
+  with_unit_tests = true
+  sources = [
+    # U6: the settings service's machine-wide keys, one list for both.
+    "../camellia_settings/src/machine_keys.rs",
+    "src/accounts.rs",
+    "src/appearance_page.rs",
+    "src/apps.rs",
+    "src/client.rs",
+    "src/display_page.rs",
+    "src/dock_panel_page.rs",
+    "src/drafts.rs",
+    "src/fonts.rs",
+    "src/fonts_page.rs",
+    "src/input_page.rs",
+    "src/keybindings.rs",
+    "src/keyboard_page.rs",
+    "src/labels.rs",
+    "src/layout_names.rs",
+    "src/main.rs",
+    "src/page_common.rs",
+    "src/pages.rs",
+    "src/panel_applets.rs",
+    "src/schema.rs",
+    "src/theme_edit.rs",
+    "src/wallpaper_page.rs",
+  ]
+
+  # The schema and the keybinding editor are tested against the provider's
+  # packaged defaults, so a WM key nobody taught the UI fails here.
+  inputs = [
+    # F9: the panel's applet catalogue, which the Applets section names.
+    "//src/camellia/camellia_panel/src/applets.rs",
+    "//src/camellia/camellia_settings/data/defaults.ron",
+    "//src/camellia/camellia_wm/src/layout_data/generated.rs",
+  ]
+  deps = [
+    # W5: drawn with wgpu, falling back to tiny-skia (cpu+gpu).
+    ":cosmic",
+    "//sdk/fidl/fuchsia.fonts:fuchsia.fonts_rust",
+    "//sdk/fidl/fuchsia.fonts.experimental:fuchsia.fonts.experimental_rust",
+    "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/camellia_apps:camellia_apps_cpu_gpu",
+    "//src/camellia/camellia_fonts",
+    "//src/camellia/camellia_session_client",
+    "//src/camellia/camellia_wallpapers",
+    "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
+    "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+    "//src/camellia/fidl/camellia.files:camellia.files_rust",
+    "//src/camellia/fidl/camellia.fonts:camellia.fonts_rust",
+    "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:cosmic-theme",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:ron",
+  ]
+}
+
+fuchsia_component("camellia_settings_app_component") {
+  component_name = "camellia_settings_app"
+  manifest = "meta/camellia_settings_app.cml"
+  deps = [ ":camellia_settings_app_bin" ]
+}
+
+fuchsia_package("camellia_settings_app") {
+  package_name = "camellia_settings_app"
+  deps = [ ":camellia_settings_app_component" ]
+}
+
+fuchsia_unittest_package("camellia_settings_app_tests") {
+  deps = [ ":camellia_settings_app_bin_test" ]
+}

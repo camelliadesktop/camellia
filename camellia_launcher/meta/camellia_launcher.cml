@@ -1,0 +1,85 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// E4: the launcher. A toggleable overlay shell surface the window manager
+// launches into its `shell` collection from the `launcher` section of the
+// configuration. Every capability here is offered to `#shell` already
+// (the library since E4 itself); this manifest adds no route.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_launcher_bin",
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        // B36: cut, copy and paste (b36_clipboard.md).
+        {
+            protocol: [ "camellia.clipboard.Clipboard" ],
+            availability: "optional",
+        },
+        {
+            protocol: [
+                "camellia.apps.Launcher",
+                "camellia.settings.Theme",
+
+                // `WatchWindows` (activate a running app), `Activate`,
+                // `OpenSettings`, and hiding itself after a launch.
+                "camellia.window.WindowManager",
+
+                // `SetShellSize`, `WatchScale`, `WatchShellVisible`.
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+
+                // The keys the window manager forwards while the launcher
+                // is shown (the shell keyboard grab).
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+
+        // The app library, by hanging get, and the `launcher` config section.
+        {
+            protocol: [
+                "camellia.settings.Config",
+                "camellia.settings.Library",
+            ],
+            availability: "optional",
+        },
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+        {
+            // P1: the applications' own icons (/app_icons/<app id>.svg);
+            // without them, the fallback names are drawn.
+            directory: "app_icons",
+            rights: [ "r*" ],
+            path: "/app_icons",
+            availability: "optional",
+        },
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

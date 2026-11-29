@@ -1,0 +1,62 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+# G5: the wallpaper layer, a shell surface in the `background` band.
+rustc_binary("bin") {
+  output_name = "camellia_bg"
+  edition = "2024"
+  with_unit_tests = true
+
+  deps = [
+    "//sdk/fidl/fuchsia.images2:fuchsia.images2_rust",
+    "//sdk/fidl/fuchsia.math:fuchsia.math_rust",
+    "//sdk/fidl/fuchsia.ui.app:fuchsia.ui.app_rust",
+    "//sdk/fidl/fuchsia.ui.composition:fuchsia.ui.composition_rust",
+    "//sdk/fidl/fuchsia.ui.views:fuchsia.ui.views_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/camellia_wallpapers",
+    "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
+    "//src/lib/diagnostics/inspect/runtime/rust",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/mapped-vmo",
+    "//src/lib/ui/fuchsia-framebuffer",
+    "//src/lib/ui/fuchsia-scenic",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:image",
+    "//third_party/rust_crates:log",
+  ]
+
+  sources = [
+    "src/main.rs",
+    "src/picture.rs",
+  ]
+}
+
+fuchsia_component("component") {
+  manifest = "meta/camellia_bg.cml"
+  component_name = "camellia_bg"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_bg_pkg") {
+  package_name = "camellia_bg"
+  deps = [ ":component" ]
+}
+
+# K9: the unit tests, with the bundled set packaged beside them at the path
+# the component reads it from, so every shipped file is decoded once.
+fuchsia_unittest_package("camellia_bg_tests") {
+  deps = [
+    ":bin_test",
+    "//src/camellia/camellia_wallpapers:camellia_wallpapers_resources",
+  ]
+}

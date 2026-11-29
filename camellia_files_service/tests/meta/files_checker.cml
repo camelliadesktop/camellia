@@ -1,0 +1,46 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// S2 test: a fake app host that uses the documents it is given and reports.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/files-checker",
+    },
+    capabilities: [
+        { protocol: "camellia.apps.Launcher" },
+        {
+            directory: "reports",
+            rights: [ "r*" ],
+            path: "/reports",
+        },
+        {
+            // U4: stands in for the user's volume.
+            directory: "volume",
+            rights: [ "rw*" ],
+            path: "/volume",
+        },
+    ],
+    use: [
+        {
+            storage: "tmp",
+            path: "/tmp",
+        },
+    ],
+    expose: [
+        {
+            protocol: "camellia.apps.Launcher",
+            from: "self",
+        },
+        {
+            directory: "reports",
+            from: "self",
+        },
+        {
+            directory: "volume",
+            from: "self",
+        },
+    ],
+}

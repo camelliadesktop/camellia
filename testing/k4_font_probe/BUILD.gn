@@ -1,0 +1,57 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_test.gni")
+
+# K4 spike probe (documentation/k4_font_architecture.md §10). A throwaway,
+# testonly measurement harness: it packages the product's whole open-fonts
+# collection into its own /pkg/data/assets (the same blobs the platform font
+# server serves, so blobfs stores no second copy) and measures, in-process,
+# what a Camellia font provider and its clients would pay:
+#
+#   - how blob VMOs come back from GetBackingMemory (identity, COW, commit);
+#   - eager fontdb registration of the whole collection vs. lazy
+#     `push_face_info` registration with on-first-touch mapping;
+#   - which scripts render as tofu with today's K2 plan, with the whole
+#     collection, and with a Fuchsia-aware fallback list.
+#
+# Run: fx test k4_font_probe --output   (results are INFO log lines "K4|...")
+rustc_test("bin") {
+  name = "k4_font_probe"
+  edition = "2024"
+  testonly = true
+  source_root = "src/lib.rs"
+  sources = [ "src/lib.rs" ]
+  deps = [
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/camellia_fonts",
+    "//src/lib/fdio",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-fs",
+    "//third_party/rust_crates:cosmic-text",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_unittest_package("k4_font_probe") {
+  deps = [
+    ":bin",
+    "//src/fonts/collections:alegreya-local",
+    "//src/fonts/collections:cutive-mono-local",
+    "//src/fonts/collections:droid-sans-local",
+    "//src/fonts/collections:droid-serif-local",
+    "//src/fonts/collections:material-icons-local",
+    "//src/fonts/collections:noto-color-emoji-local",
+    "//src/fonts/collections:noto-sans-cjk-local",
+    "//src/fonts/collections:noto-sans-local",
+    "//src/fonts/collections:noto-serif-cjk-local",
+    "//src/fonts/collections:quintessential-local",
+    "//src/fonts/collections:roboto-local",
+    "//src/fonts/collections:roboto-mono-local",
+    "//src/fonts/collections:roboto-slab-local",
+    "//src/fonts/collections:short-stack-local",
+  ]
+}

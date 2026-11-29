@@ -1,0 +1,89 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// E3: the dock. A shell surface the window manager launches into its
+// `shell` collection from the `dock` section of the configuration. Every
+// capability here is already offered to `#shell` by E2/G5/E5, so this
+// manifest adds no route anywhere.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_dock_bin",
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        {
+            protocol: [
+                // Launching a favourite that is not running (P1a §9).
+                "camellia.apps.Launcher",
+
+                // G3: the theme, fed to libcosmic by the runtime.
+                "camellia.settings.Theme",
+
+                // E0's privileged surface: `WatchWindows` and the verbs a
+                // click sends. The privilege is the collection: only
+                // `#shell` is offered this.
+                "camellia.window.WindowManager",
+
+                // E0's self-request surface: `SetShellSize` (the pill's
+                // content size), `WatchScale` (G1) and `CreatePopup` (the
+                // hover label and the context menu).
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+
+        // The `dock` section (look) and, since E4, the app library (the
+        // favourites), both by hanging get. Optional: without them the dock
+        // shows the launcher button alone.
+        {
+            protocol: [
+                "camellia.settings.Config",
+                "camellia.settings.Library",
+            ],
+            availability: "optional",
+        },
+
+        // K2: system fonts. Optional, as everywhere.
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+        {
+            // P1: the applications' own icons (/app_icons/<app id>.svg);
+            // without them, the fallback names are drawn.
+            directory: "app_icons",
+            rights: [ "r*" ],
+            path: "/app_icons",
+            availability: "optional",
+        },
+
+        // Shared bundled icons (libcosmic reads /icons/<name>.svg).
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

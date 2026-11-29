@@ -1,0 +1,33 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# P0 step 3: `store-ctl`, install, update and uninstall from `ffx` until the
+# Store app (P5).
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("bin") {
+  output_name = "store-ctl"
+  edition = "2024"
+  sources = [ "src/main.rs" ]
+  deps = [
+    "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+    "//src/camellia/fidl/camellia.files:camellia.files_rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+  ]
+}
+
+fuchsia_component("component") {
+  manifest = "meta/camellia_store_ctl.cml"
+  component_name = "camellia_store_ctl"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_store_ctl_pkg") {
+  package_name = "camellia_store_ctl"
+  deps = [ ":component" ]
+}

@@ -1,0 +1,19 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// F3: `power-ctl`, a simulated battery. Run with `ffx component explore
+// toolbox -l namespace --tools ...`: the simulator reaches the toolbox
+// only, and the tool runs in its namespace.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/power-ctl",
+    },
+    use: [
+        {
+            protocol: [ "fuchsia.power.battery.test.BatterySimulator" ],
+        },
+    ],
+}

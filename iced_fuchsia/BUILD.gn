@@ -1,0 +1,94 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+
+rustc_library("iced_fuchsia") {
+  edition = "2024"
+  with_unit_tests = true
+  source_root = "src/lib.rs"
+  sources = [
+    "src/compositor.rs",
+    "src/error.rs",
+    "src/event_loop.rs",
+    "src/fonts.rs",
+    "src/iced_input.rs",
+    "src/input.rs",
+    "src/lib.rs",
+    "src/program.rs",
+    "src/surface.rs",
+    "src/window.rs",
+  ]
+
+  # Mirror the FIDL + UI-helper deps that Carnelian uses in
+  # //src/lib/ui/carnelian/BUILD.gn. If a target is missing the symptom
+  # is usually an "unresolved import" rust-analyzer / rustc error.
+  deps = [
+    # FIDL bindings.
+    "//sdk/fidl/fuchsia.images2:fuchsia.images2_rust",
+    "//sdk/fidl/fuchsia.input:fuchsia.input_rust",
+    "//sdk/fidl/fuchsia.math:fuchsia.math_rust",
+    "//sdk/fidl/fuchsia.ui.app:fuchsia.ui.app_rust",
+    "//sdk/fidl/fuchsia.ui.composition:fuchsia.ui.composition_rust",
+    "//sdk/fidl/fuchsia.ui.input3:fuchsia.ui.input3_rust",
+    "//sdk/fidl/fuchsia.ui.pointer:fuchsia.ui.pointer_rust",
+    "//sdk/fidl/fuchsia.ui.views:fuchsia.ui.views_rust",
+    "//sdk/rust/zx",
+
+    # G1: camellia.window/WindowSelf.WatchScale -- the desktop's UI scale, and
+    # the declaration that this runtime scales its own content.
+    "//src/camellia/fidl/camellia.window:camellia.window_rust",
+
+    # Shared fuchsia.fonts.Provider client (ROADMAP_WM K2); feeds the same
+    # iced_graphics global font system the renderer shapes against.
+    "//src/camellia/camellia_fonts",
+    "//src/lib/diagnostics/inspect/rust",
+
+    # Async + components + FIDL runtime.
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+
+    # UI helpers that wrap raw FIDL.
+    "//src/camellia/camellia_coherency",
+    "//src/lib/mapped-vmo",
+    "//src/lib/ui/fuchsia-framebuffer",
+    "//src/lib/ui/fuchsia-scenic",
+    "//src/lib/ui/keymaps",
+
+    # Pixel buffer rasteriser.
+    "//third_party/rust_crates:tiny-skia",
+
+    # Window-handle vocabulary (Fuchsia variant added; see
+    # //third_party/rust_crates/forks/raw-window-handle/README.fuchsia).
+    "//third_party/rust_crates:raw-window-handle",
+
+    # softbuffer (Fuchsia backend added in the fork; see
+    # //third_party/rust_crates/forks/softbuffer/README.fuchsia). Camellia
+    # registers a present callback so iced_tiny_skia 0.14 can drive
+    # Flatland through softbuffer.
+    "//third_party/rust_crates:softbuffer",
+
+    # General Rust deps.
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:thiserror",
+
+    # iced 0.14 — vendored and wired through our softbuffer fork. Used
+    # via iced_runtime::program::State; iced_tiny_skia drives the
+    # softbuffer Fuchsia backend.
+    "//third_party/rust_crates:iced_core",
+    "//third_party/rust_crates:iced_graphics",
+    "//third_party/rust_crates:iced_runtime",
+    "//third_party/rust_crates:iced_tiny_skia",
+  ]
+}
+
+# B32: pure halves (stride arithmetic, the render gate, present pacing) are
+# unit-tested on device with `fx test iced_fuchsia_tests`.
+fuchsia_unittest_package("iced_fuchsia_tests") {
+  deps = [ ":iced_fuchsia_test" ]
+}

@@ -1,0 +1,378 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+/// G3 -- Camellia's settings and theme provider.
+///
+/// One library, occupying the budget slot the design once called
+/// `camellia.theme`: it carries the theme *and* every window-manager setting
+/// that used to live in `camellia.toml`, because both are "one writer, many
+/// watchers, push on change" and neither wants a file on the consumer's side.
+///
+/// Every `Watch` here is a hanging get with `camellia.window`'s contract: the
+/// first call on a connection answers immediately; each later call parks
+/// until the value changes; a second call while one is parked closes the
+/// channel. A `generation` rides every snapshot so a consumer that reconnects
+/// can tell "unchanged" from "changed while I was away".
+///
+/// Routing is the privilege boundary: the `Watch` protocols go to everything
+/// that draws, the `*Manager` protocols only to the settings application.
+library camellia.settings;
+
+using fuchsia.mem;
+
+/// The effective window-manager configuration: the provider's compiled-in
+/// defaults with the user's overrides merged over them.
+///
+/// The document is **RON text** in the buffer. Its schema is the window
+/// manager's own config model (`camellia_wm::AppConfig`), which is the one
+/// definition of it; the provider stores and merges documents without
+/// interpreting them, so a key the window manager does not know is ignored
+/// there rather than refused here.
+type ConfigSnapshot = resource table {
+    1: generation uint64;
+    2: config fuchsia.mem.Buffer;
+};
+
+/// Unprivileged. Routed to the window manager (and to any shell component
+/// that reads a settings section of its own, such as the dock's app list).
+@discoverable
+closed protocol Config {
+    strict Watch() -> (ConfigSnapshot);
+};
+
+/// Why a `ConfigManager.Set` was refused.
+type SetError = flexible enum {
+    /// The fragment is not a RON document, or its top level is not a struct.
+    INVALID = 1;
+    /// U6: the fragment sets a machine-wide key (the display's) and the
+    /// logged-in account is not an admin. Nothing was written.
+    NOT_ADMIN = 2;
+};
+
+/// Privileged. Routed only to the settings application.
+@discoverable
+closed protocol ConfigManager {
+    /// Merge a RON fragment over the stored overrides: every key present in
+    /// the fragment replaces the stored one, recursively through nested
+    /// structs; keys absent from the fragment are left alone. Persisted, then
+    /// published to every `Config` watcher.
+    ///
+    /// U6: while an account is logged in its keys go to that account's
+    /// overrides, except the machine-wide (display) keys, which go to the
+    /// machine's and need an admin. With nobody logged in everything goes to
+    /// the machine's (the operator's tools).
+    strict Set(resource struct {
+        fragment fuchsia.mem.Buffer;
+    }) -> () error SetError;
+
+    /// Drop every override of the logged-in account (the machine's stay), or
+    /// with nobody logged in the machine's: the effective configuration
+    /// becomes what lies beneath.
+    strict Reset() -> ();
+};
+
+// ---------------------------------------------------------------------------
+// The app library (E4).
+// ---------------------------------------------------------------------------
+
+/// The application library: every application the desktop can start, and
+/// the favourites. A second document served exactly like the
+/// configuration -- compiled-in defaults (`apps.ron`) under per-user
+/// overrides -- because Fuchsia has no `.desktop` and `element.Manager`
+/// cannot enumerate, so this list is the only source of names and icons.
+///
+/// The document is **RON text** in the buffer. Its schema is
+/// `camellia_apps::Library`; the provider stores and merges it without
+/// interpreting it, as it does the configuration.
+type LibrarySnapshot = resource table {
+    1: generation uint64;
+    2: library fuchsia.mem.Buffer;
+};
+
+/// Unprivileged. Routed to everything that lists or launches applications:
+/// the launcher, the dock, the settings application.
+@discoverable
+closed protocol Library {
+    strict Watch() -> (LibrarySnapshot);
+};
+
+/// Privileged. Routed only to the settings application (and, when
+/// favourites become writable from the dock, to the shell).
+@discoverable
+closed protocol LibraryManager {
+    /// `ConfigManager.Set`'s contract on the library document: a RON
+    /// fragment merged over the overrides, lists replaced whole.
+    strict Set(resource struct {
+        fragment fuchsia.mem.Buffer;
+    }) -> () error SetError;
+
+    strict Reset() -> ();
+};
+
+/// S4: why an `AssociationsManager` call was refused.
+type AssociationError = flexible enum {
+    /// Not a MIME essence (`type/subtype`).
+    INVALID_MIME = 1;
+    /// No app with that id is in the library.
+    UNKNOWN_APP = 2;
+    /// Defaults are an account's, never the machine's.
+    NOT_LOGGED_IN = 3;
+};
+
+/// S4: the user's default app per file type
+/// (documentation/s4_file_associations.md section 4.4). Privileged: routed
+/// only to the Files app and settings-ctl. It writes one map in the
+/// logged-in account's library overrides, `default_apps`, and nothing else;
+/// readers see it in the `Library` document.
+@discoverable
+closed protocol AssociationsManager {
+    /// Open files of type `mime` (an essence, `text/plain`) with `app_id`.
+    strict SetDefault(struct {
+        mime string:255;
+        app_id string:255;
+    }) -> () error AssociationError;
+    /// Back to the library's order for `mime`.
+    strict ClearDefault(struct {
+        mime string:255;
+    }) -> () error AssociationError;
+};
+
+// ---------------------------------------------------------------------------
+// The theme half (G3 phase 1b).
+// ---------------------------------------------------------------------------
+
+/// A colour in sRGB, 0..1 per channel. `SetSolidFill` wants linear floats
+/// (C0 decision 8); the consumer converts, because it is the consumer that
+/// knows what it is painting into.
+type Color = struct {
+    r float32;
+    g float32;
+    b float32;
+    a float32;
+};
+
+/// A drop shadow: cosmic-theme has no word for one, so this is Camellia's
+/// extension, carried beside the theme rather than inside it (design §2.3).
+type Shadow = table {
+    1: margin uint32;
+    2: offset_y int32;
+    3: opacity_focused float32;
+    4: opacity_unfocused float32;
+    5: color Color;
+};
+
+/// Everything the window manager paints from, derived by the provider from
+/// the same `Theme` the `theme` buffer carries, so the two cannot drift. In
+/// **design units**: the window manager applies G1's scale as it does to every
+/// length.
+type Chrome = table {
+    1: is_dark bool;
+    /// `Theme.accent.base`.
+    2: accent Color;
+    /// `window_hint`, else `accent.base` -- cosmic-comp's rule for the
+    /// focused window's border.
+    3: ring_focused Color;
+    /// The muted ring and everything unfocused: derived as disabled text over
+    /// `background` (design §3), measured against a libcosmic CSD header.
+    4: ring_muted Color;
+    /// `active_hint`: the focused border width.
+    5: ring_width uint32;
+    /// `background.base`: the header bar, the panel, every shell surface.
+    6: header_bg Color;
+    /// `background.on`: title text, focused controls.
+    7: header_on Color;
+    /// The extension's solid colour (a mid grey by default), else
+    /// `background.base`; G5's wallpaper replaces both.
+    8: desktop_bg Color;
+    /// libcosmic's own rule (`app/cosmic.rs`): `radius_s + 4` when
+    /// `radius_s >= 4`, else `radius_s`.
+    9: window_radius uint32;
+    /// `radius_m`, unchanged -- what a popup's client rounds at.
+    10: popup_radius uint32;
+    /// `gaps.0` and `gaps.1`.
+    11: gaps_outer uint32;
+    12: gaps_inner uint32;
+    13: shadow Shadow;
+    /// The gap between a bar and a menu hanging off it, in logical pixels.
+    /// A Camellia extension like the shadow (libcosmic hard-codes 4).
+    14: bar_menu_gap int32;
+    /// C8: `icon_button.hover` -- the chip libcosmic paints behind a hovered
+    /// header-bar control. Translucent: the alpha is the whole opacity.
+    15: control_hover Color;
+    /// C8: `radius_xl`, the corner radius of that chip (a circle at 160).
+    16: control_radius uint32;
+    /// C11: unfocused title text and control glyphs (libcosmic's unfocused
+    /// header rule). `ring_muted` is the inactive hairline since C11; a
+    /// reader without this field uses `ring_muted` for both, as before.
+    17: unfocused_text Color;
+    /// C11: the gap between header controls, the theme's `space_xxs`, in
+    /// design units.
+    18: control_spacing uint32;
+    /// C20: the panel backdrop's calculated opacity, 0..1 -- the header
+    /// colour's alpha behind the panel at which its text reads at 4.5:1 over
+    /// the active mode's wallpaper strip (or the desktop colour). What
+    /// `panel.opacity: "auto"` means; the Settings slider shows it on Auto.
+    19: panel_auto_opacity float32;
+};
+
+/// K4c: one font choice. `family` is a family name as the font server lists
+/// it (`fuchsia.fonts.experimental.Provider.ListTypefaces`).
+type FontChoice = struct {
+    family string:128;
+    /// CSS weight, 100-900.
+    weight uint16;
+};
+
+/// K4c: the font choices. Everything a client has registered since K4b is
+/// the whole collection, so a choice is only a name.
+type Fonts = table {
+    /// The interface font. Absent: each toolkit's own default (the window
+    /// manager's Roboto, libcosmic's Open Sans) until K6 sets one.
+    1: interface FontChoice;
+    /// The monospace font. Absent: each toolkit's own default.
+    2: monospace FontChoice;
+    /// Families a font picker lists first, in order. Empty: the font
+    /// server's own order, which is already starred-first.
+    3: starred vector<string:128>:64;
+    /// K5: snap glyph outlines to the pixel grid (sharper, Windows-like).
+    /// False is smooth, unhinted text as on macOS. The provider always sends
+    /// its value; a client that sees it absent keeps its own default.
+    4: hinting bool;
+};
+
+/// The active theme, fully derived.
+type ThemeSnapshot = resource table {
+    1: generation uint64;
+    /// The active builder's name (`camellia-dark`, `cosmic-light`, ...).
+    2: name string:128;
+    3: chrome Chrome;
+    /// RON of the derived `cosmic_theme::Theme`, for a libcosmic client to
+    /// hand straight to `Theme::system(..)`.
+    4: theme fuchsia.mem.Buffer;
+    /// G6: RON of the **effective** `ThemeBuilder` for the active mode -- the
+    /// selected builder with the mode's customisations merged over it. What
+    /// a settings application reads the current accent, backgrounds and
+    /// corner style out of, without deriving them back from `theme`.
+    5: builder fuchsia.mem.Buffer;
+    /// G6: whether the active mode carries customisations over its selected
+    /// builder.
+    6: customized bool;
+    /// G6: the theme selected for each mode, so a settings page can show
+    /// both choices whichever mode is active.
+    7: dark_name string:128;
+    8: light_name string:128;
+    /// K4c: the font choices; carried here because `Theme` is the stream
+    /// every client that draws already watches.
+    9: fonts Fonts;
+    /// C16: the active mode's wallpaper hint.
+    10: hint Hint;
+};
+
+/// C16: a mode's wallpaper hint -- a faint cast of the wallpaper's colour on
+/// the theme's surfaces, hue only, lightness kept.
+type Hint = table {
+    1: enabled bool;
+    /// How far a surface's OKLab hue moves toward the hint's (0 to 0.3).
+    2: strength float32;
+    /// The override colour; absent when the wallpaper's calculated hint is
+    /// used.
+    3: colour Color;
+    /// The wallpaper's calculated hint; absent with no wallpaper layer or no
+    /// bundled hint.
+    4: calculated Color;
+};
+
+/// Unprivileged. Routed to everything that draws.
+@discoverable
+closed protocol Theme {
+    strict Watch() -> (ThemeSnapshot);
+};
+
+type ThemeInfo = struct {
+    name string:128;
+    is_dark bool;
+};
+
+type SelectError = flexible enum {
+    /// No theme of that name.
+    NOT_FOUND = 1;
+    /// A dark slot was asked to hold a light theme, or vice versa.
+    WRONG_MODE = 2;
+};
+
+type ImportError = flexible enum {
+    /// Not a `ThemeBuilder` document.
+    INVALID = 1;
+    /// A bundled theme of that name exists and cannot be replaced.
+    RESERVED = 2;
+};
+
+type CustomizeError = flexible enum {
+    /// Not a RON struct, or the merged builder does not build.
+    INVALID = 1;
+};
+
+/// Privileged. Routed only to the settings application.
+@discoverable
+closed protocol ThemeManager {
+    strict ListThemes() -> (struct {
+        themes vector<ThemeInfo>:64;
+    });
+    strict SelectDark(struct {
+        name string:128;
+    }) -> () error SelectError;
+    strict SelectLight(struct {
+        name string:128;
+    }) -> () error SelectError;
+    strict SetMode(struct {
+        prefer_dark bool;
+    }) -> ();
+    /// Import a `ThemeBuilder` RON document under `name`, validated by
+    /// building it. Persisted beside the bundled set.
+    strict Import(resource struct {
+        name string:128;
+        ron fuchsia.mem.Buffer;
+    }) -> () error ImportError;
+    /// G6: merge a `ThemeBuilder` RON fragment over the builder selected for
+    /// `prefer_dark`'s mode: every key present replaces the builder's,
+    /// recursively through nested structs; keys absent are left alone.
+    /// Validated by building; persisted; selecting a different theme for
+    /// that mode clears it. Published like a selection.
+    strict Customize(resource struct {
+        prefer_dark bool;
+        fragment fuchsia.mem.Buffer;
+    }) -> () error CustomizeError;
+    /// G6: drop the mode's customisations, back to its selected builder.
+    strict ResetCustomizations(struct {
+        prefer_dark bool;
+    }) -> ();
+    /// C13: one mode's shadow.
+    strict SetShadow(struct {
+        prefer_dark bool;
+        shadow Shadow;
+    }) -> ();
+    strict SetBarMenuGap(struct {
+        gap int32;
+    }) -> ();
+    /// C13: one mode's solid desktop colour; absent means follow the
+    /// theme's `background.base`. The defaults are a deep slate (dark) and a
+    /// soft grey (light), each something a shadow can darken and a header
+    /// stands out from; G5's wallpaper is what replaces it.
+    strict SetDesktopBackground(struct {
+        prefer_dark bool;
+        color box<Color>;
+    }) -> ();
+    /// C16: one mode's wallpaper hint. An absent `colour` returns to the
+    /// wallpaper's calculated hint.
+    strict SetHint(struct {
+        prefer_dark bool;
+        enabled bool;
+        strength float32;
+        colour box<Color>;
+    }) -> ();
+    /// K4c: replace all three font settings.
+    strict SetFonts(struct {
+        fonts Fonts;
+    }) -> ();
+};

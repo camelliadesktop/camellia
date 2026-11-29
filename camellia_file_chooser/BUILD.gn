@@ -1,0 +1,61 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# S3.4: the system file chooser. It links the GPL-3.0 cosmic-files fork, so
+# the binary and package are GPL-3.0 (README.md,
+# documentation/s3_file_chooser.md sections 4.7, 4.12 and 5).
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+import("//src/camellia/render/render_backend.gni")
+
+# W5 (documentation/w0_w3a_wgpu_backend.md §13): cpu+gpu -- the GPU first,
+# tiny-skia if no Vulkan device can be opened at start.
+camellia_cosmic_stack("cosmic") {
+  render_backend = "cpu_gpu"
+}
+
+rustc_binary("bin") {
+  # W5: never the cpu stack as well (render_backend.gni).
+  assert_no_deps = camellia_cpu_stack_targets
+  output_name = "camellia_file_chooser"
+  edition = "2024"
+  with_unit_tests = true
+  source_root = "src/main.rs"
+  sources = [
+    "src/main.rs",
+    "src/picker.rs",
+    "src/request.rs",
+    "src/service.rs",
+  ]
+  deps = [
+    # W5: drawn with wgpu, falling back to tiny-skia (cpu+gpu).
+    ":cosmic",
+    "//sdk/fidl/fuchsia.ui.views:fuchsia.ui.views_rust",
+    "//src/camellia/camellia_files:cosmic_files",
+    "//src/camellia/fidl/camellia.files:camellia.files_rust",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fdio/rust:fdio",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+  ]
+  applicable_licenses = [ "//src/camellia/camellia_files:cosmic_files.license" ]
+}
+
+fuchsia_component("component") {
+  component_name = "camellia_file_chooser"
+  manifest = "meta/camellia_file_chooser.cml"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_file_chooser") {
+  deps = [ ":component" ]
+}
+
+fuchsia_unittest_package("camellia_file_chooser_tests") {
+  deps = [ ":bin_test" ]
+}

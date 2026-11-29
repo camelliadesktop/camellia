@@ -1,0 +1,20 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+import("//build/fidl/fidl.gni")
+
+fidl("camellia.media.playback") {
+  sources = [ "player.fidl" ]
+  enable_hlcpp = true
+  excluded_checks = [
+    "wrong-prefix-for-platform-source-library",
+    "invalid-copyright-for-platform-source-library",
+  ]
+  public_deps = [
+    "//sdk/fidl/fuchsia.media",
+    "//sdk/fidl/fuchsia.media.audio",
+    "//sdk/fidl/fuchsia.media.playback",
+    "//sdk/fidl/fuchsia.ui.views",
+    "//zircon/vdso/zx",
+  ]
+}

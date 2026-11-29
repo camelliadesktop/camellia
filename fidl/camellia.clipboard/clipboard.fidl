@@ -1,0 +1,98 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+/// B36: the clipboard (documentation/b36_clipboard.md), modelled on
+/// RFC-0179. One item at a time, offered in one or more MIME types, each
+/// payload in a VMO. Only the view with keyboard focus may read or write;
+/// the clipboard is emptied whenever the session is not active (a lock, a
+/// logout).
+library camellia.clipboard;
+
+using fuchsia.mem;
+using fuchsia.ui.views;
+
+/// The longest MIME type (RFC 4288: 127 + `/` + 127).
+const MAX_MIME_TYPE_LENGTH uint32 = 255;
+
+/// The most representations one copy may offer.
+const MAX_TYPES uint32 = 16;
+
+/// The most types one paste may ask for. Apps list many (cosmic-files asks
+/// for 18 image types); a name that is not a MIME type (an X11 target such
+/// as `UTF8_STRING`) is skipped, not refused.
+const MAX_ACCEPTED uint32 = 64;
+
+/// The largest item: all of one copy's payloads together, in bytes.
+const MAX_ITEM_BYTES uint64 = 16777216;
+
+/// One representation of what was copied.
+type Payload = resource struct {
+    /// e.g. `text/plain;charset=utf-8`, `text/html`, `image/png`. Not
+    /// checked against the data: a reader treats the payload as untrusted.
+    mime_type string:MAX_MIME_TYPE_LENGTH;
+    /// The bytes, `size` of them. On a write the VMO must be plain memory
+    /// (not pager-backed); on a read it is read-only and cannot be resized.
+    data fuchsia.mem.Buffer;
+};
+
+type ClipboardError = flexible enum {
+    /// The caller's view does not have keyboard focus (or focus, or the
+    /// session's state, is not known).
+    UNAUTHORIZED = 1;
+    /// Nothing is on the clipboard, or none of the types asked for.
+    EMPTY = 2;
+    /// The `ViewRef` is not a view's handle.
+    INVALID_VIEW_REF = 3;
+    /// Past `MAX_ITEM_BYTES` or `MAX_TYPES`, a malformed type, a VMO that is
+    /// not plain memory or smaller than its `size`.
+    INVALID = 4;
+};
+
+/// Served by `camellia_clipboard`. Every call names the caller's view by its
+/// `ViewRef`; the server takes the koid from the handle itself.
+@discoverable
+closed protocol Clipboard {
+    /// Copy: replace the clipboard with these representations of one item.
+    strict Write(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        payloads vector<Payload>:MAX_TYPES;
+    }) -> () error ClipboardError;
+
+    /// Paste: the first type in `accepted` (the caller's order of
+    /// preference) the clipboard holds. An empty `accepted` means text.
+    strict Read(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        accepted vector<string:MAX_MIME_TYPE_LENGTH>:MAX_ACCEPTED;
+    }) -> (Payload) error ClipboardError;
+
+    /// The types on the clipboard, for a paste that chooses.
+    strict Types(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+    }) -> (struct {
+        mime_types vector<string:MAX_MIME_TYPE_LENGTH>:MAX_TYPES;
+    }) error ClipboardError;
+
+    /// Empty the clipboard.
+    strict Clear(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+    }) -> () error ClipboardError;
+
+    /// S6d: a drag's data, offered by the drag's source at its start
+    /// (documentation/s6d_cross_app_dnd.md section 4.4). Held in a slot of
+    /// its own, never the clipboard; replaces any older offer. Checked as
+    /// `Write` is (the caller must have the keyboard: its window has just
+    /// been pressed).
+    strict OfferDrag(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        payloads vector<Payload>:MAX_TYPES;
+    }) -> () error ClipboardError;
+
+    /// S6d: the drop's data, for the one view the window manager named as
+    /// the drop's target (`camellia.window.FocusObserver.WatchDrop`), once:
+    /// the slot empties then. Anyone else is `UNAUTHORIZED`.
+    strict ReadDrop(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        accepted vector<string:MAX_MIME_TYPE_LENGTH>:MAX_ACCEPTED;
+    }) -> (Payload) error ClipboardError;
+};

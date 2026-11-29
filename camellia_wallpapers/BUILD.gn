@@ -1,0 +1,82 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+import("//build/rust/rustc_library.gni")
+
+# The bundled wallpaper set (K3). Regenerate with
+# //src/camellia/third_party_patches/gen_camellia_wallpapers.sh.
+import("wallpaper_sources.gni")
+
+# The shared reader: the index (`/wallpapers/index.ron`) and the pure
+# placement arithmetic (zoom / fit / stretch). Used by camellia_bg, which
+# draws, and camellia_settings_app, which chooses, so a wallpaper is named the
+# same way on both sides and neither hard-codes a filename.
+rustc_library("camellia_wallpapers") {
+  edition = "2024"
+  with_unit_tests = true
+  source_root = "src/lib.rs"
+  sources = [ "src/lib.rs" ]
+
+  # The tests pin the shipped index against the packaged source list and the
+  # packaged default wallpapers (K9).
+  inputs = [
+    "../camellia_settings/data/defaults.ron",
+    "wallpaper_sources.gni",
+    "wallpapers/index.ron",
+  ]
+  deps = [
+    "//third_party/rust_crates:ron",
+    "//third_party/rust_crates:serde",
+  ]
+}
+
+fuchsia_unittest_package("camellia_wallpapers_tests") {
+  deps = [ ":camellia_wallpapers_test" ]
+}
+
+# The asset package: camellia_icons's shape. One static session child forwards
+# /pkg/data/wallpapers as a read-only `wallpapers` directory, so the files
+# live in exactly one blob each and who may read them is a routing fact.
+rustc_binary("camellia_wallpapers_bin") {
+  edition = "2024"
+  source_root = "src/main.rs"
+  sources = [ "src/main.rs" ]
+  deps = [
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-fs",
+    "//third_party/rust_crates:futures",
+  ]
+}
+
+resource("camellia_wallpapers_resources") {
+  sources = camellia_wallpaper_sources
+  outputs = [ "data/wallpapers/{{source_file_part}}" ]
+}
+
+resource("camellia_wallpapers_thumbs") {
+  sources = camellia_wallpaper_thumb_sources
+  outputs = [ "data/wallpapers/thumbs/{{source_file_part}}" ]
+}
+
+fuchsia_component("camellia_wallpapers_component") {
+  component_name = "camellia_wallpapers"
+  manifest = "meta/camellia_wallpapers.cml"
+  deps = [
+    ":camellia_wallpapers_bin",
+    ":camellia_wallpapers_resources",
+    ":camellia_wallpapers_thumbs",
+  ]
+}
+
+# Bare package name so the session child URL
+# `camellia_wallpapers#meta/camellia_wallpapers.cm` resolves (mirrors
+# camellia_icons).
+fuchsia_package("camellia_wallpapers_pkg") {
+  package_name = "camellia_wallpapers"
+  deps = [ ":camellia_wallpapers_component" ]
+}

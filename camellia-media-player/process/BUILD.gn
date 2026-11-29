@@ -1,0 +1,22 @@
+# Copyright 2016 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+source_set("process") {
+  sources = [
+    "processor.h",
+    "software_processor.cc",
+    "software_processor.h",
+  ]
+
+  public_deps = [ "//src/lib/fxl" ]
+
+  deps = [
+    "//sdk/lib/async:async-cpp",
+    "//sdk/lib/async-loop:async-loop-cpp",
+    "//sdk/lib/async-loop:async-loop-default",
+    "//sdk/lib/syslog/cpp",
+    "//src/camellia/camellia-media-player/graph",
+    "//src/camellia/camellia-media-player/metrics",
+  ]
+}

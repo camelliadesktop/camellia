@@ -1,0 +1,37 @@
+diff --git a/src/intl/intl_services/main.cc b/src/intl/intl_services/main.cc
+index ba2f0b95394..ea574daac53 100644
+--- a/src/intl/intl_services/main.cc
++++ b/src/intl/intl_services/main.cc
+@@ -8,7 +8,10 @@
+ #include "src/intl/intl_services/run.h"
+ 
+ int main(int argc, const char** argv) {
+-  const zx_status_t status = intl::serve_intl_profile_provider(argc, argv);
++  // Camellia (A20a): serve `fuchsia.intl.TimeZones` as well. `intl.cml`
++  // declares and exposes it, but `serve_intl_profile_provider` registers only
++  // `PropertyProvider`, so every connection to it closed with NOT_FOUND.
++  const zx_status_t status = intl::serve_fuchsia_intl_services(argc, argv);
+   FX_LOGS(INFO) << "Terminated with status: " << zx_status_get_string(status);
+   exit(status);
+ }
+diff --git a/src/intl/intl_services/meta/intl.core_shard.cml b/src/intl/intl_services/meta/intl.core_shard.cml
+index 16e022adfa8..b0fc9372c13 100644
+--- a/src/intl/intl_services/meta/intl.core_shard.cml
++++ b/src/intl/intl_services/meta/intl.core_shard.cml
+@@ -10,4 +10,16 @@
+             environment: "#core-env",
+         },
+     ],
++
++    // Camellia (A20a): the default variant served `TimeZones` but never
++    // offered it to sessions -- only `intl_small_timezones.core_shard.cml`
++    // did -- so a session could read its time zone and not its offset.
++    // session_manager already offers it on into `#session`.
++    offer: [
++        {
++            protocol: "fuchsia.intl.TimeZones",
++            from: "#intl",
++            to: "#session-manager",
++        },
++    ],
+ }

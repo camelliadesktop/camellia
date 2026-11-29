@@ -1,0 +1,40 @@
+--- a/src/session/bin/session_manager/meta/session_manager.cml
++++ b/src/session/bin/session_manager/meta/session_manager.cml
+@@ -210,6 +210,17 @@
+             availability: "optional",
+         },
+         {
++            // Camellia (P0 §4.5): pkg-cache's full resolver, routed to
++            // session-manager by Camellia's //local core shard on eng builds.
++            protocol: [
++                "fuchsia.component.resolution.Resolver-pkg-cache",
++                "fuchsia.pkg.PackageResolver-pkg-cache",
++            ],
++            from: "parent",
++            to: "#session",
++            availability: "optional",
++        },
++        {
+             dictionary: "starnix-volume",
+             from: "parent",
+             to: "#session",
+--- a/src/session/bin/session_manager/meta/session_manager.cml.golden
++++ b/src/session/bin/session_manager/meta/session_manager.cml.golden
+@@ -210,6 +210,17 @@
+             availability: "optional",
+         },
+         {
++            // Camellia (P0 §4.5): pkg-cache's full resolver, routed to
++            // session-manager by Camellia's //local core shard on eng builds.
++            protocol: [
++                "fuchsia.component.resolution.Resolver-pkg-cache",
++                "fuchsia.pkg.PackageResolver-pkg-cache",
++            ],
++            from: "parent",
++            to: "#session",
++            availability: "optional",
++        },
++        {
+             dictionary: "starnix-volume",
+             from: "parent",
+             to: "#session",

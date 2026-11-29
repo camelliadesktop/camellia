@@ -1,0 +1,3098 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# B8 golden scenarios. Design: documentation/b8_golden_screenshots.md.
+#
+# Each scenario stages apps by launch order (the last app launched holds focus)
+# and, since T3, may then run `steps`: scripted input through `wm-ctl input`
+# (T1) and waits on what the WM did with it (T2) -- see the T3 section at the
+# end of this file and documentation/t2_t3_waits_and_scenarios.md.
+#
+# `rect` is [x, y, w, h] in framebuffer pixels at 1920x1080. Absolute, not
+# window-relative: the WM's Inspect tree exposes window *counts* but no
+# geometry, and A2's cascade placement is deterministic from a cleared state,
+# which the harness guarantees. Choose new rects with `--probe`.
+
+[scenario.blank_session]
+description = "Empty desktop: C0 decision 8's sRGB -> linear solid fill."
+apps = []
+
+  [[scenario.blank_session.crop]]
+  name = "desktop"
+  # A flat patch of background well away from any chrome. This is the crop that
+  # would have caught #808080 rendering at 188 -- a bug no counter could see.
+  rect = [1400, 700, 320, 240]
+
+[scenario.floating_ssd]
+description = "One server-decorated window: C1 title, C2 corners + controls, C3 shadow, C5 ring."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/hello_world_app_pkg#meta/hello_world_app.cm", name = "org.camelliadesktop.HelloWorld" }]
+
+  # A server-decorated window gets a WM title tile. Paired with floating_csd's
+  # `chrome_tiles = 0`, this is C6's suppression check stated as a number.
+  [scenario.floating_ssd.expect]
+  tiles = 1
+  chrome_tiles = 1
+
+  [[scenario.floating_ssd.crop]]
+  name = "corner_top_left"
+  rect = [40, 40, 72, 72]
+
+  [[scenario.floating_ssd.crop]]
+  name = "controls"
+  rect = [1066, 46, 144, 56]
+
+  [[scenario.floating_ssd.crop]]
+  name = "title"
+  rect = [520, 46, 212, 56]
+
+  [[scenario.floating_ssd.crop]]
+  name = "corner_bottom_right"
+  rect = [1160, 656, 76, 76]
+
+[scenario.floating_csd]
+description = "One client-decorated window: C6 suppression and the flush-corner fix."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+
+  # The check C6's own QA missed. C6 shipped a defect where a suppressed title
+  # tile was released without being detached, leaving a *frozen* titlebar that
+  # rendered its last raster forever -- and the probe used at the time (recolour
+  # the theme and see whose glyphs change) could not detect it, because a frozen
+  # tile does not re-raster either. Counting the chrome tiles can: there must be
+  # a window, and no WM chrome for it.
+  [scenario.floating_csd.expect]
+  tiles = 1
+  chrome_tiles = 0
+
+  [[scenario.floating_csd.crop]]
+  name = "corner_top_left"
+  rect = [40, 40, 72, 72]
+
+  # The whole strip, control row included. It was deliberately the LEFT of
+  # the strip until 2026-09-13: libcosmic recolours the control row by focus,
+  # and a CSD window came up believing it was unfocused a third of the time
+  # (E0a) -- pinning those pixels would have pinned a coin flip. A8 phase 1
+  # (2026-09-05) fixed E0a by starting a window's pumps only after the winit
+  # loop has created it, and E0a's close-out captured this crop and replayed
+  # it on ten consecutive launches, controls in the focused colour every time.
+  #
+  # So this now pins two things: the client owns the strip and the WM draws no
+  # titlebar in it (the structural half, with `expect.chrome_tiles` below),
+  # and a freshly launched CSD window knows it is focused.
+  [[scenario.floating_csd.crop]]
+  name = "header"
+  rect = [56, 62, 384, 32]
+
+[scenario.multi_window_corners]
+description = "C23: a multi-window app's main window rounds its bottom corners exactly as a single-window one does."
+# The fixture used to wrap its body in a full-window `Container::Background`,
+# which rounds at `radius_s` (6) -- tighter than the window's `radius_s + 4`
+# -- and Flatland cannot clip a client to the WM's arc, so its corners showed
+# past the ring at the bottom. The crops follow the main window.
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_multi_window_app_pkg#meta/cosmic_multi_window_app.cm", name = "org.camelliadesktop.CosmicMultiWindow" }]
+# The fixture focuses its text field, whose caret blinks forever (A11), so a
+# click on empty body space takes the focus off it before the frame can settle.
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicMultiWindow", focused = true } },
+  { click = [600, 60], at = "w" },
+]
+
+  [[scenario.multi_window_corners.crop]]
+  name = "corner_bottom_left"
+  at = "w"
+  corner = "bottom-left"
+  rect = [-8, -24, 32, 32]
+
+  [[scenario.multi_window_corners.crop]]
+  name = "corner_bottom_right"
+  at = "w"
+  corner = "bottom-right"
+  rect = [-24, -24, 32, 32]
+
+[scenario.focus_pair]
+description = "Two windows: C2 section 11 focused vs unfocused header, C5 ring colour."
+apps = [
+  { url = "fuchsia-pkg://camelliadesktop.org/hello_world_app_pkg#meta/hello_world_app.cm", name = "org.camelliadesktop.HelloWorld" },
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" },
+]
+
+  [[scenario.focus_pair.crop]]
+  name = "unfocused_titlebar"
+  rect = [520, 46, 212, 56]
+
+  [[scenario.focus_pair.crop]]
+  name = "focused_ring"
+  rect = [66, 66, 80, 80]
+
+  [[scenario.focus_pair.crop]]
+  name = "shadow_overlap"
+  rect = [444, 444, 84, 84]
+
+[scenario.toast]
+description = "E5: one notification toast under the panel's bell -- the first golden of a popup."
+# The base config pins no shell surface; a toast is a popup of the panel's
+# notifications applet, so this scenario brings the panel up (live, through
+# settings-ctl) and takes it down again afterwards. The same block as the
+# packaged default, at the harness's scale 1.0.
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+# Never expires, so the capture is of a resting card; `--icon` is a name in
+# the packaged set (a missing one renders as a dot, E5 section 14.6).
+notify = [
+  '--summary "Build finished" --body "camellia_wm: 0 errors, 0 warnings" --app fx --icon emblem-ok-symbolic --timeout 0 --action default=Open --action later=Later',
+]
+# The panel's clock changes every second, so stability is judged on the
+# crops alone.
+stable_regions_only = true
+
+  # No windows: a toast is not a window and must not count as one.
+  [scenario.toast.expect]
+  tiles = 0
+
+  # The card: header (icon, app, close), summary, body, the action button,
+  # the popup's shadow and radius_m corners. Chosen with --probe.
+  [[scenario.toast.crop]]
+  name = "card"
+  rect = [1516, 36, 400, 172]
+
+[scenario.system_menu]
+description = "Golden: E2/P5/F7 -- the panel's system menu open: About, System Settings, Application Store, Launcher, Restart, Shut Down, Lock Screen and Log Out."
+# The panel as in `toast`, brought up live and taken down after.
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+stable_regions_only = true
+steps = [
+  { input = "wait 2000" },
+  # The menu button, the panel's first item.
+  { click = [23, 18] },
+  # Off the menu, so the capture holds no cursor.
+  { input = "wait 100; move 1500 700; wait 1500" },
+]
+teardown = [{ chord = "Escape" }]
+
+  [[scenario.system_menu.crop]]
+  name = "menu"
+  rect = [0, 40, 380, 330]
+
+[scenario.system_menu_store]
+description = "T3: P5 -- the system menu's Application Store opens the Store, which the window manager launches into its privileged collection."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+stable_regions_only = true
+steps = [
+  { input = "wait 2000" },
+  { click = [23, 18] },
+  { input = "wait 1500" },
+  # Application Store, the menu's third row (system_menu's golden).
+  { click = [100, 141] },
+  { window = { app = "org.camelliadesktop.Store", count = 1, focused = true } },
+]
+teardown = [{ close = "org.camelliadesktop.Store" }]
+
+[scenario.dock]
+description = "E3: the dock -- pill, border, launcher, favourites, separator, running dots."
+# The base config disables the dock (it is synthesised from `dock`, not
+# listed under `shell_surface`); this scenario enables it with `never`, the
+# one policy whose resting scene is a shown dock. `dodge` hiding under a
+# maximized window and `always` revealing at the edge are `dock_dodge` and
+# `dock_edge_reveal` (T7).
+config = """
+(dock: (enabled: true, autohide: "never"))
+"""
+# A favourite that is running (one grey dot), and an unpinned running app
+# after the separator, focused (the accent dot). The other favourites rest.
+apps = [
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" },
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_multi_window_app_pkg#meta/cosmic_multi_window_app.cm", name = "org.camelliadesktop.CosmicMultiWindow" },
+]
+# T2: judged on the crop. Something on screen outside the pill keeps changing,
+# so the whole frame is never still for the 5 s screenshot_stable now asks for
+# -- it used to pass by aliasing against a 2.7 s capture cadence.
+stable_regions_only = true
+
+  [scenario.dock.expect]
+  tiles = 2
+
+  # The whole pill: launcher, three favourites, separator, one running app.
+  # At scale 1.0 and icon_size 48 the pill is 353x84, centred on the bottom
+  # edge with an 8 px margin; the crop leaves a border of desktop around it.
+  [[scenario.dock.crop]]
+  name = "pill"
+  rect = [770, 976, 380, 104]
+
+[scenario.launcher]
+description = "E4: the launcher -- search field, the library's rows, the selection chip."
+# Shown by a window-manager verb through `wm-ctl` (no input can be
+# synthesised here); hidden again in teardown. No windows: the list is the
+# packaged library, and nothing is running to be activated.
+wm = ["show launcher"]
+wm_clear = ["hide launcher"]
+apps = []
+# T2: the search field is focused and its caret blinks forever (A11), so the
+# whole frame is never still; judged on the crop, as the toast scenario is.
+stable_regions_only = true
+
+  [scenario.launcher.expect]
+  tiles = 0
+
+  # The top of the launcher at scale 1.0: 480x520 centred in the work area
+  # (1920x1080, no struts) -> x 720, y 280. T2 split the original single crop
+  # in three around an 18 px column at x 772-790: the focused search field's
+  # caret blinks there forever (A11), so a crop containing it matched its
+  # golden only by aliasing against the old 2.7 s capture cadence.
+  [[scenario.launcher.crop]]
+  name = "field_left"
+  rect = [712, 272, 60, 64]
+
+  [[scenario.launcher.crop]]
+  name = "field_right"
+  rect = [790, 272, 418, 64]
+
+  # The first three rows (the first one selected), the corner and border.
+  [[scenario.launcher.crop]]
+  name = "rows"
+  rect = [712, 336, 496, 156]
+
+# --- T3: scripted scenarios ---------------------------------------------------
+#
+# Steps run after staging, in order; each is a one-key table, optionally with
+# `at`. Input steps (`chord`, `key`, `type`, `click`, `rclick`, `dclick`,
+# `move`, `drag` = [x0, y0, x1, y1, moves?, ms?], `input` = a raw `wm-ctl input`
+# script) wait until the WM has handled them: pointer at the final position,
+# key counter advanced, no transition running (T2). Assertion steps wait for a
+# condition and fail on timeout: `window` (a window matching app / state /
+# focused / workspace / visible / rect / near, `count` = how many must),
+# `windows` (the window count), `value` (an Inspect value under root, `equals`
+# or `contains`, with `excludes` for "and not": E6), `still`. `wm` sends a WindowManager verb; `theme` runs a `settings-ctl theme`
+# command (C13); `files` runs `files-ctl` (S2: `"put <path> <text>"`, or
+# `{ run = "cat <path>", contains = "..." }` (or `equals`, the whole output)
+# until its output does); `close` closes an
+# app's windows; `accounts` runs `"logout"` / `"logout-force"` (checks the
+# user layer is gone and the window manager did not restart),
+# `"logout-declined"` (an app said no; nothing changed) or `"login"` (U4);
+# `power` runs `power-ctl` in the toolbox (F3: `"battery 54 discharging 185"`,
+# a simulated battery; `"real"` stops simulating); `pause` sleeps that many
+# seconds (only for what nothing signals: an idle timer);
+# `crash` kills a component's process (H7: `"camellia_wm.cm"`)
+# and waits until the window manager's Inspect tree is readable again. `teardown` steps undo WM state that outlives a scenario's
+# windows (tiling mode, the active workspace). A scenario with no crops takes
+# no screenshot: its steps are the test.
+#
+# **Say where things are relative to a window, not the screen.** Placement is
+# not stable across scenarios (A2's cascade and A3's remembered geometry carry
+# over within a run) and will differ again on the NUC, so `mark = { as = "w",
+# <window match> }` names one window and records its rect; an input step with
+# `at = "w"` takes its coordinates from that window's *current* top-left
+# (offsets past the display clamp to its edge, which is how a drag says "to
+# the edge"); `window = { mark = "w", moved = [dx, dy], resized = [dw, dh] }`
+# (or `moved_near = [dx, dy, tolerance]`) checks against the recorded rect; and
+# a crop with `at = "w"` follows the window. Absolute rects are kept for what
+# really is absolute -- maximized, snapped and fullscreen geometry, tiling
+# cells.
+#
+# cosmic_hello_app is client-decorated and 400x400 at scale 1.0: the WM's 10 px
+# drag band is its top strip (offset 200,5) and libcosmic's own header bar is
+# below it (140,35).
+#
+# A scenario that resizes a window puts the size back before it ends, since A3
+# remembers an app's geometry for its next window and the offsets above assume
+# 400x400. Positions need no putting back: every step is relative to a mark.
+
+[scenario.window_states]
+description = "T3: A6 states by chord -- maximize, snap both ways, fullscreen, minimize, hide, restore."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello", state = "normal", focused = true } },
+  { chord = "Mod+Shift+F" },
+  { window = { mark = "w", state = "maximized", rect = [0, 0, 1920, 1080] } },
+  { chord = "Mod+Shift+F" },
+  { window = { mark = "w", state = "normal", moved = [0, 0], resized = [0, 0] } },
+  { chord = "Mod+Left" },
+  { window = { mark = "w", state = "snapped", rect = [0, 0, 960, 1080] } },
+  { chord = "Mod+Right" },
+  { window = { mark = "w", state = "snapped", rect = [960, 0, 960, 1080] } },
+  { chord = "Mod+Shift+F" },
+  { window = { mark = "w", state = "normal", moved = [0, 0], resized = [0, 0] } },
+  { chord = "Mod+F" },
+  { window = { mark = "w", state = "fullscreen", rect = [0, 0, 1920, 1080] } },
+  { chord = "Mod+F" },
+  { window = { mark = "w", state = "normal", moved = [0, 0] } },
+  { chord = "Mod+M" },
+  { window = { mark = "w", state = "minimized", visible = false, focused = false } },
+  { chord = "Mod+Shift+M" },
+  { window = { mark = "w", state = "normal", visible = true, focused = true, moved = [0, 0] } },
+  { chord = "Mod+H" },
+  { window = { mark = "w", state = "minimized", visible = false, focused = false } },
+  { chord = "Mod+Shift+M" },
+  { window = { mark = "w", state = "normal", visible = true, focused = true, moved = [0, 0] } },
+]
+
+[scenario.maximized_ssd]
+description = "T3: a server-decorated window maximized by chord -- controls and the rounded corner at the display edge (C2 section 13)."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/hello_world_app_pkg#meta/hello_world_app.cm", name = "org.camelliadesktop.HelloWorld" }]
+steps = [
+  { chord = "Mod+Shift+F" },
+  { window = { app = "org.camelliadesktop.HelloWorld", state = "maximized", rect = [0, 0, 1920, 1080] } },
+  # Park the cursor where no crop looks.
+  { move = [960, 700] },
+]
+teardown = [{ chord = "Mod+Shift+F" }]
+
+  [[scenario.maximized_ssd.crop]]
+  name = "top_right"
+  rect = [1760, 0, 160, 64]
+
+[scenario.drag_move]
+description = "T3: move a window by its WM drag band, and back."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
+  { drag = [200, 5, 700, 305], at = "w" },
+  { window = { mark = "w", state = "normal", moved = [500, 300], resized = [0, 0] } },
+  { drag = [200, 5, -300, -295], at = "w" },
+  { window = { mark = "w", moved = [0, 0] } },
+]
+
+[scenario.drag_snap]
+description = "T3: A6 drag-to-edge -- drag by the band to the left edge snaps; Mod+Shift+F restores."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
+  # To x = 0 (the offset clamps), mid-height.
+  { drag = [200, 5, -10000, 400], at = "w" },
+  { window = { mark = "w", state = "snapped", rect = [0, 0, 960, 1080] } },
+  { chord = "Mod+Shift+F" },
+  # The size comes back; the position is where the drag left the window, not
+  # where it started (A6 restores the last floating rect, and a drag moves
+  # it). Pinned to what is not in question -- see the T2/T3 design doc 7.3.
+  { window = { mark = "w", state = "normal", resized = [0, 0] } },
+]
+
+[scenario.edge_resize]
+description = "T3: resize a window from its right edge, and back."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
+  { drag = [397, 200, 597, 200], at = "w" },
+  { window = { mark = "w", moved = [0, 0], resized = [200, 0] } },
+  { drag = [597, 200, 397, 200], at = "w" },
+  { window = { mark = "w", moved = [0, 0], resized = [0, 0] } },
+]
+
+[scenario.csd_header_drag]
+description = "T3: C6a -- drag a libcosmic window by its own header bar (WindowSelf.StartMove)."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+# Paced like a hand (30 moves, 33 ms apart): the client sees the press, decides
+# it is a drag and asks the WM to take over, and the WM grants that only while
+# the press is held -- a 200 ms burst is over before a FEMU client asks. The
+# motion the client saw before asking is its own, so the result is within a
+# few px of the target rather than on it.
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
+  { drag = [140, 35, 440, 235, 30, 33], at = "w" },
+  { window = { mark = "w", moved_near = [300, 200, 30] } },
+  { drag = [140, 35, -160, -165, 30, 33], at = "w" },
+  { window = { mark = "w", moved_near = [0, 0, 30] } },
+]
+
+[scenario.tiling_swap]
+description = "T3: A14 swap by dragging a tiled header, and D2e swap by chord."
+apps = [
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" },
+  { url = "fuchsia-pkg://camelliadesktop.org/hello_world_app_pkg#meta/hello_world_app.cm", name = "org.camelliadesktop.HelloWorld" },
+]
+# Which window lands in which cell is the BSP tree's business, so the cells
+# are marked rather than assumed.
+steps = [
+  { chord = "Mod+Space" },
+  { mark = { as = "left", rect = [0, 0, 956, 1080] } },
+  { mark = { as = "right", rect = [964, 0, 956, 1080] } },
+  # Pick the left window up by the top strip of its header (a WM title bar or
+  # a client's drag band, either way) and drop it on the right cell.
+  { drag = [478, 5, 1442, 540, 20, 33] },
+  { window = { mark = "left", rect = [964, 0, 956, 1080] } },
+  { window = { mark = "right", rect = [0, 0, 956, 1080] } },
+  # And back by keyboard: the window just dropped is focused; swap it left.
+  { window = { mark = "left", focused = true } },
+  { chord = "Mod+Shift+Left" },
+  { window = { mark = "left", rect = [0, 0, 956, 1080] } },
+  { window = { mark = "right", rect = [964, 0, 956, 1080] } },
+  # Focus follows arrow keys in tiling mode.
+  { chord = "Mod+Right" },
+  { window = { mark = "right", focused = true } },
+]
+teardown = [{ chord = "Mod+Space" }]
+
+[scenario.workspaces]
+description = "T3: switch workspaces, and carry a window to another one."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
+  { chord = "Mod+2" },
+  { value = { path = "windows/active_workspace", equals = 1 } },
+  { window = { mark = "w", workspace = 0, visible = false } },
+  { chord = "Mod+1" },
+  { window = { mark = "w", workspace = 0, visible = true, focused = true } },
+  { chord = "Mod+Shift+2" },
+  { value = { path = "windows/active_workspace", equals = 1 } },
+  { window = { mark = "w", workspace = 1, visible = true, focused = true } },
+  { chord = "Mod+1" },
+  { value = { path = "windows/active_workspace", equals = 0 } },
+  { window = { mark = "w", workspace = 1, visible = false } },
+]
+teardown = [{ chord = "Mod+1" }]
+
+[scenario.control_hover]
+description = "T3: C8 -- hovering a server-decorated window's close button lights its chip."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/hello_world_app_pkg#meta/hello_world_app.cm", name = "org.camelliadesktop.HelloWorld" }]
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.HelloWorld" } },
+  { move = [0, 0], at = "w" },
+  { value = { path = "render/chips_lit", equals = 0 } },
+  { move = [1124, 24], at = "w" },
+  { value = { path = "input/hover_target", contains = "Control(" } },
+  { value = { path = "render/chips_lit", equals = 1 } },
+]
+
+  [[scenario.control_hover.crop]]
+  name = "controls"
+  at = "w"
+  rect = [1016, -4, 144, 56]
+
+[scenario.launcher_keyboard]
+description = "T3: E4 by keyboard -- Mod+Enter, type a filter, Enter launches the first match."
+apps = []
+steps = [
+  { chord = "Mod+Enter" },
+  { type = "hello" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.CosmicHello", focused = true } },
+]
+teardown = [{ close = "org.camelliadesktop.CosmicHello" }]
+
+[scenario.launch_brings_forward]
+description = "T3: P1a step 2 -- launching an app open on another workspace switches there and focuses it (the launcher through WindowManager.Activate, a launch:<app id> hotkey through the app host's AppActivator); no second element."
+config = """
+(keybindings: {"Mod+H": "launch:org.camelliadesktop.CosmicHello"})
+"""
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
+  # The launcher: it sees Hello's window and activates it.
+  { chord = "Mod+2" },
+  { value = { path = "windows/active_workspace", equals = 1 } },
+  { chord = "Mod+Enter" },
+  { type = "hello" },
+  { key = "Enter" },
+  { value = { path = "windows/active_workspace", equals = 0 } },
+  { window = { mark = "w", workspace = 0, visible = true, focused = true } },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1 } },
+  # The hotkey: the app host finds Hello running and asks the WM.
+  { chord = "Mod+2" },
+  { value = { path = "windows/active_workspace", equals = 1 } },
+  { chord = "Mod+H" },
+  { value = { path = "windows/active_workspace", equals = 0 } },
+  { window = { mark = "w", workspace = 0, visible = true, focused = true } },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1 } },
+]
+teardown = [{ chord = "Mod+1" }]
+
+[scenario.wm_restart]
+description = "T3: H7 -- killing the window manager restores the session within seconds: the supervisor restarts it, the panel (with its clock applet, whose teardown used to deadlock the stop) and the wallpaper come back, and the app that was open is relaunched, one window, focused."
+config = """
+(shell_surface: [
+    (
+        url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+        anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+        background: "#1b1b1b", margin: 0,
+    ),
+    (
+        url: "fuchsia-pkg://fuchsia.com/camellia_bg#meta/camellia_bg.cm",
+        anchor: "fill", layer: "background", size: 0, exclusive_zone: 0,
+        background: "", margin: 0,
+    ),
+])
+"""
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1 } },
+  { value = { shell = "camellia_bg", path = "wallpaper/view", equals = "1920x1080" } },
+  # The panel's clock registers its hosted view once its slot is measured.
+  { still = true },
+  { crash = "camellia_wm.cm" },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, focused = true } },
+  { value = { shell = "camellia_bg", path = "wallpaper/view", equals = "1920x1080" } },
+  { value = { shell = "camellia_bg", path = "wallpaper/failures_total", equals = 0 } },
+]
+
+[scenario.logout]
+description = "T3: U4 -- logout with five apps open asks each to close: the multi-window app's confirmation declines it and nothing changes; a forced logout destroys the user layer (every app component and window), relaunches the shell and never restarts the window manager; after logging in again the account's shell draws (U6: its configuration is its own) and an app launches."
+config = """
+(
+    keybindings: {"Mod+H": "launch:org.camelliadesktop.CosmicHello"},
+    shell_surface: [(
+        url: "fuchsia-pkg://fuchsia.com/camellia_bg#meta/camellia_bg.cm",
+        anchor: "fill", layer: "background", size: 0, exclusive_zone: 0,
+        background: "", margin: 0,
+    )],
+)
+"""
+apps = [
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" },
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_gallery_app_pkg#meta/cosmic_gallery_app.cm", name = "org.camelliadesktop.CosmicGallery" },
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_multi_window_app_pkg#meta/cosmic_multi_window_app.cm", name = "org.camelliadesktop.CosmicMultiWindow" },
+  { url = "fuchsia-pkg://camelliadesktop.org/camellia_play#meta/camellia_play.cm", name = "org.camelliadesktop.Play" },
+  { url = "fuchsia-pkg://camelliadesktop.org/hello_world_app_pkg#meta/hello_world_app.cm", name = "org.camelliadesktop.HelloWorld" },
+]
+steps = [
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1 } },
+  { window = { app = "org.camelliadesktop.CosmicGallery", count = 1 } },
+  { window = { app = "org.camelliadesktop.Play", count = 1 } },
+  { window = { app = "org.camelliadesktop.HelloWorld", count = 1 } },
+  { value = { shell = "camellia_bg", path = "wallpaper/view", equals = "1920x1080" } },
+  # The multi-window app confirms a close (A8): the logout stops.
+  { accounts = "logout-declined" },
+  { window = { app = "org.camelliadesktop.CosmicMultiWindow", count = 1 } },
+  { accounts = "logout-force" },
+  { windows = 0 },
+  # U6: the scenario's configuration (the wallpaper surface) was the
+  # account's; logged out, the machine's has none. Logged in again, the
+  # relaunched shell is the account's and draws again.
+  { accounts = "login" },
+  { value = { shell = "camellia_bg", path = "wallpaper/view", equals = "1920x1080" } },
+  { chord = "Mod+H" },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, focused = true } },
+]
+
+[scenario.lock]
+description = "T3: U5 -- Mod+Escape locks: the curtain hides the window, and keys -- the window manager's own shortcuts included -- reach no app; typing the passphrase into the lock screen unlocks and gives the window back, focused."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+# No `still` while locked: the lock screen's caret blinks, so the window
+# manager never stops presenting.
+steps = [
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, focused = true } },
+  # Three keys, a press and a release each.
+  { type = "abc" },
+  { value = { of = "org.camelliadesktop.CosmicHello", path = "input/keys_received_total", equals = 6 } },
+  { chord = "Mod+Escape" },
+  { accounts = "locked" },
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "unlock" } },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, visible = false } },
+  # Into the lock screen's field, and Mod+Q (close) is not run.
+  { type = "xyz" },
+  { chord = "Mod+Q" },
+  # Escape starts the passphrase again.
+  { key = "Escape" },
+  { type = "camellia test harness key" },
+  { key = "Enter" },
+  { accounts = "active" },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, visible = true, focused = true } },
+  # 6 + one key: nothing typed behind the curtain arrived.
+  { type = "d" },
+  { value = { of = "org.camelliadesktop.CosmicHello", path = "input/keys_received_total", equals = 8 } },
+]
+
+[scenario.greeter_login]
+description = "T3: U5 -- after logout the greeter shows the harness's account with its passphrase field focused; typing the passphrase logs in, the curtain drops and an app launches. Assumes the harness's account is the only one (a fresh emulator)."
+config = """
+(
+    keybindings: {"Mod+H": "launch:org.camelliadesktop.CosmicHello"},
+)
+"""
+apps = []
+steps = [
+  { accounts = "logout-force" },
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "passphrase" } },
+  { type = "camellia test harness key" },
+  { key = "Enter" },
+  { accounts = "active" },
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "hidden" } },
+  { chord = "Mod+H" },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, focused = true } },
+  # Launched by a key, not staged: closed here so the next scenario starts
+  # from an empty desktop.
+  { close = "org.camelliadesktop.CosmicHello" },
+  { windows = 0 },
+]
+
+[scenario.menu_lock]
+description = "T3: F7 -- the system menu's Lock Screen locks as Mod+Escape does; the passphrase unlocks."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+steps = [
+  { input = "wait 2000" },
+  { click = [23, 18] },
+  { input = "wait 1500" },
+  # Lock Screen. Menu rows at scale 1.0 (camellia_panel/src/menu.rs):
+  # ROW_H 36, DIVIDER_H 1, ROW_SPACING 2 after every item. A row's centre
+  # is y = 44 + (its top inside the list) + 18, where 44 comes from
+  # `system_menu_store` (Application Store, top 79, clicked at 141). Root: About 0, rule 38, Settings 41, Store 79,
+  # Launcher 117, rule 155, Restart 158, Shut Down 196, rule 234,
+  # Lock Screen 237, Log Out 275. A new row moves every y below it.
+  { click = [100, 299] },
+  { accounts = "locked" },
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "unlock" } },
+  { type = "camellia test harness key" },
+  { key = "Enter" },
+  { accounts = "active" },
+]
+
+[scenario.menu_restart_cancel]
+description = "T3: F7 -- the system menu's Restart asks first: one click on Restart... closes nothing and restarts nothing; Cancel leaves the session and the app as they were. (If the confirmation ever regresses, this scenario restarts the emulator: loud, on purpose.)"
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1 } },
+  { input = "wait 2000" },
+  { click = [23, 18] },
+  { input = "wait 1500" },
+  # Restart... (top 158; see `menu_lock`).
+  { click = [100, 220] },
+  { input = "wait 1500" },
+  # "Restart now?": heading 0, rule 38, Cancel 41 -> y = 44 + 41 + 18.
+  { click = [100, 103] },
+  { input = "wait 1500" },
+  { accounts = "active" },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1 } },
+]
+
+[scenario.menu_logout]
+description = "T3: F7 -- the system menu's Log Out with an app that declines to close (the multi-window app's confirmation): the session continues and the menu reopens on 'Some apps did not close'; Log Out Anyway logs out; the passphrase logs back in. Assumes the harness's account is the only one."
+config = """
+(
+    keybindings: {"Mod+H": "launch:org.camelliadesktop.CosmicHello"},
+    shell_surface: [(
+        url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+        anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+        background: "#1b1b1b", margin: 0,
+    )],
+)
+"""
+apps = [
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_multi_window_app_pkg#meta/cosmic_multi_window_app.cm", name = "org.camelliadesktop.CosmicMultiWindow" },
+]
+steps = [
+  { window = { app = "org.camelliadesktop.CosmicMultiWindow", count = 1 } },
+  { input = "wait 2000" },
+  { click = [23, 18] },
+  { input = "wait 1500" },
+  # Log Out, the menu's last item (top 275; see `menu_lock`).
+  { click = [100, 337] },
+  { input = "wait 2500" },
+  # Still logged in, the app still open, and the menu back on its
+  # "Some apps did not close" page: heading 0, rule 38, Cancel 41, rule 79,
+  # Log Out Anyway 82 -> y = 44 + 82 + 18 = 144 (see `menu_lock`).
+  { accounts = "active" },
+  { window = { app = "org.camelliadesktop.CosmicMultiWindow", count = 1 } },
+  { click = [100, 144] },
+  { windows = 0 },
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "passphrase" } },
+  { type = "camellia test harness key" },
+  { key = "Enter" },
+  { accounts = "active" },
+  { chord = "Mod+H" },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, focused = true } },
+  { close = "org.camelliadesktop.CosmicHello" },
+  { windows = 0 },
+]
+
+[scenario.applets_from_settings]
+description = "T3: F0 -- the bar's applets come from panel.applets, live: hiding the clock stops it, showing it again starts a fresh one, and moving the bell to the start re-places it without restarting it."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+steps = [
+  { value = { shell = "camellia_panel", path = "applets/clock/ready", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/notifications/ready", equals = 1 } },
+  # Hide the clock.
+  { settings = { set = '(panel: (applets: (start: [], center: [], end: ["notifications"])))' } },
+  { value = { shell = "camellia_panel", path = "applets/clock/shown", equals = 0 } },
+  { value = { shell = "camellia_panel", path = "applets/clock/ready", equals = 0 } },
+  # Show it again: a second embedding, up.
+  { settings = { set = '(panel: (applets: (start: [], center: ["clock"], end: ["notifications"])))' } },
+  { value = { shell = "camellia_panel", path = "applets/clock/embeddings_total", equals = 2 } },
+  { value = { shell = "camellia_panel", path = "applets/clock/ready", equals = 1 } },
+  # Move the bell to the start: still its first embedding, still up.
+  { settings = { set = '(panel: (applets: (start: ["notifications"], center: ["clock"], end: [])))' } },
+  { input = "wait 1500" },
+  { value = { shell = "camellia_panel", path = "applets/notifications/embeddings_total", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/notifications/ready", equals = 1 } },
+  # A name that is not an applet of the panel changes nothing.
+  { settings = { set = '(panel: (applets: (start: ["notifications", "fuchsia-pkg://camelliadesktop.org/x#meta/x.cm"], center: ["clock"], end: [])))' } },
+  { input = "wait 1500" },
+  { value = { shell = "camellia_panel", path = "applets/clock/embeddings_total", equals = 2 } },
+]
+# panel.applets is an account's own setting, not in the harness's base: put
+# the packaged layout back so later scenarios see today's bar.
+teardown = [{ settings = { set = '(panel: (applets: (start: [], center: ["clock"], end: ["audio", "network", "power", "notifications"])))' } }]
+
+[scenario.applet_relaunch]
+description = "T3: F0 -- an applet that dies is relaunched by the panel after its backoff (1 s for a first failure) and comes back up."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+steps = [
+  { value = { shell = "camellia_panel", path = "applets/clock/ready", equals = 1 } },
+  { crash = "camellia_clock_applet.cm" },
+  { value = { shell = "camellia_panel", path = "applets/clock/failures", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/clock/embeddings_total", equals = 2 } },
+  { value = { shell = "camellia_panel", path = "applets/clock/ready", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/clock/gave_up", equals = 0 } },
+]
+
+[scenario.shell_overlay_through]
+description = "T3: E6 -- an on-screen display: a shell surface whose entry starts it hidden shows itself, above a fullscreen window (the overlay layer, granted), and lets the pointer through to the window beneath (pointer none, granted)."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_shell_stub#meta/camellia_shell_stub_osd.cm",
+    anchor: "bottom", layer: "top", size: 200, exclusive_zone: 0,
+    background: "", margin: 0,
+    visible: false, grants: (overlay: true, pointer_through: true),
+)])
+"""
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, focused = true } },
+  { chord = "Mod+F" },
+  { window = { app = "org.camelliadesktop.CosmicHello", state = "fullscreen" } },
+  { value = { shell = "camellia_shell_stub_osd", path = "stub/properties", equals = "ok" } },
+  { value = { path = "shell/camellia_shell_stub_osd/shown", equals = 1 } },
+  { value = { path = "shell/camellia_shell_stub_osd/properties", contains = "layer=overlay" } },
+  # Over the display (bottom 200 rows): the pointer resolves to the window
+  # beneath, never to the display. (A window's tile id is its element's
+  # name, not its app id.)
+  { move = [960, 980] },
+  { value = { path = "input/hover_target", contains = "Body(", excludes = "shell:" } },
+  { move = [1500, 600] },
+  { input = "wait 1000" },
+]
+
+  # The display's grey band over the fullscreen window's bottom edge: the
+  # overlay layer is drawn above it.
+  [[scenario.shell_overlay_through.crop]]
+  name = "over_fullscreen"
+  rect = [800, 840, 320, 80]
+
+[scenario.shell_not_granted]
+description = "T3: E6 -- a shell surface asks for the overlay layer its entry does not grant: refused whole (NOT_GRANTED), counted, and it stays in the top layer."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_shell_stub#meta/camellia_shell_stub_greedy.cm",
+    anchor: "top", layer: "top", size: 40, exclusive_zone: 0,
+    background: "", margin: 0,
+)])
+"""
+apps = []
+steps = [
+  { value = { shell = "camellia_shell_stub_greedy", path = "stub/properties", equals = "NotGranted" } },
+  { value = { path = "shell/camellia_shell_stub_greedy/refused_total", equals = 1 } },
+  { value = { path = "shell/camellia_shell_stub_greedy/properties", contains = "layer=top" } },
+]
+
+[scenario.shell_on_demand]
+description = "T3: E6 -- an on-demand keyboard: a press on the surface hands it the keys (the focused window gets none meanwhile), and a press on the window takes them back."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_shell_stub#meta/camellia_shell_stub_typing.cm",
+    anchor: "bottom", layer: "top", size: 120, exclusive_zone: 0,
+    background: "", margin: 0,
+    grants: (keyboard: "on_demand"),
+)])
+"""
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, focused = true } },
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
+  { value = { shell = "camellia_shell_stub_typing", path = "stub/properties", equals = "ok" } },
+  # Two keys, a press and a release each, to the window.
+  { type = "ab" },
+  { value = { of = "org.camelliadesktop.CosmicHello", path = "input/keys_received_total", equals = 4 } },
+  # A press on the surface (the bottom 120 rows) takes the keyboard.
+  { click = [960, 1020] },
+  { value = { path = "shell/on_demand_keyboard", equals = "camellia_shell_stub_typing" } },
+  { type = "cd" },
+  { value = { shell = "camellia_shell_stub_typing", path = "stub/keys_received_total", equals = 4 } },
+  { value = { of = "org.camelliadesktop.CosmicHello", path = "input/keys_received_total", equals = 4 } },
+  # A press on the window gives it back.
+  { click = [120, 120], at = "w" },
+  { value = { path = "shell/on_demand_keyboard", equals = "" } },
+  { type = "e" },
+  { value = { of = "org.camelliadesktop.CosmicHello", path = "input/keys_received_total", equals = 6 } },
+  { value = { shell = "camellia_shell_stub_typing", path = "stub/keys_received_total", equals = 4 } },
+]
+
+[scenario.lock_crashes]
+description = "T3: U5 fixes 1 and 2 -- a crash behind the lock screen unlocks nothing. The greeter killed: the WM's opaque fill goes over everything, keys and Mod+Q reach no app, the greeter comes back and the passphrase unlocks. The window manager killed (H7 restarts it and relaunches Hello): it comes back with the curtain up -- fail closed -- Hello's window invisible, keys reach it only after unlocking."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, focused = true } },
+  { type = "abc" },
+  { value = { of = "org.camelliadesktop.CosmicHello", path = "input/keys_received_total", equals = 6 } },
+  { chord = "Mod+Escape" },
+  { accounts = "locked" },
+  { value = { path = "curtain/up", equals = 1 } },
+  { value = { path = "curtain/fill_attached", equals = 1 } },
+  # Fix 2: the greeter dies; nothing of the session shows or listens.
+  { crash_greeter = true },
+  { type = "xyz" },
+  { chord = "Mod+Q" },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, visible = false } },
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "unlock" } },
+  { key = "Escape" },
+  { type = "camellia test harness key" },
+  { key = "Enter" },
+  { accounts = "active" },
+  { value = { path = "curtain/up", equals = 0 } },
+  { value = { path = "curtain/fill_attached", equals = 0 } },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, visible = true, focused = true } },
+  { type = "d" },
+  { value = { of = "org.camelliadesktop.CosmicHello", path = "input/keys_received_total", equals = 8 } },
+  # Fix 1: the window manager dies behind the lock screen.
+  { chord = "Mod+Escape" },
+  { accounts = "locked" },
+  { crash = "camellia_wm.cm" },
+  { value = { path = "curtain/up", equals = 1 } },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, visible = false } },
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "unlock" } },
+  { type = "abc" },
+  { key = "Escape" },
+  { type = "camellia test harness key" },
+  { key = "Enter" },
+  { accounts = "active" },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, visible = true } },
+  # The relaunched Hello is a new process: one key, a press and a release,
+  # and nothing of what was typed behind the lock.
+  { type = "d" },
+  { value = { of = "org.camelliadesktop.CosmicHello", path = "input/keys_received_total", equals = 2 } },
+]
+
+[scenario.first_login]
+description = "T3: U7 -- an account an admin added chooses its own passphrase at its first login: picked in the greeter's list, its temporary passphrase leads to the first-passphrase screen, not a session; its own passphrase, typed twice, is followed by its recovery key, shown once; confirming it logs it in. DEBT15: logging out again and picking the harness's account in the list works (the greeter, hidden at the login and shown again with the pointer unmoved, takes clicks)."
+apps = []
+steps = [
+  { accounts = "add-second" },
+  { accounts = "logout-force" },
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "users" } },
+  # The second row of the list (the harness's account is the first).
+  { click = [960, 589] },
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "passphrase" } },
+  { type = "camellia temporary harness key" },
+  { key = "Enter" },
+  # Right, but temporary: no session, its own passphrase first.
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "first-passphrase" } },
+  { accounts = "logged-out" },
+  # Enter moves to the confirmation field; the policy check answers as it is
+  # typed, so a moment before the last Enter.
+  { type = "camellia second harness key" },
+  { key = "Enter" },
+  { type = "camellia second harness key" },
+  { input = "wait 1500" },
+  { key = "Enter" },
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "recovery-key" } },
+  { accounts = "logged-out" },
+  { key = "Enter" },
+  { accounts = "second-active" },
+  # DEBT15: no pointer motion since the clicks above, the greeter's second
+  # appearance. Its first row is the harness's account.
+  { accounts = "logout-force" },
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "users" } },
+  { click = [960, 541] },
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "passphrase" } },
+  { type = "camellia test harness key" },
+  { key = "Enter" },
+  { accounts = "active" },
+]
+teardown = [
+  { accounts = "remove-second" },
+]
+
+[scenario.accounts_page]
+description = "Golden: U7's Settings > Accounts as an admin -- the initials avatar and role, the passphrase and recovery key rows, the account list and Add."
+apps = []
+steps = [
+  { wm = "settings" },
+  { window = { app = "org.camelliadesktop.Settings", count = 1 } },
+  { mark = { as = "s", app = "org.camelliadesktop.Settings" } },
+  # The nav bar's Accounts entry (8th item).
+  { click = [77, 348], at = "s" },
+  { input = "wait 1000" },
+]
+teardown = [
+  { close = "org.camelliadesktop.Settings" },
+]
+
+  # Right of the avatars: an avatar's colour follows the account's random id,
+  # which every fresh emulator gives the harness's account anew (the colour
+  # is pinned by camellia_session_client's tests instead).
+  [[scenario.accounts_page.crop]]
+  name = "you_name"
+  at = "s"
+  rect = [388, 158, 470, 56]
+
+  # The passphrase and recovery-key rows have no avatar: full width.
+  [[scenario.accounts_page.crop]]
+  name = "you_secrets"
+  at = "s"
+  rect = [337, 214, 521, 184]
+
+  [[scenario.accounts_page.crop]]
+  name = "account_list"
+  at = "s"
+  rect = [388, 398, 470, 105]
+
+[scenario.store_offline]
+description = "Golden: P5's Store, opened by the WM verb with no repository (the harness has none) -- the nav pages and the offline state: why there is nothing to show, and Try again."
+apps = []
+steps = [
+  { wm = "store" },
+  { window = { app = "org.camelliadesktop.Store", count = 1 } },
+  { mark = { as = "s", app = "org.camelliadesktop.Store" } },
+  # The refresh fails at once (no repository), then the list is empty.
+  { input = "wait 3000" },
+]
+teardown = [
+  { close = "org.camelliadesktop.Store" },
+]
+
+  [[scenario.store_offline.crop]]
+  name = "offline"
+  at = "s"
+  rect = [0, 0, 900, 300]
+
+[scenario.updates_offline]
+description = "T3: P6 -- the automatic update check offline (the harness has no repository): it fails quietly, as UNAVAILABLE, and Inspect says offline; nothing is installed and nothing is notified."
+apps = []
+steps = [
+  { store = { run = "check-updates", contains = "Unavailable" } },
+  { value = { component = "camellia_store", path = "updates/last_result", equals = "offline" } },
+  { value = { component = "camellia_store", path = "updates/apps_updated", equals = 0 } },
+]
+
+[scenario.grants]
+description = "T3: P7 -- an app reads only the folders it is granted. Play, launched from the launcher (the app host's path, which routes grants), sees Videos and Music, which its image version declares, and not Pictures, and (P7b) has the network; Hello, which declares nothing, has none of them."
+apps = []
+steps = [
+  { chord = "Mod+Enter" },
+  { type = "play" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.Play", count = 1 } },
+  { sees = { app = "org.camelliadesktop.Play", path = "/media/Videos", exists = true } },
+  { sees = { app = "org.camelliadesktop.Play", path = "/media/Music", exists = true } },
+  { sees = { app = "org.camelliadesktop.Play", path = "/media/Pictures", exists = false } },
+  # P7b: and the network, which it declares; Hello does not.
+  { sees = { app = "org.camelliadesktop.Play", path = "/svc/fuchsia.posix.socket.Provider", exists = true } },
+  { chord = "Mod+Enter" },
+  { type = "hello" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1 } },
+  { sees = { app = "org.camelliadesktop.CosmicHello", path = "/media/Videos", exists = false } },
+  { sees = { app = "org.camelliadesktop.CosmicHello", path = "/media/Music", exists = false } },
+  { sees = { app = "org.camelliadesktop.CosmicHello", path = "/svc/fuchsia.posix.socket.Provider", exists = false } },
+  # W3a: neither is built for the GPU, so neither has the Vulkan loader.
+  { sees = { app = "org.camelliadesktop.Play", path = "/svc/fuchsia.vulkan.loader.Loader", exists = false } },
+  { sees = { app = "org.camelliadesktop.CosmicHello", path = "/svc/fuchsia.vulkan.loader.Loader", exists = false } },
+]
+teardown = [{ close = "org.camelliadesktop.Play" }, { close = "org.camelliadesktop.CosmicHello" }]
+
+[scenario.apps_page]
+description = "Golden: P7b's Settings > Apps -- the page in the nav, and each app with its version, developer and origin (the first apps; Play's permission switches are below the fold, unit-tested and checked by hand on FEMU)."
+apps = []
+steps = [
+  { wm = "settings" },
+  { window = { app = "org.camelliadesktop.Settings", count = 1 } },
+  { mark = { as = "s", app = "org.camelliadesktop.Settings" } },
+  # The nav bar's last entry, below Accounts (accounts_page clicks 348).
+  { click = [77, 388], at = "s" },
+  { input = "wait 1500" },
+]
+teardown = [
+  { close = "org.camelliadesktop.Settings" },
+]
+
+  [[scenario.apps_page.crop]]
+  name = "first_apps"
+  at = "s"
+  rect = [300, 60, 560, 330]
+
+[scenario.logout_audit]
+description = "T3: U8 -- logout leaves nothing of the person behind. The harness's account gives each system component something of its own (a setting, a moved window, a notification) and each reports holding it; after a forced logout the accounts daemon reports no volume mounted and no failed shutdown, and every component reports holding nothing; logging in again mounts the volume and reads the setting back from it."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+notify = ['--summary "for the audit" --app audit --timeout 0']
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
+  { drag = [200, 5, 400, 105], at = "w" },
+  { settings = { set = "(layout: (inner_gap: 7))" } },
+  # Held while logged in.
+  { value = { component = "camellia_accounts", path = "session/volume_mounted", equals = 1 } },
+  { value = { component = "camellia_settings", path = "account/loaded", equals = 1 } },
+  { value = { path = "user_state/bound", equals = 1 } },
+  { value = { component = "camellia_notifications", path = "store/active", equals = 1 } },
+  # P7c: the store holds this account's permission decisions.
+  { value = { component = "camellia_store", path = "account/decisions_bound", equals = 1 } },
+  { close = "org.camelliadesktop.CosmicHello" },
+  { windows = 0 },
+  { accounts = "logout-force" },
+  # Nothing left.
+  { value = { component = "camellia_accounts", path = "session/volume_mounted", equals = 0 } },
+  { value = { component = "camellia_accounts", path = "session/volume_shutdown_failures_total", equals = 0 } },
+  { value = { component = "camellia_settings", path = "account/loaded", equals = 0 } },
+  { value = { path = "user_state/bound", equals = 0 } },
+  { value = { component = "camellia_notifications", path = "store/active", equals = 0 } },
+  { value = { component = "camellia_notifications", path = "store/history", equals = 0 } },
+  { value = { component = "camellia_font_server", path = "requests/installed_files", equals = 0 } },
+  { value = { component = "camellia_clipboard", path = "bytes", equals = 0 } },
+  { value = { component = "camellia_store", path = "account/decisions_bound", equals = 0 } },
+  # The volume mounts again, and what was written before is read back from it.
+  { accounts = "login" },
+  { value = { component = "camellia_accounts", path = "session/volume_mounted", equals = 1 } },
+  { value = { component = "camellia_settings", path = "account/loaded", equals = 1 } },
+  { settings = { show = "inner_gap: 7" } },
+]
+teardown = [
+  { settings = { set = "(layout: (inner_gap: 10))" } },
+]
+
+[scenario.remove_account]
+description = "T3: U7/DEBT8 -- Settings > Accounts removes an account through its dialog: a wrong admin passphrase is refused and the dialog stays; the right one removes it from the list and from the daemon."
+apps = []
+steps = [
+  { accounts = "add-second" },
+  { wm = "settings" },
+  { window = { app = "org.camelliadesktop.Settings", count = 1 } },
+  { mark = { as = "s", app = "org.camelliadesktop.Settings" } },
+  { click = [77, 348], at = "s" },
+  { input = "wait 1000" },
+  # Golden2's Remove... (the second row of the list).
+  { click = [786, 482], at = "s" },
+  { input = "wait 1000" },
+  # A wrong admin passphrase: refused, nothing removed, the dialog stays.
+  { click = [376, 467], at = "s" },
+  { type = "not the harness passphrase" },
+  { key = "Enter" },
+  { input = "wait 3000" },
+  { accounts = "second-exists" },
+  # The right one: gone, from the daemon and its volume with it.
+  { click = [376, 467], at = "s" },
+  { type = "camellia test harness key" },
+  { key = "Enter" },
+  { accounts = "second-absent" },
+]
+teardown = [
+  { close = "org.camelliadesktop.Settings" },
+  { accounts = "remove-second" },
+]
+
+[scenario.lock_screen]
+description = "Golden: U5's lock screen over an open window -- opaque, the account's name, the passphrase field focused. Ends locked; the next scenario's login unlocks the harness's account."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/hello_world_app_pkg#meta/hello_world_app.cm", name = "org.camelliadesktop.HelloWorld" }]
+steps = [
+  { chord = "Mod+Escape" },
+  { accounts = "locked" },
+  { value = { shell = "greeter:greeter", path = "greeter/screen", equals = "unlock" } },
+]
+# The field's caret blinks: stability is judged on the crops, which keep
+# clear of it.
+stable_regions_only = true
+
+  # Where the window was: the curtain is opaque.
+  [[scenario.lock_screen.crop]]
+  name = "curtain"
+  rect = [40, 40, 400, 300]
+
+  # The card's top-left corner, the name and the message.
+  [[scenario.lock_screen.crop]]
+  name = "card_text"
+  rect = [730, 443, 310, 115]
+
+  # The field's right end (the focus ring) and the card's bottom-right
+  # corner.
+  [[scenario.lock_screen.crop]]
+  name = "field_end"
+  rect = [1000, 555, 190, 82]
+
+[scenario.per_user_state]
+description = "T3: U6 -- two accounts, same app, separate state: the harness's account moves Hello and switches to the light mode; a second account gets neither (its Hello opens where Hello first did, its mode is the machine's dark); back in the harness's account Hello reopens where it was moved, and the mode is light again."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { mark = { as = "first", app = "org.camelliadesktop.CosmicHello" } },
+  # By the title area, 300 right and 200 down; remembered when it closes.
+  { drag = [200, 5, 500, 205], at = "first" },
+  { window = { app = "org.camelliadesktop.CosmicHello", placed = ["first", 300, 200] } },
+  { theme = "mode light" },
+  { value = { path = "theme/is_dark", equals = 0 } },
+  { close = "org.camelliadesktop.CosmicHello" },
+  { windows = 0 },
+  # Another account: none of the above.
+  { accounts = "second" },
+  { value = { path = "theme/is_dark", equals = 1 } },
+  { launch = "org.camelliadesktop.CosmicHello" },
+  { window = { app = "org.camelliadesktop.CosmicHello", placed = ["first", 0, 0] } },
+  { close = "org.camelliadesktop.CosmicHello" },
+  { windows = 0 },
+  # The first account again: all of it.
+  { accounts = "harness" },
+  { value = { path = "theme/is_dark", equals = 0 } },
+  { launch = "org.camelliadesktop.CosmicHello" },
+  { window = { app = "org.camelliadesktop.CosmicHello", placed = ["first", 300, 200] } },
+  { close = "org.camelliadesktop.CosmicHello" },
+  { windows = 0 },
+]
+teardown = [
+  { accounts = "remove-second" },
+  { theme = "mode dark" },
+]
+
+[scenario.machine_settings]
+description = "T3: U6 -- the display settings are the machine's: a standard account cannot change the scale (refused, unchanged), the harness's admin account can; and an ordinary setting a standard account changes is its own."
+apps = []
+steps = [
+  { accounts = "second" },
+  { settings = { set = "(scale: (factor: 1.5))", refused = true } },
+  { settings = { set = "(layout: (inner_gap: 3))" } },
+  { accounts = "harness" },
+  { settings = { show = "factor: 1.0" } },
+  { settings = { show = "inner_gap: 10" } },
+  { settings = { set = "(scale: (factor: 1.5))" } },
+  { settings = { show = "factor: 1.5" } },
+  { settings = { set = "(scale: (factor: 1.0))" } },
+]
+teardown = [
+  { accounts = "remove-second" },
+]
+
+[scenario.open_with]
+description = "T3: S2 -- Open With gives Hello one file: it starts, shows the text, and saves an edit back through the document (temporary file + rename); a second Open With from another workspace brings it back there."
+apps = []
+steps = [
+  { files = "put Notes/hello.txt Draft" },
+  { files = "open-with org.camelliadesktop.CosmicHello Notes/hello.txt" },
+  { window = { app = "org.camelliadesktop.CosmicHello", focused = true } },
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
+  # Into the editor, below the text (the caret lands at its end), then type
+  # and save with Ctrl+S.
+  { click = [200, 300], at = "w" },
+  { type = "ed" },
+  { chord = "Ctrl+S" },
+  { files = { run = "cat Notes/hello.txt", equals = "Drafted" } },
+  # Nothing but the file in its folder: the temporary went into staging and
+  # was renamed over it.
+  { files = { run = "ls Notes", equals = "hello.txt" } },
+  # Open With again while Hello is on another workspace.
+  { chord = "Mod+2" },
+  { value = { path = "windows/active_workspace", equals = 1 } },
+  { files = "open-with org.camelliadesktop.CosmicHello Notes/hello.txt" },
+  { value = { path = "windows/active_workspace", equals = 0 } },
+  { window = { mark = "w", workspace = 0, visible = true, focused = true } },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1 } },
+]
+teardown = [{ chord = "Mod+1" }, { close = "org.camelliadesktop.CosmicHello" }]
+
+[scenario.dock_click]
+description = "T3: E3 -- clicking a favourite in the dock launches it."
+config = """
+(dock: (enabled: true, autohide: "never"))
+"""
+apps = []
+steps = [
+  # The second favourite (Text Editor). With nothing running the pill holds the
+  # launcher and three favourites, centred: icons at y 1028, x 860 (launcher),
+  # 927 (Files), 993 (Text Editor), 1058 (Camellia Play).
+  { click = [993, 1028] },
+  { window = { app = "org.camelliadesktop.Edit", focused = true } },
+]
+teardown = [{ close = "org.camelliadesktop.Edit" }]
+
+[scenario.dock_label]
+description = "T3: E3 -- hovering a dock item opens its label popup."
+config = """
+(dock: (enabled: true, autohide: "never"))
+"""
+apps = []
+steps = [
+  # Files, the first favourite (coordinates as in dock_click).
+  { move = [927, 1028] },
+  { value = { path = "render/popups_open", equals = 1 } },
+  # C17: the label is translucent at the packaged popup.opacity (0.92).
+  { value = { path = "theme/popup_opacity_percent", equals = 92 } },
+]
+
+teardown = [{ move = [960, 500] }, { value = { path = "render/popups_open", equals = 0 } }]
+
+  # The label pill above the icon; it stops above the cursor.
+  [[scenario.dock_label.crop]]
+  name = "label"
+  rect = [880, 940, 96, 52]
+
+[scenario.dock_menu]
+description = "T3: E3 -- right-clicking a dock item opens its context menu; Escape closes it."
+config = """
+(dock: (enabled: true, autohide: "never"))
+"""
+apps = []
+steps = [
+  # Text Editor, the second favourite (coordinates as in dock_click).
+  { rclick = [993, 1028] },
+  { value = { path = "render/popups_open", equals = 1 } },
+]
+# Escape closes the menu; moving off the icon stops its label reopening. (The
+# one row of a favourite's menu is "Unpin from dock" -- never click it here.)
+teardown = [
+  { key = "Escape" },
+  { move = [960, 500] },
+  { value = { path = "render/popups_open", equals = 0 } },
+]
+
+  [[scenario.dock_menu.crop]]
+  name = "menu"
+  rect = [852, 924, 284, 66]
+
+[scenario.t2_fifty_steps]
+description = "T2 acceptance: 50 scripted steps, no sleeps -- five passes of a 10-step cycle."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+repeat_steps = 5
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello", state = "normal" } },
+  { chord = "Mod+Shift+F" },
+  { window = { mark = "w", state = "maximized" } },
+  { chord = "Mod+Shift+F" },
+  { window = { mark = "w", state = "normal", moved = [0, 0], resized = [0, 0] } },
+  { drag = [200, 5, 600, 205], at = "w" },
+  { window = { mark = "w", moved = [400, 200] } },
+  { drag = [200, 5, -200, -195], at = "w" },
+  { window = { mark = "w", moved = [0, 0] } },
+  { key = "Escape" },
+]
+
+# ---------------------------------------------------------------------------
+# T7: hand-verified items converted to scenarios
+# (documentation/t5a_t6_t7_commands_one_command_debt.md section 4).
+# ---------------------------------------------------------------------------
+
+[scenario.mod_drag]
+description = "T7: C6a's floor -- holding Mod, a drag on a window's body (not its header) moves it."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
+  # FEMU's host keyboard never reports a held modifier (C6a section 12); the
+  # virtual keyboard holds one for the whole drag.
+  { drag = [200, 250, 500, 450], at = "w", hold = "Mod" },
+  { window = { mark = "w", moved = [300, 200], resized = [0, 0] } },
+]
+
+[scenario.rapid_keys]
+description = "T7: B16a -- a burst of keys lands on the final value with no pointer nudge."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+# The bug was a redraw lost between injection and present: the counter
+# stopped one short until something else (a mouse nudge) asked for a frame.
+# Five `=` and a still screen must show 5.
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
+  { type = "=====" },
+]
+
+  [[scenario.rapid_keys.crop]]
+  name = "counter"
+  at = "w"
+  rect = [100, 110, 200, 140]
+
+[scenario.unaligned_resize]
+description = "T7: B10.1 -- a window resized to a width that is not a multiple of 16 still renders zero-copy."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
+  # 400 -> 407 px: 1628 bytes a row, padded by sysmem to 1664.
+  { drag = [397, 200, 404, 200], at = "w" },
+  { window = { mark = "w", moved = [0, 0], resized = [7, 0] } },
+  { still = true },
+  # The client copied nothing: every frame went straight into the padded
+  # buffer (B10.1), at the new width as before it.
+  { value = { of = "org.camelliadesktop.CosmicHello", path = "windows/*/damage/damage_bytes_copied_total", equals = 0 } },
+]
+
+[scenario.dock_dodge]
+description = "T7: E3 -- under `dodge` the dock hides while a window overlaps it (a maximized one)."
+config = """
+(dock: (enabled: true, autohide: "dodge"))
+"""
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+stable_regions_only = true
+steps = [
+  { chord = "Mod+Shift+F" },
+  { window = { app = "org.camelliadesktop.CosmicHello", state = "maximized" } },
+  # Away from the bottom edge, so nothing asks the dock to show.
+  { move = [960, 540] },
+  { still = true },
+]
+teardown = [{ chord = "Mod+Shift+F" }]
+
+  # Where the pill would be: the maximized window's own pixels, no dock.
+  [[scenario.dock_dodge.crop]]
+  name = "hidden"
+  rect = [700, 960, 520, 120]
+
+[scenario.dock_edge_reveal]
+description = "T7: E3 -- under `always` the dock reveals when the pointer presses the bottom edge."
+config = """
+(dock: (enabled: true, autohide: "always"))
+"""
+stable_regions_only = true
+steps = [
+  # DEBT13: the config restarts the dock, and the crop can settle on its
+  # launcher button alone before the library arrives: wait for the launcher
+  # and the three favourites.
+  { value = { shell = "dock", path = "dock/items", equals = 4 } },
+  # Press against the edge: the cursor clamps at y = 1080 (T1), and the
+  # dock's 150 ms edge-press timer does the rest.
+  { move = [960, 1080] },
+  { still = true },
+]
+teardown = [{ move = [960, 540] }]
+
+  # Two rows short of the display's bottom: the pointer pressing the edge
+  # leaves its tip in the last row.
+  [[scenario.dock_edge_reveal.crop]]
+  name = "revealed"
+  rect = [700, 960, 520, 118]
+
+[scenario.wallpaper_largest]
+description = "K9: the largest dark wallpaper of the curated set reaches the screen -- decoded, placed and uploaded by camellia_bg."
+# The base config pins no shell surface, so this brings the wallpaper layer up
+# (the packaged entry) and names Pixel Pusher (dark), 8.5 MB at 4096x4096, the
+# heaviest decode the dark chooser offers; the harness theme is dark.
+# `shown` is set only once the image is uploaded (`wallpaper` is set when the
+# decode starts), so the wait is on the picture, not the request. No crop:
+# the file is the GNOME original, and a golden of it would pin the JPEG
+# decoder rather than anything Camellia draws.
+config = """
+(
+    background: (wallpaper_dark: "pixel-pusher-dark", scaling: "zoom"),
+    shell_surface: [(
+        url: "fuchsia-pkg://fuchsia.com/camellia_bg#meta/camellia_bg.cm",
+        anchor: "fill", layer: "background", size: 0, exclusive_zone: 0,
+        background: "", margin: 0,
+    )],
+)
+"""
+steps = [
+  { value = { shell = "camellia_bg", path = "wallpaper/shown", equals = "pixel-pusher-dark" } },
+  { value = { shell = "camellia_bg", path = "wallpaper/failures_total", equals = 0 } },
+  { value = { shell = "camellia_bg", path = "wallpaper/view", equals = "1920x1080" } },
+]
+
+[scenario.theme_per_mode]
+description = "C13: each mode has its own desktop colour and shadow -- a mode switch swaps them, an edit to one leaves the other."
+# The harness's theme store pins one grey desktop and the default shadow for
+# both modes; this sets each mode apart, switches modes and waits on what
+# the WM applied (`theme/`, device pixels at the harness's scale 1.0), then
+# puts the pin back in teardown so later scenarios see it.
+steps = [
+  { theme = "desktop #102030 dark" },
+  { theme = "desktop #d0c0b0 light" },
+  { theme = "shadow 30 4 0.6 0.5 light" },
+  { value = { path = "theme/is_dark", equals = 1 } },
+  { value = { path = "theme/desktop", equals = "#102030" } },
+  { value = { path = "theme/shadow_margin", equals = 24 } },
+  { theme = "mode light" },
+  { value = { path = "theme/is_dark", equals = 0 } },
+  { value = { path = "theme/desktop", equals = "#d0c0b0" } },
+  { value = { path = "theme/shadow_margin", equals = 30 } },
+  { theme = "mode dark" },
+  { value = { path = "theme/desktop", equals = "#102030" } },
+  { value = { path = "theme/shadow_margin", equals = 24 } },
+]
+teardown = [
+  { theme = "desktop #808080 dark" },
+  { theme = "desktop #808080 light" },
+  { theme = "shadow 24 4 0.72 0.55 light" },
+  { theme = "mode dark" },
+]
+
+[scenario.panel_readable_raised]
+description = "C14: the transparent panel stays readable -- over a bright wallpaper top the header fades in behind it."
+# The panel and the wallpaper layer, as packaged, at panel.opacity "auto", under
+# the harness's dark theme (light text on a dark header). The WM fades the
+# header colour in behind the panel only as far as the text needs to read at
+# 4.5:1 over the wallpaper's measured strip (index.ron panel_strip);
+# `theme/panel_backdrop_raised` says whether that floor raised it. No crop: it would pin the JPEG decoder, not what Camellia draws.
+config = """
+(
+    background: (wallpaper_dark: "drool-light", scaling: "zoom"),
+    panel: (opacity: "auto"),
+    shell_surface: [
+        (
+            url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+            anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+            background: "theme", margin: 0,
+        ),
+        (
+            url: "fuchsia-pkg://fuchsia.com/camellia_bg#meta/camellia_bg.cm",
+            anchor: "fill", layer: "background", size: 0, exclusive_zone: 0,
+            background: "", margin: 0,
+        ),
+    ],
+)
+"""
+steps = [
+  { value = { shell = "camellia_bg", path = "wallpaper/shown", equals = "drool-light" } },
+  { value = { path = "theme/panel_backdrop_raised", equals = 1 } },
+]
+
+
+[scenario.panel_readable_clear]
+description = "C14: the transparent panel stays readable -- over a dark wallpaper top it stays fully transparent."
+# The panel and the wallpaper layer, as packaged, at panel.opacity "auto", under
+# the harness's dark theme (light text on a dark header). The WM fades the
+# header colour in behind the panel only as far as the text needs to read at
+# 4.5:1 over the wallpaper's measured strip (index.ron panel_strip);
+# `theme/panel_backdrop_raised` says whether that floor raised it. No crop: it would pin the JPEG decoder, not what Camellia draws.
+config = """
+(
+    background: (wallpaper_dark: "series-of-tubes-dark", scaling: "zoom"),
+    panel: (opacity: "auto"),
+    shell_surface: [
+        (
+            url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+            anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+            background: "theme", margin: 0,
+        ),
+        (
+            url: "fuchsia-pkg://fuchsia.com/camellia_bg#meta/camellia_bg.cm",
+            anchor: "fill", layer: "background", size: 0, exclusive_zone: 0,
+            background: "", margin: 0,
+        ),
+    ],
+)
+"""
+steps = [
+  { value = { shell = "camellia_bg", path = "wallpaper/shown", equals = "series-of-tubes-dark" } },
+  { value = { path = "theme/panel_backdrop_raised", equals = 0 } },
+]
+
+
+[scenario.panel_opacity_pinned]
+description = "C20: a pinned panel.opacity is the user's -- over the bright wallpaper that raises Auto, a pin of 0 stays fully transparent."
+# panel_readable_raised's scene (Drool light under the harness's dark
+# theme, where Auto raises the backdrop), with the opacity pinned at 0: the
+# WM honours the pin below the readability floor (operator, 2026-10-29).
+config = """
+(
+    background: (wallpaper_dark: "drool-light", scaling: "zoom"),
+    panel: (opacity: 0.0),
+    shell_surface: [
+        (
+            url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+            anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+            background: "theme", margin: 0,
+        ),
+        (
+            url: "fuchsia-pkg://fuchsia.com/camellia_bg#meta/camellia_bg.cm",
+            anchor: "fill", layer: "background", size: 0, exclusive_zone: 0,
+            background: "", margin: 0,
+        ),
+    ],
+)
+"""
+steps = [
+  { value = { shell = "camellia_bg", path = "wallpaper/shown", equals = "drool-light" } },
+  { value = { path = "theme/panel_backdrop_raised", equals = 0 } },
+  { value = { path = "theme/panel_backdrop_alpha", equals = 0.0 } },
+]
+
+
+[scenario.wallpaper_hint]
+description = "C16: a wallpaper hint tints the theme's surfaces -- the WM's header takes Drool's blue -- and turning it off restores them."
+# The wallpaper layer (no hint without one) showing Drool, the bluest
+# bundled hint, under the harness's dark theme (cosmic-dark, header
+# #1b1b1b). `theme/header` is what the WM applied; the hint moves its hue,
+# not its lightness. Teardown turns the hint back on, as the pin has it.
+config = """
+(
+    background: (wallpaper_dark: "drool-light", scaling: "zoom"),
+    shell_surface: [(
+        url: "fuchsia-pkg://fuchsia.com/camellia_bg#meta/camellia_bg.cm",
+        anchor: "fill", layer: "background", size: 0, exclusive_zone: 0,
+        background: "", margin: 0,
+    )],
+)
+"""
+steps = [
+  { value = { path = "theme/header", equals = "#1a1b1c" } },
+  { theme = "hint off" },
+  { value = { path = "theme/header", equals = "#1b1b1b" } },
+]
+teardown = [{ theme = "hint on" }]
+
+[scenario.files_app]
+description = "S3.1/S3.2: the Files app is cosmic-files on Fuchsia, in the user layer: Home is the user's files (Application Data, Music, Pictures, Videos), the sidebar names them, and New Folder (Ctrl+Shift+N) makes a folder there through its file operations."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+# The folder lands in the harness account's files, which outlive the run:
+# remove it first, or the second run's New Folder dialog stays open on "a
+# folder with that name already exists". One input script: the dialog's text
+# field blinks its caret, so the frame is never still until Enter closes it
+# (A11).
+steps = [
+  { accounts = "rm files/golden" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { input = "chord LEFTCTRL+LEFTSHIFT+N; wait 1000; type golden; key ENTER" },
+  { still = true },
+]
+
+  # The sidebar S3.2 sets up: Home, Music, Pictures, Videos, Application Data
+  # (no Recents, S6), Trash.
+  [[scenario.files_app.crop]]
+  name = "sidebar"
+  at = "w"
+  rect = [8, 48, 270, 244]
+
+  # Home is the user's files: the first two rows of the name column,
+  # Application Data and the new folder, selected. Only those two: other
+  # scenarios leave folders here too (S2's open_with stages Notes/), which
+  # sort after them. The sidebar crop pins Music, Pictures and Videos.
+  # Modified is a clock, so not pinned.
+  [[scenario.files_app.crop]]
+  name = "home_list"
+  at = "w"
+  rect = [314, 118, 280, 96]
+
+[scenario.files_app_data]
+description = "S3.2: Application Data shows each app's folder under the app's name (from the app library), on disk the folder is named by the app id alone (S3.2a); and launching Files by app id while it runs brings it forward through the app host, which now finds it in the user layer's files_app collection."
+config = """
+(keybindings: {"Mod+F": "launch:org.camelliadesktop.Files"})
+"""
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  # Hello's visible folder, named by its app id (S3.2a).
+  { accounts = "put files/AppData/org.camelliadesktop.CosmicHello/notes.txt hello" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  # Launch by app id: the running Files is brought forward, not started twice.
+  { chord = "Mod+F" },
+  { window = { app = "org.camelliadesktop.Files", count = 1, focused = true } },
+  # Application Data in the sidebar, then Hello's folder.
+  { click = [106, 268], at = "w" },
+  { still = true },
+  { dclick = [408, 138], at = "w" },
+  # Off the list, so no row is drawn hovered.
+  { move = [1500, 900] },
+  { still = true },
+]
+
+  # The path bar: Home > Application Data > Hello, no moniker or `data` level.
+  [[scenario.files_app_data.crop]]
+  name = "path_bar"
+  at = "w"
+  rect = [424, 50, 300, 30]
+
+  # Hello's folder opened at its contents (the name column only; Modified is
+  # a clock).
+  [[scenario.files_app_data.crop]]
+  name = "app_folder_list"
+  at = "w"
+  rect = [314, 118, 240, 44]
+
+[scenario.files_protected_menu]
+description = "S3.2b: an app folder in Application Data is protected in Files: its context menu greys Rename, Cut, Move to, Compress and Move to trash, and keeps Open, Copy, Copy to, Show details and Add to sidebar. The menu is a libcosmic popup over camellia.window's popups (its first use in cosmic-files)."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "put files/AppData/org.camelliadesktop.CosmicHello/notes.txt hello" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  # Application Data in the sidebar; Hello's folder selected, then its menu.
+  { click = [106, 268], at = "w" },
+  { still = true },
+  { click = [408, 138], at = "w" },
+  { rclick = [408, 138], at = "w" },
+  { still = true },
+]
+
+  [[scenario.files_protected_menu.crop]]
+  name = "app_folder_menu"
+  at = "w"
+  rect = [409, 146, 352, 500]
+
+[scenario.files_protected_keys]
+description = "S3.2b: in Application Data the shortcuts the greyed entries name do nothing: with an app folder selected, F2 opens no rename dialog and Delete deletes nothing; and Ctrl+Shift+N makes no folder in Application Data itself."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "put files/AppData/org.camelliadesktop.CosmicHello/notes.txt hello" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { click = [106, 268], at = "w" },
+  { still = true },
+  { click = [408, 138], at = "w" },
+  { input = "key F2; wait 1000; key DELETE; wait 1000; chord LEFTCTRL+LEFTSHIFT+N; wait 1000" },
+  # Off the list, so no row is drawn hovered.
+  { move = [1500, 900] },
+  { still = true },
+]
+
+  # Hello's row (selected) and the empty list below it, where a dialog
+  # would be; Modified is a clock, so the name column only for the row.
+  [[scenario.files_protected_keys.crop]]
+  name = "app_data_list"
+  at = "w"
+  rect = [314, 118, 240, 44]
+
+  [[scenario.files_protected_keys.crop]]
+  name = "no_dialog"
+  at = "w"
+  rect = [310, 170, 700, 580]
+
+[scenario.files_app_folder_menu]
+description = "S3.2b: inside an app's folder everything stays editable: a file's context menu has nothing greyed."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "put files/AppData/org.camelliadesktop.CosmicHello/notes.txt hello" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { click = [106, 268], at = "w" },
+  { still = true },
+  { dclick = [408, 138], at = "w" },
+  { still = true },
+  { click = [408, 138], at = "w" },
+  { rclick = [408, 138], at = "w" },
+  { still = true },
+]
+
+  [[scenario.files_app_folder_menu.crop]]
+  name = "file_menu"
+  at = "w"
+  rect = [409, 146, 352, 500]
+
+[scenario.files_app_folder_rename]
+description = "S3.2b: inside an app's folder F2 renames a file (the guard refuses only Application Data and the app folders)."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+# The rename lands in the harness account's files, which outlive the run:
+# remove the renamed file and put the original back first. One input script
+# for the dialog: its text field blinks its caret, so the frame is never
+# still until Enter closes it (A11).
+steps = [
+  { accounts = "rm files/AppData/org.camelliadesktop.CosmicHello/renamed.txt" },
+  { accounts = "put files/AppData/org.camelliadesktop.CosmicHello/notes.txt hello" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { click = [106, 268], at = "w" },
+  { still = true },
+  { dclick = [408, 138], at = "w" },
+  { still = true },
+  { click = [408, 138], at = "w" },
+  { input = "key F2; wait 1000; type renamed; key ENTER; wait 1000" },
+  { move = [1500, 900] },
+  { still = true },
+]
+
+  # The file renamed by F2 (the name column).
+  [[scenario.files_app_folder_rename.crop]]
+  name = "renamed_list"
+  at = "w"
+  rect = [314, 118, 240, 44]
+
+[scenario.open_dialog_example]
+description = "S3.5 (B35's acceptance): libcosmic's examples/open-dialog, unmodified, asks cosmic::dialog::file_chooser; the system's picker shows cosmic-files' dialog over the app's own folder, as a dialog of its window (centred, above it, focused)."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_open_dialog#meta/cosmic_open_dialog.cm", name = "org.cosmic.OpenDialogDemo" }]
+steps = [
+  { accounts = "put files/AppData/org.cosmic.OpenDialogDemo/hello.txt hello" },
+  { mark = { as = "w", app = "org.cosmic.OpenDialogDemo" } },
+  { still = true },
+  # The example's own header button.
+  { click = [863, 23], at = "w" },
+  { windows = 2 },
+  { move = [1500, 900] },
+  { still = true },
+]
+# The harness account outlives the run: leave no app folder behind (other
+# scenarios crop Application Data's listing).
+teardown = [
+  { accounts = "rm files/AppData/org.cosmic.OpenDialogDemo/hello.txt" },
+  { accounts = "rm files/AppData/org.cosmic.OpenDialogDemo" },
+]
+
+  # The example's header (unfocused) over the dialog's (focused, centred on
+  # it): a dialog of the example's window, drawn by another component.
+  [[scenario.open_dialog_example.crop]]
+  name = "headers"
+  at = "w"
+  rect = [0, 0, 1024, 185]
+
+  # Exactly the example's places: its own folder, then the media folders.
+  [[scenario.open_dialog_example.crop]]
+  name = "sidebar"
+  at = "w"
+  rect = [160, 195, 280, 160]
+
+  # The path bar stops at the place, under its label.
+  [[scenario.open_dialog_example.crop]]
+  name = "path_bar"
+  at = "w"
+  rect = [465, 195, 390, 32]
+
+  # The staged file's name (its date line, a clock, is left out).
+  [[scenario.open_dialog_example.crop]]
+  name = "file_name"
+  at = "w"
+  rect = [475, 245, 150, 22]
+
+  # The example's filter ("Text files") and the dialog's buttons, then the
+  # example's window below the dialog.
+  [[scenario.open_dialog_example.crop]]
+  name = "footer"
+  at = "w"
+  rect = [140, 568, 744, 200]
+
+[scenario.open_dialog_example_read]
+description = "S3.5 (B35's acceptance): the file picked in the system's dialog reaches libcosmic's unmodified examples/open-dialog as file:///documents/hello.txt, which it reads with tokio::fs and shows."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_open_dialog#meta/cosmic_open_dialog.cm", name = "org.cosmic.OpenDialogDemo" }]
+steps = [
+  { accounts = "put files/AppData/org.cosmic.OpenDialogDemo/hello.txt hello" },
+  { mark = { as = "w", app = "org.cosmic.OpenDialogDemo" } },
+  { still = true },
+  { click = [863, 23], at = "w" },
+  { windows = 2 },
+  { still = true },
+  { dclick = [553, 256], at = "w" },
+  { windows = 1 },
+  { move = [1500, 900] },
+  { still = true },
+]
+# The harness account outlives the run: leave no app folder behind (other
+# scenarios crop Application Data's listing).
+teardown = [
+  { accounts = "rm files/AppData/org.cosmic.OpenDialogDemo/hello.txt" },
+  { accounts = "rm files/AppData/org.cosmic.OpenDialogDemo" },
+]
+
+  # The example's title: the URL it was given.
+  [[scenario.open_dialog_example_read.crop]]
+  name = "title"
+  at = "w"
+  rect = [300, 5, 420, 40]
+
+  # What it read from that URL (the example draws with no padding, so the
+  # window's ring overlaps its first column, as in any such app since C11).
+  [[scenario.open_dialog_example_read.crop]]
+  name = "contents"
+  at = "w"
+  rect = [0, 47, 200, 30]
+
+[scenario.edit_open_dialog]
+description = "S3.6 (acceptance): cosmic-edit's own Open (Ctrl+O, cosmic_files::dialog in-process upstream) is the system's picker: cosmic-files' dialog as a dialog of the editor's window, over its own folder and the media folders."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_edit#meta/camellia_edit.cm", name = "org.camelliadesktop.Edit" }]
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.Edit" } },
+  { still = true },
+  { chord = "Ctrl+O" },
+  { windows = 2 },
+  # The dialog: the editor's focused window (a transient of "w"). Anchored
+  # on it, not on the editor, whose size is the user's last.
+  { mark = { as = "d", app = "org.camelliadesktop.Edit", focused = 1 } },
+  { move = [1700, 1000] },
+  { still = true },
+]
+# The editor's storage makes its app folder; other scenarios crop
+# Application Data's listing.
+teardown = [
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+]
+
+  # cosmic-files' title for the request ("Open multiple files") over its
+  # path bar, at the editor's folder (named from the package URL: the
+  # harness launches by URL, not through the app host).
+  [[scenario.edit_open_dialog.crop]]
+  name = "header"
+  at = "d"
+  rect = [0, 0, 720, 90]
+
+  # Exactly the editor's places: its own folder, then the media folders.
+  [[scenario.edit_open_dialog.crop]]
+  name = "sidebar"
+  at = "d"
+  rect = [10, 50, 270, 150]
+
+# P7: `edit_open_music` (S3.6, picking a file in Music from cosmic-edit's
+# dialog) is retired: the Text Editor declares no media permission, so it no
+# longer sees Music at all (the `grants` scenario and the dialog sidebars
+# show it). Picking from a granted media folder waits for an app that
+# declares one and opens a dialog (p7_permissions.md §9).
+
+[scenario.edit_save]
+description = "S3.6 (acceptance): text typed in cosmic-edit, saved with Ctrl+S through the system's save dialog, is a new file in the editor's own folder."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_edit#meta/camellia_edit.cm", name = "org.camelliadesktop.Edit" }]
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.Edit" } },
+  { still = true },
+  { type = "saved by the editor" },
+  { chord = "Ctrl+S" },
+  { windows = 2 },
+  { still = true },
+  { type = "new.txt" },
+  { key = "Enter" },
+  { windows = 1 },
+  { accounts = "cat files/AppData/org.camelliadesktop.Edit/new.txt saved by the editor" },
+  { move = [1700, 1000] },
+  { still = true },
+]
+# The harness account outlives the run: leave no app folder behind (other
+# scenarios crop Application Data's listing).
+teardown = [
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit/new.txt" },
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+]
+
+  # The tab now carries the saved file's name, over its text.
+  [[scenario.edit_save.crop]]
+  name = "tab"
+  at = "w"
+  rect = [10, 36, 320, 60]
+
+[scenario.files_open_default]
+description = "S4 (acceptance): double-click a .txt in Files and the Text Editor (its default, from the app library's mime_types) opens it focused through Open With; typed text saved with Ctrl+S lands in the user's file."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "put files/Music/hello.txt hello from Files" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { still = true },
+  # Music in the sidebar (a folder Files lists afresh; the file was staged
+  # after Files started), then the file.
+  { click = [106, 151], at = "w" },
+  { still = true },
+  { dclick = [408, 138], at = "w" },
+  { window = { app = "org.camelliadesktop.Edit", focused = true } },
+  { mark = { as = "e", app = "org.camelliadesktop.Edit" } },
+  { still = true },
+  { key = "End" },
+  { type = ", edited" },
+  { chord = "Ctrl+S" },
+  { accounts = "cat files/Music/hello.txt hello from Files, edited" },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { close = "org.camelliadesktop.Edit" },
+  { accounts = "rm files/Music/hello.txt" },
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+]
+
+  # The file's tab and its edited text.
+  [[scenario.files_open_default.crop]]
+  name = "document"
+  at = "e"
+  rect = [10, 36, 320, 60]
+
+[scenario.files_open_with]
+description = "S4: Open With on a .txt in Files lists the apps that declare text (Text Editor, its default, ticked; then Hello), and no app that takes no documents (Files itself, Settings)."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "put files/Music/hello.txt hello from Files" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { still = true },
+  { click = [106, 151], at = "w" },
+  { still = true },
+  { click = [408, 138], at = "w" },
+  { rclick = [408, 138], at = "w" },
+  { still = true },
+  # The context menu's second entry, "Open with...".
+  { click = [463, 193], at = "w" },
+  # The first app (already selected): focus leaves the search field, whose
+  # caret would blink forever.
+  { click = [363, 374], at = "w" },
+  { still = true },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { accounts = "rm files/Music/hello.txt" },
+]
+
+  # The question and the apps offered.
+  [[scenario.files_open_with.crop]]
+  name = "apps"
+  at = "w"
+  rect = [228, 221, 568, 328]
+
+[scenario.files_open_sniffed]
+description = "S4: a file with no extension is typed by its content (UTF-8 text is text/plain), so README opens in the Text Editor."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "put files/Music/README plain words, no extension" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { still = true },
+  { click = [106, 151], at = "w" },
+  { still = true },
+  { dclick = [408, 138], at = "w" },
+  { window = { app = "org.camelliadesktop.Edit", focused = true } },
+  { mark = { as = "e", app = "org.camelliadesktop.Edit" } },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { close = "org.camelliadesktop.Edit" },
+  { accounts = "rm files/Music/README" },
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+]
+
+  [[scenario.files_open_sniffed.crop]]
+  name = "document"
+  at = "e"
+  rect = [10, 36, 320, 60]
+
+[scenario.files_set_default]
+description = "S4: choosing Hello in the details pane's Open with makes it the user's default for text/plain (camellia.settings.AssociationsManager); a double-click then opens the file in Hello."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "put files/Music/hello.txt hello from Files" },
+  # Maximize so the details pane fits Open with without scrolling.
+  { chord = "Mod+Shift+F" },
+  { window = { app = "org.camelliadesktop.Files", state = "maximized" } },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { still = true },
+  { click = [106, 151], at = "w" },
+  { still = true },
+  { click = [408, 138], at = "w" },
+  { chord = "Ctrl+Space" },
+  { still = true },
+  # The details pane's Open with dropdown, at the window's right edge, then
+  # Hello in it.
+  { click = [-75, 671], at = "w", corner = "top-right" },
+  { still = true },
+  { click = [-75, 629], at = "w", corner = "top-right" },
+  { still = true },
+  # Close the pane again: Files keeps it open across launches, and the
+  # other Files goldens are drawn without it.
+  { chord = "Ctrl+Space" },
+  { still = true },
+  { dclick = [408, 138], at = "w" },
+  { window = { app = "org.camelliadesktop.CosmicHello", focused = true } },
+  { mark = { as = "h", app = "org.camelliadesktop.CosmicHello" } },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { settings = { cli = "assoc clear text/plain" } },
+  { close = "org.camelliadesktop.CosmicHello" },
+  { chord = "Mod+Shift+F" },
+  { accounts = "rm files/Music/hello.txt" },
+]
+
+  # Hello showing the file's name and text.
+  [[scenario.files_set_default.crop]]
+  name = "hello"
+  at = "h"
+  rect = [10, 60, 380, 120]
+
+[scenario.files_preview_refresh]
+description = "S4 follow-up: a text file rewritten in place (as the Text Editor saves) shows its new contents in Files' details pane, which has no permission rows on Fuchsia. Upstream reloaded only the size and date on a contents change (its `//TODO item.thumbnail_opt =`); on Fuchsia the polling watcher reports a write as a new modification time."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "put files/Music/notes.txt before the edit" },
+  # Maximize so the details pane shows preview and Open with without scrolling.
+  { chord = "Mod+Shift+F" },
+  { window = { app = "org.camelliadesktop.Files", state = "maximized" } },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { still = true },
+  { click = [106, 151], at = "w" },
+  { still = true },
+  { click = [408, 138], at = "w" },
+  { chord = "Ctrl+Space" },
+  { still = true },
+  # Rewritten in place, then one pass of Files' polling watcher (30 s).
+  { accounts = "put files/Music/notes.txt after the edit" },
+  { pause = 35 },
+  { move = [1900, 1060] },
+  { still = true },
+]
+# Files keeps the pane's state across launches; leave it closed, as the
+# other Files goldens are drawn.
+teardown = [
+  { chord = "Ctrl+Space" },
+  { chord = "Mod+Shift+F" },
+  { accounts = "rm files/Music/notes.txt" },
+]
+
+  # The start of the preview, at the pane's top (the pane hangs from the
+  # window's right edge).
+  [[scenario.files_preview_refresh.crop]]
+  name = "preview"
+  at = "w"
+  corner = "top-right"
+  rect = [-430, 130, 318, 44]
+
+  # The pane's settings: Open with, and no Owner / Group / Other rows (no
+  # mode bits on Fuchsia; the fork hides them).
+  [[scenario.files_preview_refresh.crop]]
+  name = "settings"
+  at = "w"
+  corner = "top-right"
+  rect = [-430, 640, 405, 110]
+
+[scenario.edit_clipboard]
+description = "B36: copy and paste through camellia.clipboard. Text typed in the Text Editor, selected and copied (the clipboard holds its bytes), pastes into a new tab."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_edit#meta/camellia_edit.cm", name = "org.camelliadesktop.Edit" }]
+steps = [
+  { mark = { as = "e", app = "org.camelliadesktop.Edit" } },
+  { still = true },
+  { type = "pasted through the clipboard" },
+  { chord = "Ctrl+A" },
+  { chord = "Ctrl+C" },
+  { value = { component = "camellia_clipboard", path = "bytes", equals = 28 } },
+  { chord = "Ctrl+T" },
+  { chord = "Ctrl+V" },
+  { move = [1900, 1060] },
+  { still = true },
+]
+# The harness removes the editor (unsaved tabs and all) after the run.
+teardown = [
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+]
+
+  # The new tab, holding what was pasted.
+  [[scenario.edit_clipboard.crop]]
+  name = "pasted"
+  at = "e"
+  rect = [10, 36, 420, 60]
+
+[scenario.clipboard_lock]
+description = "B36: locking the screen empties the clipboard. Text copied in the Text Editor is on the clipboard; after Mod+Escape it holds nothing, and after unlocking a paste gives nothing."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_edit#meta/camellia_edit.cm", name = "org.camelliadesktop.Edit" }]
+steps = [
+  { mark = { as = "e", app = "org.camelliadesktop.Edit" } },
+  { still = true },
+  { type = "gone after the lock" },
+  { chord = "Ctrl+A" },
+  { chord = "Ctrl+C" },
+  { value = { component = "camellia_clipboard", path = "bytes", equals = 19 } },
+  { chord = "Mod+Escape" },
+  { accounts = "locked" },
+  { value = { component = "camellia_clipboard", path = "bytes", equals = 0 } },
+  { key = "Escape" },
+  { type = "camellia test harness key" },
+  { key = "Enter" },
+  { accounts = "active" },
+  { window = { app = "org.camelliadesktop.Edit", count = 1, visible = true, focused = true } },
+  { chord = "Ctrl+T" },
+  { chord = "Ctrl+V" },
+  { move = [1900, 1060] },
+  { still = true },
+]
+# The harness removes the editor (unsaved tabs and all) after the run.
+teardown = [
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+]
+
+  # The new tab after the paste: empty.
+  [[scenario.clipboard_lock.crop]]
+  name = "nothing_pasted"
+  at = "e"
+  rect = [10, 36, 420, 60]
+
+
+[scenario.launcher_paste]
+description = "B36: text copied in one app pastes in another. Copied in the Text Editor, pasted into the launcher's search field (a shell surface: it has the keyboard while shown, so the clipboard lets it read)."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_edit#meta/camellia_edit.cm", name = "org.camelliadesktop.Edit" }]
+wm_clear = ["hide launcher"]
+# The search field's caret blinks forever (A11): judged on the crop.
+stable_regions_only = true
+steps = [
+  { mark = { as = "e", app = "org.camelliadesktop.Edit" } },
+  { still = true },
+  { type = "from another app" },
+  { chord = "Ctrl+A" },
+  { chord = "Ctrl+C" },
+  { value = { component = "camellia_clipboard", path = "bytes", equals = 16 } },
+  # The launcher's own key (not the `wm` verb, which waits for a still
+  # frame the search field's caret never gives).
+  { chord = "Mod+Enter" },
+  { chord = "Ctrl+V" },
+  { move = [1900, 1060] },
+]
+teardown = [
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+]
+
+  # The pasted text in the search field, short of the caret, which sits
+  # after the text (the empty field's caret column, x 772-790, holds text
+  # now).
+  [[scenario.launcher_paste.crop]]
+  name = "field_text"
+  rect = [772, 272, 105, 64]
+
+[scenario.files_trash]
+description = "S6a: Delete in Files moves the file into the Trash, which the files service keeps outside the user's files; Restore from trash puts it back; trashed again, the Trash lists it and the sidebar shows a full bin."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "empty-trash" },
+  { accounts = "put files/Music/trashme.txt bye" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { still = true },
+  { click = [106, 151], at = "w" },
+  { still = true },
+  { click = [408, 138], at = "w" },
+  { key = "Delete" },
+  { accounts = "gone files/Music/trashme.txt" },
+  { accounts = "count state/trash/files 1" },
+  # The Trash, then its context menu's Restore from trash.
+  { click = [106, 320], at = "w" },
+  { still = true },
+  { click = [408, 138], at = "w" },
+  { rclick = [408, 138], at = "w" },
+  { still = true },
+  { click = [485, 231], at = "w" },
+  { accounts = "cat files/Music/trashme.txt bye" },
+  { accounts = "count state/trash/files 0" },
+  # Trashed again, from Music.
+  { click = [106, 151], at = "w" },
+  { still = true },
+  { click = [408, 138], at = "w" },
+  { key = "Delete" },
+  { accounts = "count state/trash/files 1" },
+  { click = [106, 320], at = "w" },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { accounts = "empty-trash" },
+  { accounts = "rm files/Music/trashme.txt" },
+]
+
+  # The item's name (its trashed time is left out: it changes every run).
+  [[scenario.files_trash.crop]]
+  name = "listed"
+  at = "w"
+  rect = [310, 115, 280, 50]
+
+  # The sidebar's Trash with a full bin.
+  [[scenario.files_trash.crop]]
+  name = "full_bin"
+  at = "w"
+  rect = [20, 302, 300, 40]
+
+[scenario.files_trash_empty]
+description = "S6a: Empty trash (and its confirmation) deletes everything in the Trash for good, through the files service; the Trash shows an empty folder and the sidebar an empty bin."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "empty-trash" },
+  { accounts = "put files/Music/one.txt 1" },
+  { accounts = "put files/Music/two.txt 2" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { still = true },
+  { click = [106, 151], at = "w" },
+  { still = true },
+  { click = [408, 138], at = "w" },
+  { chord = "Ctrl+A" },
+  { key = "Delete" },
+  { accounts = "count state/trash/files 2" },
+  { accounts = "gone files/Music/one.txt" },
+  { click = [106, 320], at = "w" },
+  { still = true },
+  # Empty trash, at the window's bottom right, then confirm (the default).
+  { click = [-75, -31], at = "w", corner = "bottom-right" },
+  { still = true },
+  { key = "Enter" },
+  { accounts = "count state/trash/files 0" },
+  { accounts = "count state/trash/info 0" },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { accounts = "empty-trash" },
+  { accounts = "rm files/Music/one.txt" },
+  { accounts = "rm files/Music/two.txt" },
+]
+
+  # An empty Trash, and an empty bin in the sidebar.
+  [[scenario.files_trash_empty.crop]]
+  name = "emptied"
+  at = "w"
+  rect = [20, 100, 920, 520]
+
+[scenario.files_recents]
+description = "S6b: a file opened from Files is listed in Recents, by location; the list is Files' own (its data home), never written into the user's files."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "put files/Music/recent.txt seen" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { still = true },
+  { click = [106, 151], at = "w" },
+  { still = true },
+  { dclick = [408, 138], at = "w" },
+  { window = { app = "org.camelliadesktop.Edit", focused = true } },
+  { still = true },
+  { close = "org.camelliadesktop.Edit" },
+  # Recents, at the top of the sidebar.
+  { click = [106, 71], at = "w" },
+  { still = true },
+  { accounts = "gone files/.local" },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { accounts = "rm files/Music/recent.txt" },
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+]
+
+  # The opened file's name in Recents (its time is left out).
+  [[scenario.files_recents.crop]]
+  name = "listed"
+  at = "w"
+  rect = [310, 115, 280, 50]
+
+[scenario.files_drag]
+description = "S6c: dragging a file onto a folder in the same Files window moves it there. The drag is made in the app from its own pointer events (window_clipboard's Fuchsia platform), as a Wayland compositor makes it; the drop does not also click the folder."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "put files/Music/drag.txt moved" },
+  { accounts = "put files/Music/Box/keep.txt kept" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { still = true },
+  { click = [106, 151], at = "w" },
+  { still = true },
+  # Folders first: Box is the first row, drag.txt the second.
+  { drag = [408, 187, 408, 138, 20, 40], at = "w" },
+  { accounts = "cat files/Music/Box/drag.txt moved" },
+  { accounts = "gone files/Music/drag.txt" },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { accounts = "rm files/Music/Box/drag.txt" },
+  { accounts = "rm files/Music/Box/keep.txt" },
+  { accounts = "rm files/Music/Box" },
+  { accounts = "rm files/Music/drag.txt" },
+]
+
+  # Music holds only the folder now.
+  [[scenario.files_drag.crop]]
+  name = "moved"
+  at = "w"
+  rect = [310, 115, 280, 100]
+
+[scenario.drag_file_to_editor]
+description = "S6d: a file dragged from Files onto the Text Editor opens there: the window manager owns the drag, tells Files it landed on the editor's app, and Files opens it with Open With (nothing copied). The file stays where it was."
+apps = [
+  { url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" },
+  { url = "fuchsia-pkg://camelliadesktop.org/camellia_edit#meta/camellia_edit.cm", name = "org.camelliadesktop.Edit" },
+]
+steps = [
+  { accounts = "put files/Music/dropme.txt dropped text" },
+  # Side by side: the editor right, Files left (at the display's origin).
+  { activate = "org.camelliadesktop.Edit" },
+  { chord = "Mod+Right" },
+  { still = true },
+  { activate = "org.camelliadesktop.Files" },
+  { chord = "Mod+Left" },
+  { still = true },
+  { mark = { as = "f", app = "org.camelliadesktop.Files" } },
+  { click = [106, 151], at = "f" },
+  { still = true },
+  # The file's row, to the middle of the editor on the right.
+  { drag = [408, 138, 1037, 370, 25, 40], at = "f" },
+  { window = { app = "org.camelliadesktop.Edit", focused = true } },
+  { accounts = "cat files/Music/dropme.txt dropped text" },
+  # Brought forward to open the file, the editor stays in its half: an
+  # activation un-minimizes, which leaves a window that is not minimized
+  # where it is.
+  { window = { app = "org.camelliadesktop.Edit", state = "snapped", x = 960 } },
+  { mark = { as = "e", app = "org.camelliadesktop.Edit" } },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { accounts = "rm files/Music/dropme.txt" },
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+]
+
+  # The editor's tab for the dropped file, and its text.
+  [[scenario.drag_file_to_editor.crop]]
+  name = "opened"
+  at = "e"
+  rect = [10, 36, 420, 60]
+
+[scenario.drag_text_between_apps]
+description = "S6d: text dragged from one app's text field to another's moves: Files' path field to the Text Editor's find field. The bytes cross once, through the clipboard's drag slot, readable only by the window the drop landed on."
+apps = [
+  { url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" },
+  { url = "fuchsia-pkg://camelliadesktop.org/camellia_edit#meta/camellia_edit.cm", name = "org.camelliadesktop.Edit" },
+]
+stable_regions_only = true
+steps = [
+  { activate = "org.camelliadesktop.Edit" },
+  { chord = "Mod+Right" },
+  { still = true },
+  { chord = "Ctrl+F" },
+  { still = true },
+  { activate = "org.camelliadesktop.Files" },
+  { chord = "Mod+Left" },
+  { still = true },
+  { mark = { as = "f", app = "org.camelliadesktop.Files" } },
+  { click = [106, 151], at = "f" },
+  { still = true },
+  # The path field (its pencil), all of it selected, dragged to the find
+  # field at the bottom of the editor.
+  { click = [405, 67], at = "f" },
+  { still = true },
+  { chord = "Ctrl+A" },
+  { still = true },
+  { drag = [467, 67, 1143, 1016, 25, 40], at = "f" },
+  { still = true },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+]
+
+  # The find field holds the dragged path (short of its caret, which ends
+  # the text and blinks).
+  [[scenario.drag_text_between_apps.crop]]
+  name = "dropped"
+  rect = [985, 1001, 81, 28]
+
+[scenario.drop_on_dock]
+description = "Drops on the shell: a file dragged from Files onto an app's dock icon opens in that app (Open With), and only in an app that opens its type: dropped on the player's icon nothing opens; on Text Editor's, Text Editor shows the file."
+config = """
+(dock: (enabled: true, autohide: "never"))
+"""
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "put files/Music/dropme.txt dropped on the dock" },
+  { click = [124, 200] },
+  { still = true },
+  # Files is a favourite, so the pill holds the 4 icons centred: launcher (860),
+  # Files (927), Text Editor (993), Camellia Play (1058); icons at y 1028.
+  { drag = [430, 190, 1058, 1028, 25, 40] },
+  { still = true },
+  { windows = 1 },
+  { drag = [430, 190, 993, 1028, 25, 40] },
+  { window = { app = "org.camelliadesktop.Edit", focused = true } },
+  { mark = { as = "h", app = "org.camelliadesktop.Edit" } },
+  { move = [1900, 600] },
+  { still = true },
+]
+teardown = [
+  { close = "org.camelliadesktop.Edit" },
+  { accounts = "rm files/Music/dropme.txt" },
+]
+
+  # Text Editor showing the dropped file's name and text.
+  [[scenario.drop_on_dock.crop]]
+  name = "opened"
+  at = "h"
+  rect = [10, 60, 380, 120]
+
+[scenario.files_new_window]
+description = "Files' New Window (Ctrl+N) opens a new tab at the current folder on Fuchsia: upstream starts a second process, which Fuchsia has none of, so it did nothing. A second instance waits on the app host."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { click = [74, 150], at = "w" },
+  { still = true },
+  { chord = "Ctrl+N" },
+  { still = true },
+  { move = [1900, 1060] },
+  { still = true },
+]
+
+  # Two Music tabs, the new one active.
+  [[scenario.files_new_window.crop]]
+  name = "two_tabs"
+  at = "w"
+  rect = [310, 46, 692, 34]
+
+
+[scenario.edit_light_on_launch]
+description = "G3a: the Text Editor launched in the light mode draws in the light theme -- header, tab and the current line's highlight (its syntax theme) -- not COSMIC's stock dark, which cosmic-config's feeds used to put over the served theme on start."
+apps = []
+steps = [
+  { theme = "mode light" },
+  { value = { path = "theme/is_dark", equals = 0 } },
+  { launch = "org.camelliadesktop.Edit" },
+  { mark = { as = "e", app = "org.camelliadesktop.Edit", focused = true } },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { close = "org.camelliadesktop.Edit" },
+  { theme = "mode dark" },
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+]
+
+  # The menu, the tab and the first line: the gutter and the current line's
+  # highlight come from the syntax theme the editor chose.
+  [[scenario.edit_light_on_launch.crop]]
+  name = "header_and_first_line"
+  at = "e"
+  rect = [10, 10, 480, 140]
+
+[scenario.edit_follows_a_mode_switch]
+description = "G3a: a running Text Editor follows a switch to the light mode -- its chrome (libcosmic's restyle) and its current line's highlight (the syntax theme, chosen again on the theme change)."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_edit#meta/camellia_edit.cm", name = "org.camelliadesktop.Edit" }]
+steps = [
+  { mark = { as = "e", app = "org.camelliadesktop.Edit", focused = true } },
+  { still = true },
+  { theme = "mode light" },
+  { value = { path = "theme/is_dark", equals = 0 } },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { theme = "mode dark" },
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+]
+
+  [[scenario.edit_follows_a_mode_switch.crop]]
+  name = "header_and_first_line"
+  at = "e"
+  rect = [10, 10, 480, 140]
+
+[scenario.gallery_gpu]
+# W5: draws on FEMU's software Vulkan; opt-in (`run_all.py --only gpu`).
+gpu = true
+description = "W3/W3a/W5 (Epic W): \"Gallery (GPU)\" (cpu+gpu), launched from the launcher (the app host's path), is routed the Vulkan loader because its app.ron declares a GPU render backend, so it takes the wgpu path; it draws through wgpu into a sysmem swapchain Flatland composites, with the semaphore acquire fence; a click repaints it and a maximize rebuilds its swapchain. Crops pin the GPU raster (text, CJK, colour emoji, icons, a button after two clicks)."
+apps = []
+steps = [
+  { chord = "Mod+Enter" },
+  { type = "gallery (gpu)" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.CosmicGalleryGpu", count = 1 } },
+  # The route is proved by the backend: a gpu build with no loader panics.
+  { value = { of = "org.camelliadesktop.CosmicGalleryGpu", path = "render/backend", equals = "wgpu" } },
+  { value = { of = "org.camelliadesktop.CosmicGalleryGpu", path = "render/gpu/sync", equals = "Semaphore" } },
+  { chord = "Mod+Shift+F" },
+  { window = { app = "org.camelliadesktop.CosmicGalleryGpu", state = "maximized", rect = [0, 0, 1920, 1080] } },
+  # The button, twice: each click is a render the GPU path must present.
+  { click = [91, 615] },
+  { click = [91, 615] },
+  # Park the cursor where no crop looks.
+  { move = [1500, 600] },
+]
+teardown = [{ close = "org.camelliadesktop.CosmicGalleryGpu" }]
+
+  [[scenario.gallery_gpu.crop]]
+  name = "heading_and_icons"
+  rect = [16, 72, 480, 112]
+
+  [[scenario.gallery_gpu.crop]]
+  name = "cjk_and_emoji"
+  rect = [16, 226, 384, 36]
+
+  [[scenario.gallery_gpu.crop]]
+  name = "button_pressed_twice"
+  rect = [16, 596, 160, 40]
+
+[scenario.gallery_cpu_gpu]
+description = "W3a/W5 (Epic W): \"Gallery (GPU)\", the Gallery's cpu+gpu build, started by URL (no grants, so no Vulkan loader), falls back to tiny-skia -- one WARN, render/backend = tiny_skia -- and draws the same picture as the gpu build: its crops are compared with gallery_gpu's goldens (one rasteriser against the other)."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_gallery_gpu_app_pkg#meta/cosmic_gallery_gpu_app.cm", name = "org.camelliadesktop.CosmicGalleryGpu" }]
+steps = [
+  # No grants, so no loader (its manifest still `use`s it, so `sees` cannot
+  # tell: the namespace entry exists either way); the backend says it fell
+  # back.
+  { value = { of = "org.camelliadesktop.CosmicGalleryGpu", path = "render/backend", equals = "tiny_skia" } },
+  { chord = "Mod+Shift+F" },
+  { window = { app = "org.camelliadesktop.CosmicGalleryGpu", state = "maximized", rect = [0, 0, 1920, 1080] } },
+  { click = [91, 615] },
+  { click = [91, 615] },
+  { move = [1500, 600] },
+]
+teardown = [{ chord = "Mod+Shift+F" }]
+
+  [[scenario.gallery_cpu_gpu.crop]]
+  name = "heading_and_icons"
+  rect = [16, 72, 480, 112]
+  golden_of = "gallery_gpu"
+  # Measured 2026-11-23: edges only, worst 21, p99 <= 17; flat colour exact.
+  tolerance = 24
+
+  [[scenario.gallery_cpu_gpu.crop]]
+  name = "cjk_and_emoji"
+  rect = [16, 226, 384, 36]
+  golden_of = "gallery_gpu"
+  # Measured 2026-11-23: edges only, worst 21, p99 <= 17; flat colour exact.
+  tolerance = 24
+
+  [[scenario.gallery_cpu_gpu.crop]]
+  name = "button_pressed_twice"
+  rect = [16, 596, 160, 40]
+  golden_of = "gallery_gpu"
+  # Measured 2026-11-23: edges only, worst 21, p99 <= 17; flat colour exact.
+  tolerance = 24
+
+[scenario.gallery_gpu_resize]
+# W5: draws on FEMU's software Vulkan; opt-in (`run_all.py --only gpu`).
+gpu = true
+description = "W4 (Epic W): a GPU window resizes inside its envelope like a CPU one (B11): narrowing and widening the GPU Gallery by its right edge re-crops the same swapchain -- no rebuild, no envelope growth -- and the content stays drawn 1:1 at the top left."
+apps = []
+steps = [
+  { chord = "Mod+Enter" },
+  { type = "gallery (gpu)" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.CosmicGalleryGpu", count = 1 } },
+  { value = { of = "org.camelliadesktop.CosmicGalleryGpu", path = "render/backend", equals = "wgpu" } },
+  # One growth at start-up (the window's first size to its launch size).
+  { value = { of = "org.camelliadesktop.CosmicGalleryGpu", path = "windows/*/present_pipeline/surface_rebuilds_total", equals = 1 } },
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicGalleryGpu" } },
+  { drag = [997, 300, 697, 300], at = "w" },
+  { window = { mark = "w", moved = [0, 0], resized = [-300, 0] } },
+  { drag = [697, 300, 997, 300], at = "w" },
+  { window = { mark = "w", moved = [0, 0], resized = [0, 0] } },
+  # The whole live resize was served from the envelope: no new swapchain.
+  { value = { of = "org.camelliadesktop.CosmicGalleryGpu", path = "windows/*/present_pipeline/surface_rebuilds_total", equals = 1 } },
+  { value = { of = "org.camelliadesktop.CosmicGalleryGpu", path = "windows/*/envelope/grows_total", equals = 1 } },
+  { move = [1800, 1000] },
+]
+teardown = [{ close = "org.camelliadesktop.CosmicGalleryGpu" }]
+
+  # Narrowed and widened back: the content is where it was, drawn 1:1.
+  [[scenario.gallery_gpu_resize.crop]]
+  name = "header_and_heading"
+  at = "w"
+  rect = [0, 0, 600, 140]
+
+[scenario.gpu_windows]
+# W5: draws on FEMU's software Vulkan; opt-in (`run_all.py --only gpu`).
+gpu = true
+description = "W4 (Epic W): every window of a GPU app has a swapchain of its own (A8's seam: one WindowRuntime, one surface): the multi-window fixture's gpu build, launched by id through the app host, opens a window-manager popup and a second toplevel, and each draws through wgpu."
+# Launched through the app host (a WM keybinding to `launch:<id>`), which
+# routes the grants: `launch` steps use `ffx session add`, which grants nothing.
+config = """
+(
+    keybindings: {"Mod+H": "launch:org.camelliadesktop.CosmicMultiWindowGpu"},
+)
+"""
+apps = []
+steps = [
+  { chord = "Mod+H" },
+  { window = { app = "org.camelliadesktop.CosmicMultiWindowGpu", count = 1 } },
+  { value = { of = "org.camelliadesktop.CosmicMultiWindowGpu", path = "render/backend", equals = "wgpu" } },
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicMultiWindowGpu", focused = true } },
+  # Take the focus off the fixture's text field (its caret blinks forever).
+  { click = [600, 60], at = "w" },
+  # A window-manager popup: its own view and swapchain.
+  { click = [579, 364], at = "w" },
+  { move = [1500, 900] },
+]
+# Its main window declines a close (A8 confirms one): remove the element.
+teardown = [{ remove = "org.camelliadesktop.CosmicMultiWindowGpu" }]
+
+  # The popup, drawn through its own swapchain (its rounded translucent
+  # background included: Flatland blends it SrcOver like a CPU one).
+  [[scenario.gpu_windows.crop]]
+  name = "popup"
+  at = "w"
+  rect = [500, 375, 370, 135]
+
+[scenario.gpu_windows_second]
+# W5: draws on FEMU's software Vulkan; opt-in (`run_all.py --only gpu`).
+gpu = true
+description = "W4 (Epic W): a GPU app's second toplevel (the multi-window fixture's New Window) is another Flatland view with a swapchain of its own; both windows draw."
+config = """
+(
+    keybindings: {"Mod+H": "launch:org.camelliadesktop.CosmicMultiWindowGpu"},
+)
+"""
+apps = []
+steps = [
+  { chord = "Mod+H" },
+  { window = { app = "org.camelliadesktop.CosmicMultiWindowGpu", count = 1 } },
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicMultiWindowGpu", focused = true } },
+  { click = [596, 247], at = "w" },
+  { window = { app = "org.camelliadesktop.CosmicMultiWindowGpu", count = 2 } },
+  { mark = { as = "n", app = "org.camelliadesktop.CosmicMultiWindowGpu", focused = true } },
+  { click = [300, 60], at = "n" },
+  { move = [1800, 1000] },
+]
+# Its main window declines a close (A8 confirms one): remove the element.
+teardown = [{ remove = "org.camelliadesktop.CosmicMultiWindowGpu" }]
+
+  # The second toplevel, drawn through its own swapchain.
+  [[scenario.gpu_windows_second.crop]]
+  name = "second_heading"
+  at = "n"
+  rect = [0, 0, 600, 180]
+
+  # And the first, still drawing beside it.
+  [[scenario.gpu_windows_second.crop]]
+  name = "first_left_edge"
+  at = "w"
+  rect = [0, 0, 56, 300]
+
+[scenario.software_gpu_skipped]
+description = "W5 (Epic W): an ordinary cpu+gpu app -- the Text Editor, launched from the launcher, so the app host grants it the Vulkan loader -- finds only FEMU's software Vulkan (SwiftShader), skips it, and draws with tiny-skia; Inspect says which policy decided and why."
+apps = []
+steps = [
+  { chord = "Mod+Enter" },
+  { type = "text editor" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.Edit", count = 1 } },
+  { value = { of = "org.camelliadesktop.Edit", path = "render/policy", equals = "cpu+gpu: hardware GPUs only" } },
+  { value = { of = "org.camelliadesktop.Edit", path = "render/backend", equals = "tiny_skia" } },
+]
+teardown = [{ remove = "org.camelliadesktop.Edit" }]
+
+[scenario.files_cold_launch]
+description = "W5: Files, not running, launched by app id through the app host: its grants (the Vulkan loader, since it declares render: cpu+gpu) arrive as a dynamic offer into the files_app collection, which must allow them -- without that the launch failed (NotFound) while every by-URL scenario passed."
+config = """
+(keybindings: {"Mod+F": "launch:org.camelliadesktop.Files"})
+"""
+apps = []
+steps = [
+  { chord = "Mod+F" },
+  { window = { app = "org.camelliadesktop.Files", count = 1 } },
+]
+teardown = [{ close = "org.camelliadesktop.Files" }]
+
+[scenario.volume_keys]
+description = "T3: F5 -- the volume keys: a press shows the on-screen display, which hides itself again; each press steps setui's volume 5% (enough down from anywhere is silence, one up is 5% and unmuted), and the panel's audio applet -- another client of setui -- follows."
+# The packaged OSD entry, and the panel for the applet. The OSD is launched
+# afresh with the scenario, so its counters start at 0. setui's volume is
+# the machine's and outlives a scenario: the steps get to a known level
+# themselves. The card fades (a transition), so it is not a golden; its
+# look is checked by eye (f5 §7).
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+), (
+    url: "fuchsia-pkg://fuchsia.com/camellia_osd#meta/camellia_osd.cm",
+    anchor: "center", layer: "overlay", size: 0, exclusive_zone: 0,
+    background: "", margin: 0,
+    visible: false, pointer: "none", show_fade_ms: 0, hide_fade_ms: 150,
+)])
+"""
+apps = []
+steps = [
+  { value = { shell = "camellia_panel", path = "applets/audio/ready", equals = 1 } },
+  { value = { shell = "camellia_osd", path = "osd/shown", equals = 0 } },
+  # Its key listener registered: a key before it would be lost.
+  { value = { shell = "camellia_osd", path = "osd/listening", equals = true } },
+  # One press: the display shows itself once, above everything, and hides
+  # itself again after the hold and the window manager's fade.
+  { input = "media volume_up" },
+  { value = { shell = "camellia_osd", path = "osd/shows_total", equals = 1 } },
+  { value = { shell = "camellia_osd", path = "osd/keys_total", equals = 1 } },
+  { value = { path = "shell/camellia_osd/properties", contains = "layer=overlay" } },
+  { value = { shell = "camellia_osd", path = "osd/shown", equals = 0 } },
+  { value = { path = "shell/camellia_osd/shown", equals = 0 } },
+  # Twenty down from anywhere is silence; twenty-four, 30 ms apart, so a
+  # press lost on its way through the input pipeline (seen once in a faster
+  # burst) still ends at 0. The count of keys is asserted for the single
+  # press above.
+  { input = "media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30; media volume_down; wait 30" },
+  { value = { shell = "camellia_osd", path = "osd/level_percent", equals = 0 } },
+  { value = { shell = "camellia_panel/audio", path = "audio_applet/level_percent", equals = 0 } },
+  # One up: 5%, and an increase unmutes.
+  { input = "media volume_up" },
+  { value = { shell = "camellia_osd", path = "osd/level_percent", equals = 5 } },
+  { value = { shell = "camellia_panel/audio", path = "audio_applet/level_percent", equals = 5 } },
+  { value = { shell = "camellia_panel/audio", path = "audio_applet/muted", equals = false } },
+]
+
+[scenario.audio_applet]
+description = "T3: F5 -- the panel's audio applet: the wheel over its icon steps the volume 5% a notch, its popup's switch mutes and unmutes (setui's value, which the icon follows), and none of it shows the on-screen display."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+), (
+    url: "fuchsia-pkg://fuchsia.com/camellia_osd#meta/camellia_osd.cm",
+    anchor: "center", layer: "overlay", size: 0, exclusive_zone: 0,
+    background: "", margin: 0,
+    visible: false, pointer: "none", show_fade_ms: 0, hide_fade_ms: 150,
+)])
+"""
+apps = []
+stable_regions_only = true
+steps = [
+  { value = { shell = "camellia_panel", path = "applets/audio/ready", equals = 1 } },
+  { value = { shell = "camellia_osd", path = "osd/shown", equals = 0 } },
+  # The wheel over the icon, to both clamped ends: down to silence, then up
+  # to full, which unmutes. (One notch is one 5% step: `state.rs`'s unit
+  # tests. FEMU delivers each wheel event to the window manager twice -- not
+  # yet located, f5 §9 -- so a notch count is not asserted here.)
+  { move = [1789, 18] },
+  { input = "scroll -25" },
+  { value = { shell = "camellia_panel/audio", path = "audio_applet/level_percent", equals = 0 } },
+  { input = "scroll 25" },
+  { value = { shell = "camellia_panel/audio", path = "audio_applet/level_percent", equals = 100 } },
+  { value = { shell = "camellia_panel/audio", path = "audio_applet/muted", equals = false } },
+  # The popup; its switch mutes, and again unmutes.
+  { click = [1789, 18] },
+  { value = { shell = "camellia_panel/audio", path = "audio_applet/popup_open", equals = true } },
+  { click = [1764, 126] },
+  { value = { shell = "camellia_panel/audio", path = "audio_applet/muted", equals = true } },
+  { click = [1764, 126] },
+  { value = { shell = "camellia_panel/audio", path = "audio_applet/muted", equals = false } },
+  { value = { shell = "camellia_osd", path = "osd/shows_total", equals = 0 } },
+  # The pointer off the popup, so the capture has no cursor in it.
+  { move = [960, 700] },
+  { input = "wait 1500" },
+]
+
+  # The popup at 100%: the level's icon, the slider, the percentage, the
+  # switch off, the output (FEMU has none). At the harness's scale 1.0. (The
+  # bar's own icon is not cropped: the translucent bar's shade depends on
+  # what earlier scenarios left beneath it. Its state is the Inspect above.)
+  [[scenario.audio_applet.crop]]
+  name = "popup"
+  rect = [1476, 36, 336, 192]
+
+[scenario.network_applet]
+description = "T3: F4 -- the panel's network applet: FEMU's virtual Ethernet is the primary interface, online by the platform's reachability check (its HTTP probe; QEMU's user networking answers no ping), and the popup lists it with its addresses; no Wi-Fi section without a Wi-Fi interface."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+stable_regions_only = true
+steps = [
+  { value = { shell = "camellia_panel", path = "applets/network/ready", equals = 1 } },
+  { value = { shell = "camellia_panel/network", path = "network_applet/status", equals = "online" } },
+  { value = { shell = "camellia_panel/network", path = "network_applet/wifi_shown", equals = false } },
+  { click = [1822, 18] },
+  { value = { shell = "camellia_panel/network", path = "network_applet/popup_open", equals = true } },
+  # The pointer off the popup, so the capture has no cursor in it.
+  { move = [960, 700] },
+  { input = "wait 1500" },
+]
+
+  # The popup's top: the internet line, the interface and its IPv4 address
+  # (FEMU's user networking always gives 10.0.2.15). Its IPv6 addresses are
+  # privacy addresses, new each boot, so they are below the crop.
+  [[scenario.network_applet.crop]]
+  name = "popup"
+  rect = [1478, 42, 358, 110]
+
+[scenario.power_mains]
+description = "T3: F3 -- the panel's power applet on a machine with no battery (FEMU, the NUC: the board's fake battery is gone): the mains plug, and a popup that says so."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+stable_regions_only = true
+steps = [
+  { value = { shell = "camellia_panel", path = "applets/power/ready", equals = 1 } },
+  { value = { shell = "camellia_panel/power", path = "power_applet/state", equals = "mains" } },
+  { click = [1853, 18] },
+  { value = { shell = "camellia_panel/power", path = "power_applet/popup_open", equals = true } },
+  { move = [960, 700] },
+  { input = "wait 1500" },
+]
+
+  [[scenario.power_mains.crop]]
+  name = "popup"
+  rect = [1567, 38, 306, 120]
+
+[scenario.power_battery]
+description = "T3: F3 -- a battery, simulated through battery_manager's simulator (power-ctl): the applet draws it at its level, the popup reads the level, the time left and the source; charging turns the fill to the accent."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+stable_regions_only = true
+steps = [
+  { value = { shell = "camellia_panel", path = "applets/power/ready", equals = 1 } },
+  { power = "battery 54 discharging 185" },
+  { value = { shell = "camellia_panel/power", path = "power_applet/state", equals = "battery" } },
+  { value = { shell = "camellia_panel/power", path = "power_applet/level_percent", equals = 54 } },
+  { value = { shell = "camellia_panel/power", path = "power_applet/charging", equals = false } },
+  { click = [1853, 18] },
+  { value = { shell = "camellia_panel/power", path = "power_applet/popup_open", equals = true } },
+  { move = [960, 700] },
+  { input = "wait 1500" },
+]
+# The simulation is battery_manager's, which outlives the scenario.
+teardown = [{ power = "real" }]
+
+  [[scenario.power_battery.crop]]
+  name = "popup"
+  rect = [1567, 38, 306, 120]
+
+
+[scenario.power_charging]
+description = "T3: F3 -- a simulated battery charging: the applet reports it, and the popup says how long until full."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+steps = [
+  { value = { shell = "camellia_panel", path = "applets/power/ready", equals = 1 } },
+  { power = "battery 80 charging 25" },
+  { value = { shell = "camellia_panel/power", path = "power_applet/level_percent", equals = 80 } },
+  { value = { shell = "camellia_panel/power", path = "power_applet/charging", equals = true } },
+]
+teardown = [{ power = "real" }]
+
+[scenario.screen_off]
+description = "T3: F3 -- the screen turns off after power.screen_off_minutes without input (the window manager's fill, and the display asked: FEMU's cannot), and a key wakes it."
+apps = []
+steps = [
+  { settings = { set = '(power: (screen_off_minutes: 1))' } },
+  { value = { path = "screen/off", equals = 0 } },
+  # A minute without input, and the 15-second idle tick.
+  { pause = 80 },
+  { value = { path = "screen/off", equals = 1 } },
+  # Any key wakes it (and is swallowed: screen_power's unit tests).
+  { key = "Shift" },
+  { value = { path = "screen/off", equals = 0 } },
+]
+# An account's own setting: back to the harness's (no screen off).
+teardown = [{ settings = { set = '(power: (screen_off_minutes: 0))' } }]
+
+# --- F8: third-party applets (opt-in: `repository = true`, a throwaway test
+# repository the harness serves; `golden_test.py --repository`) ------------
+
+[scenario.third_party_applet]
+description = "T3: F8 -- an app's applet, installed from the Store (consent), shows at the end of the bar, run by the app host in the user layer; its popup opens; when it crashes (a right click) the panel and the other applets stay up and it comes back after the backoff."
+repository = true
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+steps = [
+  { value = { shell = "camellia_panel", path = "applets/clock/ready", equals = 1 } },
+  { store = { run = "catalog refresh", contains = "catalogue refreshed" } },
+  { store = { run = "install camellia_test_applet", contains = "installed" } },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.Applet/ready", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.Applet/refused", equals = "" } },
+  # Its popup, anchored to it as any applet's is.
+  { click = [1703, 18] },
+  { value = { path = "render/popups_open", equals = 1 } },
+  { key = "Escape" },
+  { value = { path = "render/popups_open", equals = 0 } },
+  # The crash: the panel and the clock stay up; it is relaunched.
+  { rclick = [1703, 18] },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.Applet/failures", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/clock/ready", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.Applet/embeddings_total", equals = 2 } },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.Applet/ready", equals = 1 } },
+]
+teardown = [{ store = { run = "uninstall camellia_test_applet delete", contains = "uninstalled" } }]
+
+[scenario.hanging_applet]
+description = "T3: F8 -- an applet that never presents is retired after the timeout (10 s) and relaunched with the backoff; the panel and its other applets are untouched."
+repository = true
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+steps = [
+  { value = { shell = "camellia_panel", path = "applets/clock/ready", equals = 1 } },
+  { store = { run = "catalog refresh", contains = "catalogue refreshed" } },
+  { store = { run = "install camellia_test_applet_hang", contains = "installed" } },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.HangingApplet/timed_out_total", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.HangingApplet/ready", equals = 0 } },
+  { value = { shell = "camellia_panel", path = "applets/clock/ready", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/notifications/ready", equals = 1 } },
+]
+teardown = [{ store = { run = "uninstall camellia_test_applet_hang delete", contains = "uninstalled" } }]
+
+[scenario.applet_overflow]
+description = "T3: SEC3 -- installed applets share a third of the bar. With a narrow and three wide test applets installed the last does not fit: it is not started, and a << button leads the right group. Its popup starts the overflowed applet inside it; closing the popup stops it."
+repository = true
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+steps = [
+  { value = { shell = "camellia_panel", path = "applets/clock/ready", equals = 1 } },
+  { store = { run = "catalog refresh", contains = "catalogue refreshed" } },
+  { store = { run = "install camellia_test_applet", contains = "installed" } },
+  { store = { run = "install camellia_test_applet_wide_a", contains = "installed" } },
+  { store = { run = "install camellia_test_applet_wide_b", contains = "installed" } },
+  { store = { run = "install camellia_test_applet_wide_c", contains = "installed" } },
+  # In bar order the narrow one and two wide ones fit (with the button);
+  # the third wide one does not, and is not started.
+  { value = { shell = "camellia_panel", path = "applets/overflow", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.WideC/overflowed", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.WideB/ready", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.WideC/ready", equals = 0 } },
+  # << opens the popup, and the overflowed applet starts inside it.
+  { click = [1164, 18] },
+  { value = { path = "render/popups_open", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.WideC/ready", equals = 1 } },
+  # Closing it stops the applet. (No golden: the bar's shade varies with
+  # what earlier scenarios left beneath it, as F6 found.)
+  { key = "Escape" },
+  { value = { path = "render/popups_open", equals = 0 } },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.WideC/ready", equals = 0 } },
+]
+teardown = [
+  { store = { run = "uninstall camellia_test_applet delete", contains = "uninstalled" } },
+  { store = { run = "uninstall camellia_test_applet_wide_a delete", contains = "uninstalled" } },
+  { store = { run = "uninstall camellia_test_applet_wide_b delete", contains = "uninstalled" } },
+  { store = { run = "uninstall camellia_test_applet_wide_c delete", contains = "uninstalled" } },
+]
+
+
+[scenario.applet_not_granted]
+description = "T3: F8 -- revoking panel.applet (store-ctl deny) takes effect at the applet's next start: after a crash its relaunch is refused, and its slot is gone."
+repository = true
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+steps = [
+  { store = { run = "catalog refresh", contains = "catalogue refreshed" } },
+  { store = { run = "install camellia_test_applet", contains = "installed" } },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.Applet/ready", equals = 1 } },
+  { store = { run = "deny org.camelliadesktop.test.Applet panel.applet", contains = "denied" } },
+  { rclick = [1703, 18] },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.Applet/refused", equals = "NotGranted" } },
+  { value = { shell = "camellia_panel", path = "applets/org.camelliadesktop.test.Applet/ready", equals = 0 } },
+  { value = { shell = "camellia_panel", path = "applets/clock/ready", equals = 1 } },
+]
+teardown = [{ store = { run = "uninstall camellia_test_applet delete", contains = "uninstalled" } }]
+
+[scenario.workspace_indicator]
+description = "T3: F6 -- the panel's workspace indicator: one numbered rectangle per workspace, the current filled with the accent, one with a visible window tinted, an empty one dimmed; clicks switch workspaces (scroll wheel is ignored), and hovering labels the workspace with its window count."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 1, focused = true } },
+  { value = { shell = "camellia_panel", path = "workspaces/states", equals = "current,empty,empty,empty" } },
+  # A click on 2 switches; 1 keeps its window, so it is tinted.
+  { click = [85, 18] },
+  { value = { shell = "camellia_panel", path = "workspaces/active", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "workspaces/states", equals = "occupied,current,empty,empty" } },
+  # The hover label (a popup), and gone when the pointer leaves.
+  { move = [59, 18] },
+  { value = { path = "render/popups_open", equals = 1 } },
+  { move = [960, 600] },
+  { value = { path = "render/popups_open", equals = 0 } },
+  # Scroll wheel over the indicator does not switch workspaces (click-only).
+  { move = [111, 18] },
+  { input = "scroll -1" },
+  { input = "wait 300" },
+  { value = { shell = "camellia_panel", path = "workspaces/active", equals = 1 } },
+  # Clicking workspace 4 switches, then back to 2.
+  { click = [137, 18] },
+  { value = { shell = "camellia_panel", path = "workspaces/active", equals = 3 } },
+  { click = [85, 18] },
+  { value = { shell = "camellia_panel", path = "workspaces/active", equals = 1 } },
+  { move = [960, 600] },
+  { value = { path = "render/popups_open", equals = 0 } },
+  { input = "wait 1000" },
+]
+# The active workspace outlives the scenario.
+teardown = [{ chord = "Mod+1" }]
+
+# No golden of the indicator: it sits on the translucent bar, whose shade
+# depends on what earlier scenarios left beneath it (as the bar's icons,
+# f5 §9.3). Its looks are the Inspect `states` above.
+
+[scenario.applets_page]
+description = "T3: F9 -- Settings > Dock & Panel > Panel applets. The network applet switched off (the panel stops it; its row drops to the foot of the right group) and on again (back before the bell, after the battery), then moved up one (the packaged order again). The pinned rows (the lone clock, the bell) show no arrows."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+steps = [
+  { wm = "settings" },
+  { window = { app = "org.camelliadesktop.Settings", count = 1 } },
+  { mark = { as = "s", app = "org.camelliadesktop.Settings" } },
+  # Dock & Panel, the nav bar's third entry; then to the page's foot.
+  { click = [77, 148], at = "s" },
+  { input = "wait 1500" },
+  { move = [650, 450], at = "s" },
+  { input = "scroll -25" },
+  { input = "wait 1500" },
+  # Rows, top to bottom (window coordinates): Clock; Volume, Network,
+  # Battery, Notifications; the switches at x 812.
+  { click = [812, 659], at = "s" },
+  { value = { shell = "camellia_panel", path = "applets/network/shown", equals = 0 } },
+  { value = { shell = "camellia_panel", path = "applets/layout", contains = 'end: ["audio", "power", "notifications"]' } },
+  # Now Volume, Battery, Notifications, Network (off).
+  { click = [812, 757], at = "s" },
+  { value = { shell = "camellia_panel", path = "applets/network/shown", equals = 1 } },
+  { value = { shell = "camellia_panel", path = "applets/layout", contains = 'end: ["audio", "power", "network", "notifications"]' } },
+  # Network (third row) up one.
+  { click = [725, 708], at = "s" },
+  { value = { shell = "camellia_panel", path = "applets/layout", contains = 'end: ["audio", "network", "power", "notifications"]' } },
+  { move = [1400, 900] },
+  { input = "wait 1000" },
+]
+teardown = [
+  { close = "org.camelliadesktop.Settings" },
+]
+
+  # The section in the packaged order: no arrows on the clock or the bell.
+  [[scenario.applets_page.crop]]
+  name = "applets"
+  at = "s"
+  rect = [321, 408, 546, 440]

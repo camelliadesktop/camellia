@@ -1,0 +1,26 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+(
+    id: "org.camelliadesktop.WebView",
+    name: "Demo: Web View (not working)",
+    summary: "Experimental Chromium WebEngine web view (not working — upstream V8 sandbox OOM)",
+    version: "0.1.0",
+    component: "meta/camellia_web_view_app.cm",
+    icon: (file: "data/icon.svg", fallback: "web-browser"),
+    description: "NOT WORKING: Experimental web view powered by Fuchsia's Chromium WebEngine (158.0.8112.0). Blocked by an upstream V8 Sandbox OOM crash (SegmentedTableBase::Initialize) inside the renderer subprocess.",
+    release_notes: "Experimental web view test on Fuchsia F33.",
+    developer: (name: "Camellia Desktop contributors", website: "https://camelliadesktop.org"),
+    links: (homepage: "https://camelliadesktop.org", source: "https://camelliadesktop.org"),
+    categories: ["Network", "WebBrowser"],
+    keywords: ["web", "browser", "chromium"],
+    license: "BSD-3-Clause",
+    content_rating: (oars: "1.1", ratings: {}),
+    languages: ["en"],
+    privacy: (collects: [], network: true),
+    render: "cpu+gpu",
+    requires: (system: "0.1.0"),
+    permissions: [
+        (name: "network", reason: "Load web pages from the internet"),
+    ],
+)

@@ -1,0 +1,53 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// U4: the test's user layer -- the shape of camellia_user_session without
+// the files service: element_manager, `#elements`, and what the app host
+// opens at run time. The test creates it as `user:session`.
+{
+    include: [
+        "inspect/offer.shard.cml",
+        "syslog/offer.shard.cml",
+    ],
+    children: [
+        {
+            name: "element_manager",
+            url: "element_manager#meta/element_manager.cm",
+        },
+    ],
+    collections: [
+        {
+            name: "elements",
+            durability: "transient",
+        },
+    ],
+    offer: [
+        {
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+            to: "#element_manager",
+        },
+        {
+            storage: "data",
+            from: "parent",
+            to: "#element_manager",
+        },
+        {
+            directory: "reports",
+            from: "parent",
+            to: "#elements",
+            rights: [ "rw*" ],
+        },
+    ],
+    expose: [
+        {
+            protocol: [ "fuchsia.element.Manager" ],
+            from: "#element_manager",
+        },
+        {
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+        },
+    ],
+}

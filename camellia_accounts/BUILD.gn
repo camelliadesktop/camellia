@@ -1,0 +1,187 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# U2: the accounts daemon. See
+# //src/camellia/documentation/u2_accounts_daemon.md.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+import("//build/rust/rustc_test.gni")
+
+rustc_binary("bin") {
+  output_name = "camellia_accounts"
+  edition = "2024"
+  with_unit_tests = true
+  sources = [
+    "src/accounts.rs",
+    "src/inspect.rs",
+    "src/kdf.rs",
+    "src/keys.rs",
+    "src/main.rs",
+    "src/policy.rs",
+    "src/power.rs",
+    "src/power_button.rs",
+    "src/recovery.rs",
+    "src/secret.rs",
+    "src/store.rs",
+    "src/throttle.rs",
+    "src/user_layer.rs",
+    "src/user_root.rs",
+    "src/volume.rs",
+  ]
+  test_deps = [ "//src/camellia/testing/camellia_cml" ]
+  inputs = [
+    "data/blocklist.txt",
+
+    # R2: the routing test reads the manifests that must agree with
+    # `volume::SYSTEM_STATE`.
+    "meta/camellia_accounts.cml",
+    "../session/meta/camellia_session.cml",
+    "../camellia_wm/meta/camellia_wm.cml",
+    "../camellia_panel/meta/camellia_panel.cml",
+    "../camellia_settings/meta/camellia_settings.cml",
+    "../camellia_font_server/meta/camellia_font_server.cml",
+    "../camellia_clock_applet/meta/camellia_clock_applet.cml",
+    "../camellia_store/meta/camellia_store.cml",
+  ]
+  deps = [
+    ":accounts_config",
+    "//sdk/fidl/fuchsia.component:fuchsia.component_rust",
+    "//sdk/fidl/fuchsia.component.decl:fuchsia.component.decl_rust",
+    "//sdk/fidl/fuchsia.fs:fuchsia.fs_rust",
+    "//sdk/fidl/fuchsia.hardware.power.statecontrol:fuchsia.hardware.power.statecontrol_rust",
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//sdk/fidl/fuchsia.power.button:fuchsia.power.button_rust",
+    "//sdk/fidl/fuchsia.process.lifecycle:fuchsia.process.lifecycle_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
+    "//src/camellia/fidl/camellia.window:camellia.window_rust",
+    "//src/lib/diagnostics/inspect/runtime/rust",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-fs",
+    "//src/lib/fuchsia-runtime",
+    "//src/storage/fidl/fuchsia.fs.startup:fuchsia.fs.startup_rust",
+    "//src/storage/fxfs/fidl/fuchsia.fxfs:fuchsia.fxfs_rust",
+    "//src/storage/lib/vfs/rust:vfs",
+    "//third_party/rust_crates:aes-gcm-siv",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:argon2",
+    "//third_party/rust_crates:base64",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:hkdf",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:serde",
+    "//third_party/rust_crates:serde_json",
+    "//third_party/rust_crates:sha2",
+    "//third_party/rust_crates:unicode-normalization",
+  ]
+}
+
+fuchsia_component_manifest("manifest") {
+  component_name = "camellia_accounts"
+  manifest = "meta/camellia_accounts.cml"
+}
+
+fuchsia_structured_config_rust_lib("accounts_config") {
+  cm_label = ":manifest"
+}
+
+# u1 §3.1: 256 MiB, three passes, four lanes.
+fuchsia_structured_config_values("config_values") {
+  cm_label = ":manifest"
+  values = {
+    kdf_memory_kib = 262144
+    kdf_iterations = 3
+    kdf_parallelism = 4
+    user_layer_url = "camellia_user_session#meta/camellia_user_session.cm"
+    self_name = "camellia_accounts"
+  }
+}
+
+fuchsia_component("component") {
+  cm_label = ":manifest"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_accounts_pkg") {
+  package_name = "camellia_accounts"
+  deps = [
+    ":component",
+    ":config_values",
+
+    # One `#meta/fxfs-crypt.cm` per unlocked account, from this package.
+    "//src/storage/crypt/fxfs:fxfs-crypt",
+  ]
+}
+
+fuchsia_unittest_package("camellia_accounts_unittests") {
+  manifest = "meta/unittests.cml"
+  deps = [ ":bin_test" ]
+}
+
+# Hermetic: the real daemon against a real Fxfs on a VMO-backed block
+# device (u2_accounts_daemon.md §7).
+rustc_test("accounts_test") {
+  output_name = "camellia_accounts_test"
+  edition = "2024"
+  source_root = "tests/src/test.rs"
+  sources = [ "tests/src/test.rs" ]
+  deps = [
+    "//sdk/fidl/fuchsia.hardware.power.statecontrol:fuchsia.hardware.power.statecontrol_rust",
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//sdk/fidl/fuchsia.power.button:fuchsia.power.button_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
+    "//src/camellia/fidl/camellia.window:camellia.window_rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-component-test",
+    "//src/lib/fuchsia-fs",
+    "//src/storage/fidl/fuchsia.fs.startup:fuchsia.fs.startup_rust",
+    "//src/storage/lib/block_server/vmo_backed:vmo_backed_block_server",
+    "//src/storage/lib/fs_management/rust:fs_management",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+  ]
+}
+
+fuchsia_test_component("accounts_test_component") {
+  manifest = "tests/meta/accounts_test.cml"
+  component_name = "accounts_test"
+  deps = [ ":accounts_test" ]
+}
+
+fuchsia_test_package("camellia_accounts_tests") {
+  test_components = [ ":accounts_test_component" ]
+
+  # In this package, not a subpackage: RealmBuilder overrides structured
+  # config only for a fragment-URL child.
+  deps = [
+    ":component",
+    ":config_values",
+
+    # The daemon's `#meta/fxfs-crypt.cm`, and fs_management's `#meta/fxfs.cm`.
+    "//src/storage/crypt/fxfs:fxfs-crypt",
+    "//src/storage/fxfs:fxfs_component",
+  ]
+  test_specs = {
+    log_settings = {
+      max_severity = "ERROR"
+    }
+  }
+}
+
+group("tests") {
+  testonly = true
+  deps = [
+    ":camellia_accounts_tests",
+    ":camellia_accounts_unittests",
+  ]
+}

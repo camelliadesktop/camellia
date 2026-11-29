@@ -1,0 +1,68 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+
+fuchsia_component_manifest("camellia_manifest") {
+  manifest = "meta/camellia_session.cml"
+  component_name = "camellia_session"
+}
+
+fuchsia_component("camellia_component") {
+  cm_label = ":camellia_manifest"
+}
+
+fuchsia_package("camellia_session") {
+  package_name = "camellia_session"
+  subpackages = [
+    ":camellia_user_session",
+    "//src/camellia/camellia_wm:camellia_wm_pkg",
+    "//src/camellia/camellia-media-player:camellia-media-player",
+    "//src/camellia/camellia_icons:camellia_icons_pkg",
+    "//src/camellia/camellia_font_server:camellia_font_server_pkg",
+    "//src/camellia/camellia_wallpapers:camellia_wallpapers_pkg",
+    "//src/camellia/shell_probe:camellia_shell_probe_pkg",
+    "//src/camellia/camellia_accounts:camellia_accounts_pkg",
+    "//src/camellia/camellia_accounts_ctl:camellia_accounts_ctl_pkg",
+    "//src/camellia/camellia_supervisor:camellia_supervisor_pkg",
+    "//src/camellia/camellia_store:camellia_store_pkg",
+    "//src/camellia/camellia_store_ctl:camellia_store_ctl_pkg",
+    "//src/camellia/camellia_app_host:camellia_app_host_pkg",
+    "//src/camellia/camellia_settings:camellia_settings_pkg",
+    "//src/camellia/camellia_settings_ctl:camellia_settings_ctl_pkg",
+    "//src/camellia/camellia_clipboard:camellia_clipboard_pkg",
+    "//src/camellia/camellia_notifications:camellia_notifications_pkg",
+    "//src/camellia/camellia_notifications_ctl:camellia_notifications_ctl_pkg",
+  ]
+  deps = [ ":camellia_component" ]
+}
+
+# U4: the user layer, `user:session`, created by camellia_accounts at login.
+# A realm with no program; its children are its subpackages.
+fuchsia_component_manifest("user_session_manifest") {
+  manifest = "meta/camellia_user_session.cml"
+  component_name = "camellia_user_session"
+}
+
+fuchsia_component("user_session_component") {
+  cm_label = ":user_session_manifest"
+}
+
+# S3.2: upstream's element_manager. Its configuration (the Files app's URL
+# into `files_app`) is offered by camellia_user_session.cml as configuration
+# capabilities since F33; until then it was packaged structured config here.
+fuchsia_package("element_manager") {
+  deps = [ "//src/session/bin/element_manager:element_manager_comp" ]
+}
+
+fuchsia_package("camellia_user_session") {
+  package_name = "camellia_user_session"
+  subpackages = [
+    ":element_manager",
+    "//src/camellia/camellia_file_chooser",
+    "//src/camellia/camellia_files_service:camellia_files_service_pkg",
+    "//src/camellia/camellia_files_ctl:camellia_files_ctl_pkg",
+  ]
+  deps = [ ":user_session_component" ]
+}

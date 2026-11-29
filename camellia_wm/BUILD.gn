@@ -1,0 +1,259 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+declare_args() {
+  # Compile in the B23a present-liveness acceptance hook (src/wm.rs
+  # `maybe_inject_stall`): after the session's start-up burst the WM swallows
+  # exactly one present, leaving the pipeline dirty + funded + ungated, which
+  # the liveness watchdog must report. Default off, so it is entirely absent
+  # from normal builds. Exercise with:
+  #   fx set ... --args=camellia_wm_stall_injector=true && fx build
+  # then interact with a window and check `fx log` for
+  # "present-liveness violation" plus `liveness_violations_total` in
+  # `ffx inspect`.
+  camellia_wm_stall_injector = false
+}
+
+rustc_binary("bin") {
+  output_name = "camellia_wm"
+  with_unit_tests = true
+  edition = "2024"
+  features = []
+  if (camellia_wm_stall_injector) {
+    features += [ "stall_injector" ]
+  }
+
+  deps = [
+    "//sdk/fidl/fuchsia.component:fuchsia.component_rust",
+    "//sdk/fidl/fuchsia.component.decl:fuchsia.component.decl_rust",
+    "//sdk/fidl/fuchsia.element:fuchsia.element_rust",
+    "//sdk/fidl/fuchsia.images2:fuchsia.images2_rust",
+    "//sdk/fidl/fuchsia.input:fuchsia.input_rust",
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//sdk/fidl/fuchsia.math:fuchsia.math_rust",
+    "//sdk/fidl/fuchsia.session.scene:fuchsia.session.scene_rust",
+    "//sdk/fidl/fuchsia.session.window:fuchsia.session.window_rust",
+    "//sdk/fidl/fuchsia.ui.app:fuchsia.ui.app_rust",
+    "//sdk/fidl/fuchsia.ui.composition:fuchsia.ui.composition_rust",
+    "//sdk/fidl/fuchsia.ui.display.singleton:fuchsia.ui.display.singleton_rust",
+    "//sdk/fidl/fuchsia.ui.focus:fuchsia.ui.focus_rust",
+    "//sdk/fidl/fuchsia.ui.input3:fuchsia.ui.input3_rust",
+    "//sdk/fidl/fuchsia.ui.pointer:fuchsia.ui.pointer_rust",
+    "//sdk/fidl/fuchsia.ui.pointerinjector:fuchsia.ui.pointerinjector_rust",
+    "//sdk/fidl/fuchsia.ui.views:fuchsia.ui.views_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/camellia_coherency",
+    "//src/camellia/camellia_fonts",
+    "//src/camellia/camellia_hanging_get",
+    "//src/camellia/camellia_relaunch",
+    "//src/camellia/camellia_session_client",
+
+    # C14: the bundled index's panel-strip measurements, compiled in.
+    "//src/camellia/camellia_wallpapers",
+    "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
+    "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+    "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
+    "//src/camellia/fidl/camellia.window:camellia.window_rust",
+    "//src/lib/diagnostics/inspect/runtime/rust",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/mapped-vmo",
+    "//src/lib/trace/rust:trace",
+    "//src/lib/trace/rust:trace-provider",
+    "//src/lib/ui/fuchsia-framebuffer",
+    "//src/lib/ui/fuchsia-scenic",
+    "//third_party/rust_crates:anyhow",
+
+    # K2b: titlebar text shaping/rasterization. cosmic-text only -- the WM is a
+    # raw Flatland compositor and must not link a widget toolkit for text.
+    "//third_party/rust_crates:cosmic-text",
+    "//third_party/rust_crates:futures",
+
+    # D1: easing + retarget-from-in-flight-value semantics for the tween
+    # engine, reused from the crate the cosmic iced fork wraps rather than
+    # re-derived (design doc decision 2).
+    "//third_party/rust_crates:lilt",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:rand",
+    "//third_party/rust_crates:ron",
+    "//third_party/rust_crates:serde",
+    "//third_party/rust_crates:serde_json",
+    "//third_party/rust_crates:tiny-skia",
+  ]
+
+  # Not Rust, so it belongs in `inputs` rather than `sources` (the carnelian
+  # font pattern): `tests.rs` reads the packaged config with `include_str!` to
+  # hold it to the code's own defaults. A mismatch between the two is invisible
+  # at runtime -- the file silently wins, because it is copied to /data and
+  # overrides every serde default -- which is exactly how C6b shipped a resize
+  # button nobody could press.
+  inputs = [
+    "../camellia_settings/data/defaults.ron",
+
+    # C10: `render/scale.rs` checks UiScale::px against the spec sheet.
+    "../documentation/c10_theme_spec_and_lint.md",
+
+    # SEC3 §6: `shell.rs` holds the AppletHost route to its manifests.
+    "../camellia_panel/meta/camellia_panel.cml",
+    "../session/meta/camellia_session.cml",
+    "meta/camellia_wm.cml",
+  ]
+
+  # T2: `window_inspect.rs` asserts its published tree.
+  test_deps = [ "//src/lib/diagnostics/testing/diagnostics-assertions/rust" ]
+
+  sources = [
+    "src/animation.rs",
+    "src/bootstrap.rs",
+    "src/chip_tile.rs",
+    "src/chrome.rs",
+    "src/chrome_fonts.rs",
+    "src/chrome_tile.rs",
+    "src/close_apps.rs",
+    "src/config.rs",
+    "src/cursor.rs",
+    "src/curtain.rs",
+    "src/desktop.rs",
+    "src/dispatch.rs",
+    "src/display_corners.rs",
+    "src/drag_icon.rs",
+    "src/drag_session.rs",
+    "src/focus.rs",
+    "src/frame.rs",
+    "src/grabs.rs",
+    "src/injector.rs",
+    "src/inspect.rs",
+    "src/keyboard.rs",
+    "src/layout/annotations.rs",
+    "src/layout/autohide.rs",
+    "src/layout/closing.rs",
+    "src/layout/drag.rs",
+    "src/layout/floating.rs",
+    "src/layout/hosted.rs",
+    "src/layout/mod.rs",
+    "src/layout/mru.rs",
+    "src/layout/popup.rs",
+    "src/layout/shell.rs",
+    "src/layout/stacking.rs",
+    "src/layout/states.rs",
+    "src/layout/tiling.rs",
+    "src/layout/transients.rs",
+    "src/layout/workspace.rs",
+    "src/layout/workspace_set.rs",
+    "src/layout_data/generated.rs",
+    "src/layout_data/mod.rs",
+    "src/lifecycle.rs",
+    "src/listeners.rs",
+    "src/main.rs",
+    "src/messages.rs",
+    "src/pointer.rs",
+    "src/pointer_input.rs",
+    "src/popup.rs",
+    "src/present.rs",
+    "src/privileged.rs",
+    "src/reconfig.rs",
+    "src/render/animate.rs",
+    "src/render/buffer_ring.rs",
+    "src/render/chip.rs",
+    "src/render/chrome_diff.rs",
+    "src/render/clicks.rs",
+    "src/render/color.rs",
+    "src/render/control_icons.rs",
+    "src/render/corners.rs",
+    "src/render/cursor_shapes.rs",
+    "src/render/decorations.rs",
+    "src/render/display_corners.rs",
+    "src/render/focus.rs",
+    "src/render/header.rs",
+    "src/render/hover.rs",
+    "src/render/injection.rs",
+    "src/render/key_forward.rs",
+    "src/render/keyboard_layout.rs",
+    "src/render/metrics.rs",
+    "src/render/mod.rs",
+    "src/render/nine_slice.rs",
+    "src/render/panel_backdrop.rs",
+    "src/render/parking.rs",
+    "src/render/present.rs",
+    "src/render/resample.rs",
+    "src/render/ring.rs",
+    "src/render/scale.rs",
+    "src/render/shadow.rs",
+    "src/render/swap_drag.rs",
+    "src/render/title_cache.rs",
+    "src/render/title_text.rs",
+    "src/render/transitions.rs",
+    "src/render/watchdog.rs",
+    "src/ring_tile.rs",
+    "src/scope.rs",
+    "src/screen_power.rs",
+    "src/self_requests.rs",
+    "src/settings.rs",
+    "src/shadow_tile.rs",
+    "src/shell.rs",
+    "src/snapshot.rs",
+    "src/tests.rs",
+    "src/user_state.rs",
+    "src/view_registry.rs",
+    "src/viewport.rs",
+    "src/window_inspect.rs",
+    "src/window_ops.rs",
+    "src/window_service.rs",
+    "src/window_store.rs",
+    "src/wm.rs",
+  ]
+}
+
+# K2b: the always-available Latin floor for chrome text. Read from /pkg/data at
+# start-up only when fuchsia.fonts.Provider yields nothing -- but it must always
+# be present, because shaping against an empty fontdb panics inside cosmic-text
+# and a panic here takes down the desktop. Roboto Regular is the same family
+# FontPlan::chrome() asks the provider for. Apache-2.0; attributed in NOTICE.
+resource("chrome_font") {
+  # Regular *and* Bold. C1's titlebar text is bold (matching libcosmic's
+  # `text::heading`), and neither cosmic-text nor swash synthesises a bold --
+  # a Weight::BOLD request against a regular-only database silently falls back
+  # and renders visibly thinner. The floor has to carry both or the fallback
+  # path loses the weight the provider path has.
+  sources = [
+    "//prebuilt/third_party/fonts/roboto/Roboto-Bold.ttf",
+    "//prebuilt/third_party/fonts/roboto/Roboto-Regular.ttf",
+  ]
+  outputs = [ "data/fonts/{{source_file_part}}" ]
+}
+
+fuchsia_component_manifest("manifest") {
+  manifest = "meta/camellia_wm.cml"
+  component_name = "camellia_wm"
+}
+
+fuchsia_component("component") {
+  cm_label = ":manifest"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_wm_pkg") {
+  package_name = "camellia_wm"
+  deps = [
+    ":chrome_font",
+    ":component",
+    ":manifest",
+  ]
+}
+
+fuchsia_unittest_package("camellia_wm_tests") {
+  deps = [
+    ":bin_test",
+
+    # The tests read the same packaged floor font the WM does, so they
+    # exercise the production path rather than a synthetic face.
+    ":chrome_font",
+  ]
+}

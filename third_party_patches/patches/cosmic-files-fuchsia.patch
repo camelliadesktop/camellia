@@ -1,0 +1,2303 @@
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/Cargo.toml src/camellia/third_party_patches/forks/cosmic_files/Cargo.toml
+--- src/camellia/third_party_patches/submodules/cosmic_files/Cargo.toml	2026-11-03 13:10:20.487478452 +0000
++++ src/camellia/third_party_patches/forks/cosmic_files/Cargo.toml	2026-11-06 16:31:11.458754216 +0000
+@@ -24,7 +24,6 @@
+ mime_guess = "2"
+ notify-debouncer-full = "0.7"
+ notify-rust = { version = "4", optional = true }
+-open = "5.3.4"
+ paste = "1.0"
+ regex = "1"
+ rustc-hash = "2.1"
+@@ -38,7 +37,6 @@
+ walkdir = "2.5.0"
+ wayland-client = { version = "0.31.14", optional = true }
+ xdg = { version = "3.0", optional = true }
+-xdg-mime = { git = "https://github.com/ebassi/xdg-mime-rs" }
+ # Compression
+ bzip2 = { version = "0.6", optional = true }           #TODO: replace with pure Rust crate
+ flate2 = "1.1"
+@@ -54,11 +52,11 @@
+ rust-embed = "8"
+ slotmap = "1.1.1"
+ recently-used-xbel = "1.2.0"
+-zip = "8"
++# Camellia: pure-Rust codecs only (no zstd/bzip2/lzma C builds), as the tree provides.
++zip = { version = "8", default-features = false, features = ["aes-crypto", "deflate-flate2"] }
+ md-5 = "0.10.6"
+ sha2 = "0.10"
+ png = "0.18"
+-jxl-oxide = { version = "0.12.5", features = ["image"] }
+ num_cpus = "1.17.0"
+ filetime = "0.2"
+ tracing = "0.1.44"
+@@ -78,12 +76,13 @@
+ git = "https://github.com/pop-os/libcosmic.git"
+ default-features = false
+ #TODO: a11y feature crashes
++# Camellia: no `tokio` (it would switch every app in the tree to libcosmic's
++# single-threaded executor) and no `advanced-shaping` (every app's default
++# shaping); the tree builds one libcosmic for all of them.
+ features = [
+     "about",
+-    "advanced-shaping",
+     "autosize",
+     "multi-window",
+-    "tokio",
+     "winit",
+     "surface-message",
+ ]
+@@ -112,6 +111,9 @@
+     "wayland",
+     "wgpu",
+ ]
++# Camellia S3.6: `dialog::Dialog` is a client of the system file chooser
++# (src/dialog/client.rs), for apps that embed the dialog (cosmic-edit).
++fuchsia-client = []
+ dbus-config = ["libcosmic/dbus-config"]
+ desktop = ["libcosmic/desktop", "dep:cosmic-mime-apps", "dep:xdg"]
+ desktop-applet = []
+@@ -129,7 +131,14 @@
+ inherits = "release"
+ debug = true
+ 
+-[target.'cfg(unix)'.dependencies]
++# Camellia (Fuchsia): no xdg-open, shared-mime-info, JPEG XL decoder hook,
++# fork(2) or passwd database there; see src/fuchsia.rs.
++[target.'cfg(not(target_os = "fuchsia"))'.dependencies]
++open = "5.3.4"
++xdg-mime = { git = "https://github.com/ebassi/xdg-mime-rs" }
++jxl-oxide = { version = "0.12.5", features = ["image"] }
++
++[target.'cfg(all(unix, not(target_os = "fuchsia")))'.dependencies]
+ fork = "0.7"
+ uzers = "0.12.2"
+ 
+@@ -165,5 +174,6 @@
+ members = ["cosmic-files-applet", "cosmic-files-thumbnailer"]
+ 
+ [workspace.dependencies]
+-image = "0.25"
++# Camellia: the codecs the tree builds (no AV1 encoder, EXR, QOI).
++image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+ log = "0.4"
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/app.rs src/camellia/third_party_patches/forks/cosmic_files/src/app.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/app.rs	2026-11-03 13:10:20.488534836 +0000
++++ src/camellia/third_party_patches/forks/cosmic_files/src/app.rs	2026-11-08 15:37:10.491799524 +0000
+@@ -41,6 +41,8 @@
+ use notify_debouncer_full::{DebouncedEvent, Debouncer, RecommendedCache, new_debouncer};
+ use rustc_hash::{FxHashMap, FxHashSet};
+ use slotmap::Key as SlotMapKey;
++#[cfg(target_os = "fuchsia")]
++use crate::fuchsia::open;
+ use std::any::TypeId;
+ use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+ use std::future::Future;
+@@ -862,6 +864,23 @@
+                 }
+             }
+ 
++            // Camellia S4: no app declares this type; ask with Open With
++            // (upstream falls back to xdg-open).
++            #[cfg(target_os = "fuchsia")]
++            if let Some(path) = paths.first().cloned() {
++                tasks.push(self.push_dialog(
++                    DialogPage::OpenWith {
++                        path,
++                        mime,
++                        selected: 0,
++                        store_opt: None,
++                        search_app_name: String::new(),
++                    },
++                    Some(CONFIRM_OPEN_WITH_BUTTON_ID.clone()),
++                ));
++                continue;
++            }
++
+             // Fall back to using open crate
+             for path in paths {
+                 match open::that_detached(&path) {
+@@ -1262,6 +1281,12 @@
+     }
+ 
+     fn operation(&mut self, operation: Operation) -> Task<Message> {
++        #[cfg(target_os = "fuchsia")]
++        if let Some(reason) = crate::fuchsia::refused(&operation) {
++            log::info!("S3.2b: refused: {reason}");
++            log::debug!("S3.2b: refused {operation:?}");
++            return Task::none();
++        }
+         let id = self.pending_operation_id;
+         let controller = Controller::default();
+         let compio_tx = self.compio_tx.clone();
+@@ -1482,6 +1507,12 @@
+                 }
+ 
+                 // Return if there is a previous selection not matching
++                // Camellia S6c: on Fuchsia the file watcher polls (every 30 s), so
++                // the tab is rescanned now, keeping no selection: a file dragged
++                // into a folder would otherwise stay listed where it was.
++                #[cfg(target_os = "fuchsia")]
++                return self.update_tab(entity, tab.location.clone(), None);
++                #[cfg(not(target_os = "fuchsia"))]
+                 return Task::none();
+             }
+         }
+@@ -2818,6 +2849,15 @@
+ 
+     /// Handle application events here.
+     fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
++        #[cfg(target_os = "fuchsia")]
++        if let Some(entity_opt) = crate::fuchsia::guarded(&message) {
++            let entity = entity_opt.unwrap_or_else(|| self.tab_model.active());
++            if let Some(tab) = self.tab_model.data::<Tab>(entity)
++                && crate::fuchsia::refuses(&message, tab)
++            {
++                return Task::none();
++            }
++        }
+         // Helper for updating config values efficiently
+         macro_rules! config_set {
+             ($name: ident, $value: expr) => {
+@@ -3694,7 +3734,23 @@
+                                                             );
+                                                         }
+                                                     }
+-                                                    //TODO item.thumbnail_opt =
++                                                    // Camellia: the contents changed (a write, or a
++                                                    // new modification time: what the polling watcher
++                                                    // reports), so the preview read at listing time is
++                                                    // stale; the thumbnail subscription rebuilds an
++                                                    // item without one (upstream's
++                                                    // `//TODO item.thumbnail_opt =`).
++                                                    if matches!(
++                                                        event.kind,
++                                                        notify::EventKind::Modify(
++                                                            notify::event::ModifyKind::Data(_)
++                                                                | notify::event::ModifyKind::Metadata(
++                                                                    notify::event::MetadataKind::WriteTime
++                                                                )
++                                                        )
++                                                    ) {
++                                                        item.thumbnail_opt = None;
++                                                    }
+                                                 }
+                                             }
+                                         }
+@@ -3779,6 +3835,18 @@
+                         .map(|path| self.open_tab(Location::Path(path), false, None)),
+                 );
+             }
++            // Camellia: a new tab per folder (see `WindowNew`).
++            #[cfg(target_os = "fuchsia")]
++            Message::OpenInNewWindow(entity_opt) => {
++                let paths: Vec<PathBuf> =
++                    self.selected_paths(entity_opt).filter(|p| p.is_dir()).collect();
++                let tasks: Vec<_> = paths
++                    .into_iter()
++                    .map(|path| self.open_tab(Location::Path(path), true, None))
++                    .collect();
++                return Task::batch(tasks);
++            }
++            #[cfg(not(target_os = "fuchsia"))]
+             Message::OpenInNewWindow(entity_opt) => match env::current_exe() {
+                 Ok(exe) => self
+                     .selected_paths(entity_opt)
+@@ -4575,6 +4643,12 @@
+                         tab::Command::OpenInNewTab(path) => {
+                             commands.push(self.open_tab(Location::Path(path), false, None));
+                         }
++                        // Camellia: a new tab, opened (see `WindowNew`).
++                        #[cfg(target_os = "fuchsia")]
++                        tab::Command::OpenInNewWindow(path) => {
++                            commands.push(self.open_tab(Location::Path(path), true, None));
++                        }
++                        #[cfg(not(target_os = "fuchsia"))]
+                         tab::Command::OpenInNewWindow(path) => match env::current_exe() {
+                             Ok(exe) => match process::Command::new(&exe).arg(path).spawn() {
+                                 Ok(_child) => {}
+@@ -4814,6 +4888,18 @@
+             Message::WindowMaximize(id, maximized) => {
+                 return window::maximize(id, maximized);
+             }
++            // Camellia: there is no second process on Fuchsia (upstream starts
++            // one), so a new window is a new tab at the current location, until
++            // the app host can start a second instance.
++            #[cfg(target_os = "fuchsia")]
++            Message::WindowNew => {
++                let entity = self.tab_model.active();
++                let location = self.tab_model.data::<Tab>(entity).map(|tab| tab.location.clone());
++                if let Some(location) = location {
++                    return self.open_tab(location, true, None);
++                }
++            }
++            #[cfg(not(target_os = "fuchsia"))]
+             Message::WindowNew => match env::current_exe() {
+                 Ok(exe) => {
+                     // initialize command to spawn another instance of this application
+@@ -5110,6 +5196,14 @@
+                 }
+ 
+                 // Open the selected path in a new cosmic-files window.
++                // Camellia: the sidebar's place in a new tab (see `WindowNew`).
++                #[cfg(target_os = "fuchsia")]
++                NavMenuAction::OpenInNewWindow(entity) => {
++                    if let Some(location) = self.nav_model.data::<Location>(entity).cloned() {
++                        return self.open_tab(location, true, None);
++                    }
++                }
++                #[cfg(not(target_os = "fuchsia"))]
+                 NavMenuAction::OpenInNewWindow(entity) => 'open_in_new_window: {
+                     if let Some(location) = self.nav_model.data::<Location>(entity) {
+                         match env::current_exe() {
+@@ -6598,6 +6692,8 @@
+                     cosmic::Action::App(app) => app,
+                     cosmic::Action::Cosmic(cosmic) => Message::Cosmic(cosmic),
+                     cosmic::Action::Surface(action) => Message::Surface(action),
++                    #[cfg(target_os = "fuchsia")]
++                    cosmic::Action::DbusActivation(_) => Message::None,
+                     cosmic::Action::None => Message::None,
+                 });
+             }
+@@ -6780,6 +6876,12 @@
+                     },
+                 )
+             }),
++            // Camellia S4: the app library, instead of the `.desktop` files.
++            #[cfg(target_os = "fuchsia")]
++            crate::fuchsia::library_subscription(),
++            // Camellia S6a: the Trash's count, instead of watching its folders.
++            #[cfg(target_os = "fuchsia")]
++            crate::trash_fuchsia::subscription(),
+             #[cfg(feature = "desktop")]
+             Subscription::run(|| {
+                 stream::channel(
+@@ -6796,6 +6898,7 @@
+                     },
+                 )
+             }),
++            #[cfg(not(target_os = "fuchsia"))]
+             Subscription::run_with(TypeId::of::<TrashWatcherSubscription>(), |_| {
+                 stream::channel(
+                     1,
+@@ -7064,7 +7167,7 @@
+ // Utilities to build a temporary file hierarchy for tests.
+ //
+ // Ideally, tests would use the cap-std crate which limits path traversal.
+-#[cfg(test)]
++#[cfg(all(test, not(target_os = "fuchsia")))] // Camellia: upstream's tests need test-log and Linux
+ pub(crate) mod test_utils {
+     use std::cmp::Ordering;
+     use std::fs::File;
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/config.rs src/camellia/third_party_patches/forks/cosmic_files/src/config.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/config.rs	2026-11-03 13:10:20.489013220 +0000
++++ src/camellia/third_party_patches/forks/cosmic_files/src/config.rs	2026-11-06 16:31:37.951126534 +0000
+@@ -326,7 +326,9 @@
+         Self {
+             folders_first: false,
+             icon_sizes: IconSizes::default(),
+-            show_details: true,
++            // Camellia S3.5: closed in the system file chooser, whose dialog
++            // is smaller than upstream's (the user's choice is kept).
++            show_details: cfg!(not(target_os = "fuchsia")),
+             show_hidden: false,
+             view: View::List,
+         }
+@@ -425,7 +427,7 @@
+     pub military_time: bool,
+ }
+ 
+-#[cfg(test)]
++#[cfg(all(test, not(target_os = "fuchsia")))] // Camellia: upstream's tests need test-log and Linux
+ mod tests {
+     use super::*;
+ 
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/dialog/client.rs src/camellia/third_party_patches/forks/cosmic_files/src/dialog/client.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/dialog/client.rs	1970-01-01 01:00:00.000000000 +0100
++++ src/camellia/third_party_patches/forks/cosmic_files/src/dialog/client.rs	2026-11-06 16:42:24.914626171 +0000
+@@ -0,0 +1,288 @@
++// Copyright 2026 The Camellia Contributors. All rights reserved.
++// SPDX-License-Identifier: GPL-3.0-only
++
++//! Camellia S3.6: cosmic-files' dialog as a client of the system file chooser
++//! (`documentation/s3_file_chooser.md` section 4.14).
++//!
++//! Built with `feature = "fuchsia-client"`, for apps that call
++//! `cosmic_files::dialog::Dialog` in-process (cosmic-edit). The public API is
++//! the in-process dialog's, but no window is opened: the request goes to
++//! libcosmic's `file_chooser`, which `winit_fuchsia_runtime` answers through
++//! the system picker, and that draws the real dialog. The result arrives as
++//! the in-process dialog's does: a `DialogMessage` the app hands back to
++//! `update`, which answers `on_result`.
++
++use cosmic::app::Task;
++use cosmic::dialog::file_chooser::{self, Error};
++use cosmic::iced::{Subscription, window};
++use cosmic::{Element, widget};
++use std::path::PathBuf;
++use std::sync::{Arc, Mutex};
++use url::Url;
++
++use super::{
++    DialogChoice, DialogFilter, DialogKind, DialogMessage, DialogResult, DialogSettings,
++};
++
++pub struct Dialog<M> {
++    mapper: fn(DialogMessage) -> M,
++    on_result: Box<dyn Fn(DialogResult) -> M>,
++    result: Arc<Mutex<Option<DialogResult>>>,
++    window_id: window::Id,
++    choices: Vec<DialogChoice>,
++    filters: Vec<DialogFilter>,
++    filter_selected: Option<usize>,
++}
++
++impl<M: Send + 'static> Dialog<M> {
++    pub fn new(
++        dialog_settings: DialogSettings,
++        mapper: fn(DialogMessage) -> M,
++        on_result: impl Fn(DialogResult) -> M + 'static,
++    ) -> (Self, Task<M>) {
++        crate::localize::localize();
++
++        let request = Request::new(&dialog_settings);
++        let result = Arc::new(Mutex::new(None));
++        let slot = result.clone();
++        let task = Task::future(async move {
++            let answer = dialog_result(request.ask().await);
++            *slot.lock().unwrap() = Some(answer);
++            cosmic::action::app(mapper(DialogMessage(cosmic::Action::None)))
++        });
++        (
++            Self {
++                mapper,
++                on_result: Box::new(on_result),
++                result,
++                window_id: window::Id::unique(),
++                choices: Vec::new(),
++                filters: Vec::new(),
++                filter_selected: None,
++            },
++            task,
++        )
++    }
++
++    /// The request is sent by `new`; a later title, label, choice or filter
++    /// cannot reach it.
++    pub fn set_title(&mut self, _title: impl Into<String>) -> Task<M> {
++        Task::none()
++    }
++
++    pub fn set_accept_label(&mut self, _accept_label: impl AsRef<str>) {}
++
++    pub fn choices(&self) -> &[DialogChoice] {
++        &self.choices
++    }
++
++    pub fn set_choices(&mut self, choices: impl Into<Vec<DialogChoice>>) {
++        self.choices = choices.into();
++    }
++
++    pub fn filters(&self) -> (&[DialogFilter], Option<usize>) {
++        (&self.filters, self.filter_selected)
++    }
++
++    pub fn set_filters(
++        &mut self,
++        filters: impl Into<Vec<DialogFilter>>,
++        filter_selected: Option<usize>,
++    ) -> Task<M> {
++        self.filters = filters.into();
++        self.filter_selected = filter_selected;
++        Task::none()
++    }
++
++    pub fn subscription(&self) -> Subscription<M> {
++        Subscription::none()
++    }
++
++    pub fn set_focused(&mut self, _focused: bool) -> Task<M> {
++        Task::none()
++    }
++
++    pub fn update(&mut self, _message: DialogMessage) -> Task<M> {
++        let _ = self.mapper;
++        match self.result.lock().unwrap().take() {
++            Some(result) => {
++                let message = (self.on_result)(result);
++                Task::future(async move { cosmic::action::app(message) })
++            }
++            None => Task::none(),
++        }
++    }
++
++    pub fn view(&self, _window_id: window::Id) -> Element<'_, M> {
++        widget::Space::new().into()
++    }
++
++    /// A window no window will ever have: the dialog is the picker's.
++    pub const fn window_id(&self) -> window::Id {
++        self.window_id
++    }
++}
++
++/// What `new` asks the system file chooser.
++#[derive(Debug, PartialEq)]
++struct Request {
++    kind: RequestKind,
++    title: String,
++    accept_label: String,
++    directory: Option<PathBuf>,
++}
++
++#[derive(Debug, PartialEq)]
++enum RequestKind {
++    Open { folders: bool, multiple: bool },
++    Save { file_name: String },
++}
++
++impl Request {
++    fn new(settings: &DialogSettings) -> Self {
++        let kind = &settings.kind;
++        Self {
++            kind: match kind {
++                DialogKind::SaveFile { filename } => {
++                    RequestKind::Save { file_name: filename.clone() }
++                }
++                _ => RequestKind::Open { folders: kind.is_dir(), multiple: kind.multiple() },
++            },
++            title: kind.title(),
++            accept_label: kind.accept_label(),
++            directory: settings.path_opt.clone(),
++        }
++    }
++
++    async fn ask(self) -> Result<Vec<Url>, Error> {
++        match self.kind {
++            RequestKind::Open { folders, multiple } => {
++                let mut dialog = file_chooser::open::Dialog::new()
++                    .title(self.title)
++                    .accept_label(self.accept_label);
++                if let Some(directory) = self.directory {
++                    dialog = dialog.directory(directory);
++                }
++                match (folders, multiple) {
++                    (false, false) => dialog.open_file().await.map(|r| vec![r.url().clone()]),
++                    (true, false) => dialog.open_folder().await.map(|r| vec![r.url().clone()]),
++                    (false, true) => dialog.open_files().await.map(|r| r.urls().to_vec()),
++                    (true, true) => dialog.open_folders().await.map(|r| r.urls().to_vec()),
++                }
++            }
++            RequestKind::Save { file_name } => {
++                let mut dialog = file_chooser::save::Dialog::new()
++                    .title(self.title)
++                    .accept_label(self.accept_label)
++                    .file_name(file_name);
++                if let Some(directory) = self.directory {
++                    dialog = dialog.directory(directory);
++                }
++                dialog.save_file().await.map(|r| r.url().into_iter().cloned().collect())
++            }
++        }
++    }
++}
++
++/// The chooser's answer as the in-process dialog's result. cosmic-files'
++/// dialog has no error result: a failure is logged and is a cancel, after
++/// which the app does what it does when the user cancels (nothing).
++fn dialog_result(answer: Result<Vec<Url>, Error>) -> DialogResult {
++    match answer {
++        Ok(urls) => DialogResult::Open(
++            urls.iter()
++                .filter_map(|url| {
++                    let path = url.to_file_path().ok();
++                    if path.is_none() {
++                        log::warn!("file chooser answered {url}, not a file");
++                    }
++                    path
++                })
++                .collect(),
++        ),
++        Err(Error::Cancelled) => DialogResult::Cancel,
++        Err(error) => {
++            log::warn!("file chooser failed: {error:?}");
++            DialogResult::Cancel
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn request(kind: DialogKind) -> Request {
++        Request::new(&DialogSettings::new().kind(kind))
++    }
++
++    #[test]
++    fn each_kind_asks_its_dialog() {
++        assert_eq!(
++            request(DialogKind::OpenFile).kind,
++            RequestKind::Open { folders: false, multiple: false }
++        );
++        assert_eq!(
++            request(DialogKind::OpenMultipleFiles).kind,
++            RequestKind::Open { folders: false, multiple: true }
++        );
++        assert_eq!(
++            request(DialogKind::OpenFolder).kind,
++            RequestKind::Open { folders: true, multiple: false }
++        );
++        assert_eq!(
++            request(DialogKind::OpenMultipleFolders).kind,
++            RequestKind::Open { folders: true, multiple: true }
++        );
++        assert_eq!(
++            request(DialogKind::SaveFile { filename: "notes.txt".into() }).kind,
++            RequestKind::Save { file_name: "notes.txt".into() }
++        );
++    }
++
++    #[test]
++    fn the_dialog_keeps_cosmic_files_words() {
++        let kind = DialogKind::SaveFile { filename: String::new() };
++        let asked = request(kind.clone());
++        assert_eq!(asked.title, kind.title());
++        assert_eq!(asked.accept_label, kind.accept_label());
++    }
++
++    #[test]
++    fn the_path_is_the_start_folder() {
++        assert_eq!(request(DialogKind::OpenFile).directory, None);
++        let settings = DialogSettings::new()
++            .kind(DialogKind::SaveFile { filename: "a.txt".into() })
++            .path(PathBuf::from("/documents/notes"));
++        assert_eq!(Request::new(&settings).directory, Some(PathBuf::from("/documents/notes")));
++    }
++
++    #[test]
++    fn picks_are_paths() {
++        let urls = vec![
++            Url::parse("file:///documents/a%20b.txt").unwrap(),
++            Url::parse("file:///media/Music/c.ogg").unwrap(),
++        ];
++        let DialogResult::Open(paths) = dialog_result(Ok(urls)) else { panic!("not opened") };
++        assert_eq!(
++            paths,
++            vec![PathBuf::from("/documents/a b.txt"), PathBuf::from("/media/Music/c.ogg")]
++        );
++    }
++
++    #[test]
++    fn a_pick_that_is_not_a_file_is_dropped() {
++        let urls = vec![
++            Url::parse("https://example.com/a.txt").unwrap(),
++            Url::parse("file:///documents/b.txt").unwrap(),
++        ];
++        let DialogResult::Open(paths) = dialog_result(Ok(urls)) else { panic!("not opened") };
++        assert_eq!(paths, vec![PathBuf::from("/documents/b.txt")]);
++    }
++
++    #[test]
++    fn cancel_and_failure_are_cancel() {
++        assert!(matches!(dialog_result(Err(Error::Cancelled)), DialogResult::Cancel));
++        assert!(matches!(dialog_result(Err(Error::UrlAbsolute)), DialogResult::Cancel));
++    }
++}
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/dialog.rs src/camellia/third_party_patches/forks/cosmic_files/src/dialog.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/dialog.rs	2026-11-03 13:10:20.489013220 +0000
++++ src/camellia/third_party_patches/forks/cosmic_files/src/dialog.rs	2026-11-07 17:20:04.815942278 +0000
+@@ -205,6 +205,10 @@
+     app_id: String,
+     kind: DialogKind,
+     path_opt: Option<PathBuf>,
++    #[cfg(target_os = "fuchsia")]
++    places: Vec<crate::fuchsia::Place>,
++    #[cfg(target_os = "fuchsia")]
++    size: Option<Size>,
+ }
+ 
+ impl DialogSettings {
+@@ -226,6 +230,22 @@
+         self.path_opt = Some(path);
+         self
+     }
++
++    /// Camellia S3.4: show only these folders (`fuchsia::Place`).
++    #[cfg(target_os = "fuchsia")]
++    pub fn places(mut self, places: Vec<crate::fuchsia::Place>) -> Self {
++        self.places = places;
++        self
++    }
++
++    /// Camellia S3.5: the dialog window's size (logical), instead of
++    /// upstream's 1024x640: the system file chooser's, which also asked the
++    /// window manager for it.
++    #[cfg(target_os = "fuchsia")]
++    pub fn size(mut self, size: Size) -> Self {
++        self.size = Some(size);
++        self
++    }
+ }
+ 
+ impl Default for DialogSettings {
+@@ -234,16 +254,29 @@
+             app_id: App::APP_ID.to_string(),
+             kind: DialogKind::OpenFile,
+             path_opt: None,
++            #[cfg(target_os = "fuchsia")]
++            places: Vec::new(),
++            #[cfg(target_os = "fuchsia")]
++            size: None,
+         }
+     }
+ }
+ 
++// Camellia S3.6: with `fuchsia-client`, an app's dialog is the system file
++// chooser's, and `Dialog` is its client (`dialog/client.rs`).
++#[cfg(feature = "fuchsia-client")]
++mod client;
++#[cfg(feature = "fuchsia-client")]
++pub use client::Dialog;
++
++#[cfg(not(feature = "fuchsia-client"))]
+ pub struct Dialog<M> {
+     cosmic: Cosmic<App>,
+     mapper: fn(DialogMessage) -> M,
+     on_result: Box<dyn Fn(DialogResult) -> M>,
+ }
+ 
++#[cfg(not(feature = "fuchsia-client"))]
+ impl<M: Send + 'static> Dialog<M> {
+     pub fn new(
+         dialog_settings: DialogSettings,
+@@ -270,14 +303,26 @@
+         {
+             settings.platform_specific.application_id = dialog_settings.app_id;
+         }
++        #[cfg(target_os = "fuchsia")]
++        if let Some(size) = dialog_settings.size {
++            settings.size = size;
++        }
+ 
+         let (window_id, window_command) = window::open(settings);
+ 
+         let mut core = Core::default();
+         core.set_main_window_id(Some(window_id));
++        // Camellia S3.5: the dialog's core is its own, and by default closing
++        // its window would `iced::exit` the process that embeds it -- the
++        // system file chooser, every other open dialog with it -- whenever the
++        // window's `Closed` reached the dialog before its result was taken.
++        #[cfg(target_os = "fuchsia")]
++        core.set_exit_on_main_window_closed(false);
+         let flags = Flags {
+             kind: dialog_settings.kind,
+             path_opt: dialog_settings.path_opt.as_ref().and_then(|path| {
++                #[cfg(target_os = "fuchsia")]
++                return Some(path.clone());
+                 match fs::canonicalize(path) {
+                     Ok(ok) => Some(ok),
+                     Err(err) => {
+@@ -291,6 +336,8 @@
+             config,
+             state_handler,
+             state,
++            #[cfg(target_os = "fuchsia")]
++            places: dialog_settings.places,
+         };
+ 
+         let (cosmic, cosmic_command) = Cosmic::<App>::init((core, flags));
+@@ -358,6 +405,23 @@
+             .map(|(mapper, message)| mapper(message))
+     }
+ 
++    /// Camellia S3.5: tell the dialog its window gained (`true`) or lost
++    /// focus. An embedder that runs the subscription of one dialog only (the
++    /// system file chooser) forwards the window's focus itself: the event can
++    /// arrive before that subscription starts, and the dialog would then draw
++    /// its header unfocused for as long as it is open.
++    #[cfg(target_os = "fuchsia")]
++    pub fn set_focused(&mut self, focused: bool) -> Task<M> {
++        let Some(id) = cosmic::Application::core(&self.cosmic.app).main_window_id() else {
++            return Task::none();
++        };
++        let action = match focused {
++            true => cosmic::app::Action::Focus(id),
++            false => cosmic::app::Action::Unfocus(id),
++        };
++        self.update(DialogMessage(cosmic::Action::Cosmic(action)))
++    }
++
+     pub fn update(&mut self, message: DialogMessage) -> Task<M> {
+         let mapper = self.mapper;
+         let command = self
+@@ -447,6 +511,8 @@
+     config: Config,
+     state_handler: Option<cosmic_config::Config>,
+     state: State,
++    #[cfg(target_os = "fuchsia")]
++    places: Vec<crate::fuchsia::Place>,
+ }
+ 
+ /// Messages that are used specifically by our [`App`].
+@@ -873,6 +939,12 @@
+     }
+ 
+     fn update_nav_model(&mut self) {
++        #[cfg(target_os = "fuchsia")]
++        if let Some(nav_model) = crate::fuchsia::places_nav(&self.flags.places) {
++            self.nav_model = nav_model;
++            self.activate_nav_model_location(&self.tab.location.clone());
++            return;
++        }
+         let mut nav_model = segmented_button::ModelBuilder::default();
+ 
+         if self.flags.config.show_recents {
+@@ -1035,6 +1107,10 @@
+             None,
+         );
+         tab.mode = tab::Mode::Dialog(flags.kind.clone());
++        #[cfg(target_os = "fuchsia")]
++        {
++            tab.roots = flags.places.iter().map(|place| place.path.clone()).collect();
++        }
+         (tab.sort_name, tab.sort_direction) = flags.state.dialog_sort_name;
+ 
+         let key_binds = key_binds(&tab.mode);
+@@ -1632,7 +1708,9 @@
+                             && let Some(path) = item.path_opt()
+                         {
+                             paths.push(path.clone());
+-                            if self.flags.config.show_recents {
++                            // Camellia S6b: the picker's paths are the asking
++                            // app's; Files' Recents never records them.
++                            if self.flags.config.show_recents && !cfg!(target_os = "fuchsia") {
+                                 let _ = update_recently_used(
+                                     path,
+                                     Self::APP_ID.to_string(),
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/fuchsia.rs src/camellia/third_party_patches/forks/cosmic_files/src/fuchsia.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
++++ src/camellia/third_party_patches/forks/cosmic_files/src/fuchsia.rs	2026-11-08 10:49:23.667292679 +0000
+@@ -0,0 +1,679 @@
++// Copyright 2026 The Camellia Contributors. All rights reserved.
++// SPDX-License-Identifier: GPL-3.0-only
++
++//! Camellia: what cosmic-files needs on Fuchsia that its Linux build gets from
++//! the platform. Kept in one file so the fork's patch stays small; upstream
++//! files reach it through one-line `use` hooks.
++
++use std::collections::HashMap;
++use std::error::Error;
++use std::path::{Path, PathBuf};
++use std::sync::{Arc, LazyLock, OnceLock};
++
++use cosmic::app::Settings;
++use cosmic::cosmic_config::ConfigSet;
++use cosmic::iced::Limits;
++
++use crate::app::{App, Flags, Mode};
++use crate::config::{Config, Favorite, State};
++use crate::tab::Location;
++
++/// No `xdg-open` on Fuchsia. Opening a file with an app is Open With
++/// (`camellia.files.OpenWith`), which S4 wires into the menu.
++pub mod open {
++    pub fn that_detached<T: AsRef<std::ffi::OsStr>>(_path: T) -> std::io::Result<()> {
++        Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
++    }
++}
++
++/// No passwd or group database on Fuchsia: owners and groups have no names.
++pub mod uzers {
++    pub struct Named(std::ffi::OsString);
++
++    impl Named {
++        pub fn name(&self) -> &std::ffi::OsStr {
++            &self.0
++        }
++    }
++
++    pub fn get_user_by_uid(_uid: u32) -> Option<Named> {
++        None
++    }
++
++    pub fn get_group_by_gid(_gid: u32) -> Option<Named> {
++        None
++    }
++}
++
++/// The Files app's entry point, called by `camellia_files` after the client
++/// runtime's `bootstrap()`. Upstream's `main` minus what Fuchsia does
++/// differently: logging is the component's (no `tracing_subscriber` global,
++/// which would collide with it), there are no arguments to parse and no
++/// daemonizing. It opens in Home, as upstream does when given a path; with
++/// no location at all it would open the namespace root.
++pub fn run() -> Result<(), Box<dyn Error>> {
++    crate::localize::localize();
++    prepare_dirs();
++
++    let (config_handler, mut config) = Config::load();
++    // Application Data in the sidebar, once: only while the favourites are
++    // still upstream's defaults, so a user's own list is never replaced.
++    if config.favorites == Config::default().favorites {
++        let mut favorites = config.favorites.clone();
++        favorites.push(Favorite::Named { path: app_data(), name: APP_DATA_NAME.to_string() });
++        match &config_handler {
++            Some(handler) => {
++                if let Err(err) = config.set_favorites(handler, favorites) {
++                    log::warn!("failed to add Application Data to the sidebar: {err}");
++                }
++            }
++            None => config.favorites = favorites,
++        }
++    }
++    // S6b: Recents, by location, in Files' own storage
++    // (`$XDG_DATA_HOME/recently-used.xbel`, the recently-used-xbel fork).
++    // Builds before S6b saved Recents off; it is turned back on once, so a
++    // user who turns it off later keeps it off. Saved, not just set: the app
++    // reloads its config from cosmic-config.
++    if !config.show_recents && first_time(RECENTS_ON) {
++        match &config_handler {
++            Some(handler) => {
++                if let Err(err) = config.set_show_recents(handler, true) {
++                    log::warn!("failed to turn recents on: {err}");
++                }
++            }
++            None => config.show_recents = true,
++        }
++    }
++    let (state_handler, state) = State::load();
++
++    let mut settings = Settings::default();
++    settings = settings.theme(config.app_theme.theme());
++    settings = settings.size(cosmic::iced::Size::new(960.0, 640.0));
++    settings = settings.size_limits(Limits::NONE.min_width(360.0).min_height(180.0));
++    settings = settings.exit_on_close(false);
++
++    let flags = Flags {
++        config_handler,
++        config,
++        state_handler,
++        state,
++        mode: Mode::App,
++        locations: vec![Location::Path(crate::home_dir())],
++        uris: Vec::new(),
++    };
++    cosmic::app::run::<App>(settings, flags)?;
++    Ok(())
++}
++
++/// Linux desktops create `~/.cache` and friends at login; cosmic-files only
++/// creates their last level (`thumbnail_cacher.rs` uses `create_dir`). Make
++/// the parents under the component's own `/data` (the manifest points the
++/// XDG variables there). Then name the media folders the way `dirs` reads
++/// them on Linux, so cosmic-files' own Music, Pictures and Videos favourites
++/// find S0's folders (Documents and Downloads stay unset: S0 has none).
++fn prepare_dirs() {
++    for var in ["XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"] {
++        if let Some(dir) = std::env::var_os(var) {
++            let dir = std::path::PathBuf::from(dir);
++            let dir = if var == "XDG_CACHE_HOME" { dir.join("thumbnails") } else { dir };
++            if let Err(err) = std::fs::create_dir_all(&dir) {
++                log::warn!("failed to create {}: {err}", dir.display());
++            }
++        }
++    }
++    if let Some(config) = std::env::var_os("XDG_CONFIG_HOME") {
++        let user_dirs = PathBuf::from(config).join("user-dirs.dirs");
++        let text = "XDG_MUSIC_DIR=\"$HOME/Music\"\n\
++                    XDG_PICTURES_DIR=\"$HOME/Pictures\"\n\
++                    XDG_VIDEOS_DIR=\"$HOME/Videos\"\n";
++        if let Err(err) = std::fs::write(&user_dirs, text) {
++            log::warn!("failed to write {}: {err}", user_dirs.display());
++        }
++    }
++    seed_recents();
++}
++
++/// S6b: the marker of Recents having been turned back on, in Files' state.
++const RECENTS_ON: &str = "s6b_recents_on";
++
++/// Whether this is the first start to ask for `marker` (it is then made).
++fn first_time(marker: &str) -> bool {
++    let Some(state) = std::env::var_os("XDG_STATE_HOME") else { return false };
++    let path = PathBuf::from(state).join(marker);
++    if path.exists() {
++        return false;
++    }
++    if let Err(err) = std::fs::write(&path, "") {
++        log::warn!("failed to write {}: {err}", path.display());
++        return false;
++    }
++    true
++}
++
++/// S6b: an empty recents list, so the first open has one to add to
++/// (recently-used-xbel reads the file before it writes it; on Linux the
++/// desktop makes it).
++fn seed_recents() {
++    let Some(path) = recently_used_xbel::dir() else { return };
++    if path.exists() {
++        return;
++    }
++    let empty = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
++        <xbel version=\"1.0\" \
++        xmlns:bookmark=\"http://www.freedesktop.org/standards/desktop-bookmarks\" \
++        xmlns:mime=\"http://www.freedesktop.org/standards/shared-mime-info\"></xbel>\n";
++    if let Err(err) = std::fs::write(&path, empty) {
++        log::warn!("failed to write {}: {err}", path.display());
++    }
++}
++
++/// Shown for `files/AppData` (S0 section 4.1). English until Epic N.
++const APP_DATA_NAME: &str = "Application Data";
++
++// --- S4: the app library, Open With and defaults ---------------------------
++// (documentation/s4_file_associations.md section 4.5). `camellia_files` hands
++// over every library snapshot and installs the two calls that leave the
++// process; nothing here speaks FIDL.
++
++/// The library in force, and a signal for each new one.
++static LIBRARY: LazyLock<tokio::sync::watch::Sender<Arc<camellia_apps::Library>>> =
++    LazyLock::new(|| tokio::sync::watch::Sender::new(Arc::default()));
++
++/// The calls `camellia_files` installs: `open_with(app id, paths relative to
++/// files/)`, `set_default(mime, app id)`. Both answer later; failures are
++/// logged there.
++pub struct Hooks {
++    pub open_with: Box<dyn Fn(String, Vec<String>) + Send + Sync>,
++    pub set_default: Box<dyn Fn(String, String) + Send + Sync>,
++}
++
++static HOOKS: OnceLock<Hooks> = OnceLock::new();
++
++/// Called by `camellia_files` before `run()`.
++pub fn set_hooks(hooks: Hooks) {
++    let _ = HOOKS.set(hooks);
++}
++
++/// Called by `camellia_files` with every library snapshot (the first before
++/// `run()`): app names for Application Data, apps, their types and the
++/// user's defaults for Open With.
++pub fn set_library(library: camellia_apps::Library) {
++    LIBRARY.send_replace(Arc::new(library));
++}
++
++pub(crate) fn library() -> Arc<camellia_apps::Library> {
++    LIBRARY.borrow().clone()
++}
++
++/// Reloads the mime-app cache whenever a new library arrives (on Linux:
++/// `mime_app::watch` on the `.desktop` directories).
++pub fn library_subscription() -> cosmic::iced::Subscription<crate::app::Message> {
++    use cosmic::iced::futures::SinkExt;
++    struct LibraryWatch;
++    cosmic::iced::Subscription::run_with(std::any::TypeId::of::<LibraryWatch>(), |_| {
++        cosmic::iced::stream::channel(1, |mut output: cosmic::iced::futures::channel::mpsc::Sender<crate::app::Message>| async move {
++            let mut changes = LIBRARY.subscribe();
++            while changes.changed().await.is_ok() {
++                let _ = output.send(crate::app::Message::ReloadMimeAppCache).await;
++            }
++        })
++    })
++}
++
++/// The program an app's Open With "command" names: `spawn` hands it to the
++/// files service instead of starting a process.
++const OPEN_WITH: &str = "camellia-open-with";
++
++/// An app's `Exec` line: its id, then every selected path (`%F`).
++pub(crate) fn open_with_exec(app_id: &str) -> String {
++    format!("{OPEN_WITH} {app_id} %F")
++}
++
++/// `spawn_detached` on Fuchsia: there are no processes to start. Open With
++/// goes to the files service; anything else (a terminal, an executable) is
++/// unsupported.
++pub fn spawn(command: &std::process::Command) -> std::io::Result<()> {
++    use std::io::{Error, ErrorKind};
++    if command.get_program() != OPEN_WITH {
++        return Err(Error::new(ErrorKind::Unsupported, "no processes on Fuchsia"));
++    }
++    let mut args = command.get_args().map(|a| a.to_string_lossy().into_owned());
++    let app_id = args.next().ok_or_else(|| Error::from(ErrorKind::InvalidInput))?;
++    let paths = args
++        .map(|a| {
++            files_relative(Path::new(&a)).ok_or_else(|| {
++                Error::new(ErrorKind::InvalidInput, format!("{a} is not in the user's files"))
++            })
++        })
++        .collect::<Result<Vec<_>, _>>()?;
++    let hooks = HOOKS.get().ok_or_else(|| Error::new(ErrorKind::NotConnected, "no Open With"))?;
++    log::info!("S4: open {paths:?} with {app_id}");
++    (hooks.open_with)(app_id, paths);
++    Ok(())
++}
++
++/// S6d: the apps that open every one of these files (their types by
++/// `camellia_mime`, the apps from the library, as Open With lists them): a
++/// drag's hint, so a window of one of them shows the drag as accepted.
++pub fn apps_opening(paths: &[String]) -> Vec<String> {
++    let library = library();
++    let mut common: Option<Vec<String>> = None;
++    for path in paths {
++        let mime = mime_for_path(Path::new(path), None, false);
++        let parents = camellia_mime::parents(&mime);
++        let parents: Vec<&str> = parents.iter().map(|m| m.essence_str()).collect();
++        let ids: Vec<String> =
++            library.handlers_for(mime.essence_str(), &parents).iter().map(|a| a.id.clone()).collect();
++        common = Some(match common {
++            None => ids,
++            Some(prev) => prev.into_iter().filter(|id| ids.contains(id)).collect(),
++        });
++    }
++    common.unwrap_or_default()
++}
++
++/// `MimeAppCache::set_default` on Fuchsia: the user's settings, not a
++/// `mimeapps.list`.
++pub fn set_default(mime: mime_guess::Mime, app_id: String) {
++    match HOOKS.get() {
++        Some(hooks) => (hooks.set_default)(mime.essence_str().to_string(), app_id),
++        None => log::warn!("S4: no AssociationsManager; default for {mime} not set"),
++    }
++}
++
++/// A path in Files (`/files/...`) as `OpenWith` takes it: relative to the
++/// user's `files/`, normal components only.
++pub(crate) fn files_relative(path: &Path) -> Option<String> {
++    relative_to(&crate::home_dir(), path)
++}
++
++fn relative_to(files: &Path, path: &Path) -> Option<String> {
++    let rest = path.strip_prefix(files).ok()?;
++    let mut out = Vec::new();
++    for c in rest.components() {
++        match c {
++            std::path::Component::Normal(s) => out.push(s.to_str()?),
++            _ => return None,
++        }
++    }
++    (!out.is_empty()).then(|| out.join("/"))
++}
++
++/// `mime_icon::mime_for_path` on Fuchsia: a directory is one; a remote name
++/// is judged by its name only (reading it would fetch it); a local file by
++/// its name, then its content (`camellia_mime`).
++pub fn mime_for_path(path: &Path, metadata: Option<&std::fs::Metadata>, remote: bool) -> mime_guess::Mime {
++    if metadata.is_some_and(|m| m.is_dir()) || (metadata.is_none() && !remote && path.is_dir()) {
++        return "inode/directory".parse().expect("a well-formed constant");
++    }
++    if remote {
++        return mime_guess::from_path(path).first_or_octet_stream();
++    }
++    camellia_mime::detect(path)
++}
++
++/// `files/AppData`, where each app's visible folder is `<app id>` (S3.2a).
++fn app_data() -> PathBuf {
++    crate::home_dir().join("AppData")
++}
++
++/// What the user sees instead of an on-disk name: "Application Data", and an
++/// app's name for its folder (its app id on disk). A folder whose app is not
++/// in the library shows its app id.
++pub fn display_name(path: &Path) -> Option<String> {
++    if path == app_data() {
++        return Some(APP_DATA_NAME.to_string());
++    }
++    if path.parent()? != app_data() {
++        return None;
++    }
++    let id = path.file_name()?.to_str()?;
++    library().by_id(id).map(|app| app.name.clone()).filter(|n| !n.is_empty())
++}
++
++// S3.2b: Application Data and the app folders in it are protected
++// (s3_file_chooser.md section 4.11). An app finds its folder by name, so a
++// renamed, moved or deleted app folder looks empty to the app; and a new entry
++// directly in Application Data is a folder no app sees (or, named like an app
++// id, the folder of an app installed later). Everything inside an app's
++// folder stays editable. Enforced where every file operation starts
++// (`refused`), and shown in the menus and shortcuts (`grey_out`, `refuses`).
++
++/// Application Data itself or an app's folder in it.
++pub fn protected(path: &Path) -> bool {
++    path == app_data() || path.parent() == Some(app_data().as_path())
++}
++
++/// Whether nothing may be created in or moved into `dir`.
++fn closed(dir: &Path) -> bool {
++    dir == app_data()
++}
++
++/// Why `operation` is refused, if it is: the one check every file operation
++/// passes (`App::operation`), whatever gesture asked for it.
++pub fn refused(operation: &crate::operation::Operation) -> Option<&'static str> {
++    use crate::operation::Operation;
++    const MOVES: &str = "Application Data and app folders cannot be renamed, moved or deleted";
++    const CLOSED: &str = "Nothing can be added to Application Data itself, only to an app's folder";
++    let any = |paths: &[PathBuf]| paths.iter().any(|p| protected(p));
++    match operation {
++        Operation::Delete { paths } | Operation::Move { paths, .. } if any(paths) => Some(MOVES),
++        Operation::PermanentlyDelete { paths } if any(paths) => Some(MOVES),
++        Operation::Rename { from, .. } if protected(from) => Some(MOVES),
++        Operation::SetPermissions { path, .. } if protected(path) => Some(MOVES),
++        Operation::Move { to, .. }
++        | Operation::Copy { to, .. }
++        | Operation::Extract { to, .. }
++            if closed(to) =>
++        {
++            Some(CLOSED)
++        }
++        Operation::NewFile { path } | Operation::NewFolder { path }
++            if path.parent().is_some_and(closed) =>
++        {
++            Some(CLOSED)
++        }
++        Operation::Compress { to, .. } if to.parent().is_some_and(closed) => Some(CLOSED),
++        _ => None,
++    }
++}
++
++/// The selection would be renamed, moved or deleted.
++fn moves(action: crate::app::Action) -> bool {
++    use crate::app::Action;
++    matches!(
++        action,
++        Action::Rename | Action::Cut | Action::MoveTo | Action::Delete | Action::PermanentlyDelete
++    )
++}
++
++/// Something would be added to the current folder.
++fn adds(action: crate::app::Action) -> bool {
++    use crate::app::Action;
++    matches!(
++        action,
++        Action::NewFolder | Action::NewFile | Action::Paste | Action::Compress | Action::ExtractHere
++    )
++}
++
++fn selection_protected(tab: &crate::tab::Tab) -> bool {
++    tab.selected_locations()
++        .into_iter()
++        .filter_map(Location::into_path_opt)
++        .any(|p| protected(&p))
++}
++
++fn in_closed(tab: &crate::tab::Tab) -> bool {
++    tab.location.path_opt().is_some_and(|p| closed(p))
++}
++
++fn disallowed(action: crate::app::Action, tab: &crate::tab::Tab) -> bool {
++    (moves(action) && selection_protected(tab)) || (adds(action) && in_closed(tab))
++}
++
++/// Greys the entries a protected selection or Application Data refuses.
++pub fn grey_out<A: cosmic::widget::menu::action::MenuAction>(
++    items: &mut [cosmic::widget::menu::Item<A, String>],
++    tab: &crate::tab::Tab,
++    action_of: impl Fn(&A) -> crate::app::Action,
++) {
++    use cosmic::widget::menu::Item;
++    for item in items.iter_mut() {
++        if let Item::Button(_, _, action) = item
++            && disallowed(action_of(action), tab)
++            && let Item::Button(label, icon, action) = std::mem::replace(item, Item::Divider)
++        {
++            *item = Item::ButtonDisabled(label, icon, action);
++        }
++    }
++}
++
++/// `grey_out` for the menu bar, over the active tab.
++pub fn grey_out_bar(
++    tab_opt: Option<&crate::tab::Tab>,
++    mut menus: Vec<(String, Vec<cosmic::widget::menu::Item<crate::app::Action, String>>)>,
++) -> Vec<(String, Vec<cosmic::widget::menu::Item<crate::app::Action, String>>)> {
++    if let Some(tab) = tab_opt {
++        for (_, items) in &mut menus {
++            grey_out(items, tab, |action| *action);
++        }
++    }
++    menus
++}
++
++/// The tab a shortcut or menu message acts on, for the messages a protected
++/// selection or Application Data refuses; `None` for any other message.
++pub fn guarded(message: &crate::app::Message) -> Option<Option<cosmic::widget::segmented_button::Entity>> {
++    use crate::app::Message;
++    match message {
++        Message::Cut(entity)
++        | Message::Delete(entity)
++        | Message::MoveTo(entity)
++        | Message::PermanentlyDelete(entity)
++        | Message::Rename(entity)
++        | Message::NewItem(entity, _)
++        | Message::Paste(entity) => Some(*entity),
++        _ => None,
++    }
++}
++
++/// Whether `message`, acting on `tab`, is refused: a shortcut does nothing
++/// where its menu entry is greyed.
++pub fn refuses(message: &crate::app::Message, tab: &crate::tab::Tab) -> bool {
++    use crate::app::{Action, Message};
++    let action = match message {
++        Message::Cut(_) => Action::Cut,
++        Message::Delete(_) => Action::Delete,
++        Message::MoveTo(_) => Action::MoveTo,
++        Message::PermanentlyDelete(_) => Action::PermanentlyDelete,
++        Message::Rename(_) => Action::Rename,
++        Message::NewItem(_, true) => Action::NewFolder,
++        Message::NewItem(_, false) => Action::NewFile,
++        Message::Paste(_) => Action::Paste,
++        _ => return false,
++    };
++    let refused = disallowed(action, tab);
++    if refused {
++        log::info!("S3.2b: {action:?} refused in Application Data");
++    }
++    refused
++}
++
++// S3.4: the picker's dialog shows only the folders its request brought
++// (s3_file_chooser.md section 4.12). Each place is bound at its own path in
++// the picker's namespace; a dialog's tab is confined to its own places
++// (`Tab::roots`, checked in `Tab::change_location`), so two dialogs in one
++// picker never see each other's.
++
++/// One folder a picker dialog may show: where it is bound, and its name in
++/// the sidebar and the path bar.
++#[derive(Clone, Debug)]
++pub struct Place {
++    pub path: PathBuf,
++    pub label: String,
++}
++
++fn place_labels() -> &'static std::sync::Mutex<HashMap<PathBuf, String>> {
++    static LABELS: OnceLock<std::sync::Mutex<HashMap<PathBuf, String>>> = OnceLock::new();
++    LABELS.get_or_init(Default::default)
++}
++
++/// Names `places` in the path bar, which stops at a place as it stops at Home.
++/// The picker calls it before opening a dialog over them.
++pub fn register_places(places: &[Place]) {
++    let mut labels = place_labels().lock().unwrap();
++    for place in places {
++        labels.insert(place.path.clone(), place.label.clone());
++    }
++}
++
++/// Undoes `register_places` once the dialog is gone.
++pub fn forget_places(places: &[Place]) {
++    let mut labels = place_labels().lock().unwrap();
++    for place in places {
++        labels.remove(&place.path);
++    }
++}
++
++/// A place's label, for the path bar.
++pub fn place_label(path: &Path) -> Option<String> {
++    let path = path.components().collect::<PathBuf>();
++    place_labels().lock().unwrap().get(&path).cloned()
++}
++
++/// Whether a tab confined to `roots` may show `location`: anything, with no
++/// roots; else a path inside one of them, with no `.` or `..` (fdio resolves
++/// those by name, so a path that starts inside a place could leave it).
++pub fn within(roots: &[PathBuf], location: &Location) -> bool {
++    if roots.is_empty() {
++        return true;
++    }
++    let Some(path) = location.path_opt() else {
++        log::info!("S3.4: refused a location outside the request's places: {location:?}");
++        return false;
++    };
++    let lexical = path.components().all(|c| {
++        matches!(c, std::path::Component::RootDir | std::path::Component::Normal(_))
++    });
++    let inside = lexical && roots.iter().any(|root| path.starts_with(root));
++    if !inside {
++        log::info!("S3.4: refused a location outside the request's places");
++        log::debug!("S3.4: refused {}", path.display());
++    }
++    inside
++}
++
++/// The sidebar of a picker dialog: its places, in the request's order.
++pub fn places_nav(places: &[Place]) -> Option<cosmic::widget::segmented_button::SingleSelectModel> {
++    if places.is_empty() {
++        return None;
++    }
++    let mut model = cosmic::widget::segmented_button::ModelBuilder::default();
++    for place in places {
++        let path = place.path.clone();
++        let label = place.label.clone();
++        model = model.insert(move |b| {
++            b.text(label)
++                .icon(
++                    cosmic::widget::icon::icon(crate::tab::folder_icon_symbolic(&path, 16))
++                        .size(16),
++                )
++                .data(Location::Path(path))
++        });
++    }
++    Some(model.build())
++}
++
++#[cfg(test)]
++mod picker_tests {
++    use super::*;
++
++    fn roots() -> Vec<PathBuf> {
++        vec![PathBuf::from("/request/1/documents"), PathBuf::from("/request/1/music")]
++    }
++
++    #[test]
++    fn a_tab_stays_inside_its_places() {
++        let ok = |p: &str| within(&roots(), &Location::Path(PathBuf::from(p)));
++        assert!(ok("/request/1/documents"));
++        assert!(ok("/request/1/documents/letters/"));
++        assert!(ok("/request/1/music/a"));
++        assert!(!ok("/request/1"), "above the places");
++        assert!(!ok("/request/2/documents"), "another request's place");
++        assert!(!ok("/request/1/documents/../../2/documents"), "out by name");
++        assert!(!ok("/request/1/documents2"), "a sibling with the same prefix");
++        assert!(!within(&roots(), &Location::Recents));
++        assert!(within(&[], &Location::Path(PathBuf::from("/files"))), "no roots: Files");
++    }
++
++    #[test]
++    fn a_place_names_itself_in_the_path_bar() {
++        let places = vec![Place { path: "/request/7/documents".into(), label: "Hello".into() }];
++        register_places(&places);
++        assert_eq!(place_label(Path::new("/request/7/documents/")).as_deref(), Some("Hello"));
++        assert_eq!(place_label(Path::new("/request/7")), None);
++        forget_places(&places);
++        assert_eq!(place_label(Path::new("/request/7/documents")), None);
++    }
++}
++
++#[cfg(test)]
++mod open_with_tests {
++    use super::*;
++
++    #[test]
++    fn a_path_in_files_is_relative_to_files() {
++        // Files' home is the user's files (`HOME=/files` in its manifest).
++        let files = Path::new("/files");
++        let rel = |p: &str| relative_to(files, Path::new(p));
++        assert_eq!(rel("/files/Notes/hello.txt").as_deref(), Some("Notes/hello.txt"));
++        assert_eq!(
++            rel("/files/AppData/org.camelliadesktop.Edit/a.txt").as_deref(),
++            Some("AppData/org.camelliadesktop.Edit/a.txt")
++        );
++        assert_eq!(rel("/files"), None);
++        assert_eq!(rel("/documents/a.txt"), None);
++        assert_eq!(rel("/files/Notes/../../etc"), None);
++    }
++
++    #[test]
++    fn only_open_with_runs() {
++        let mut other = std::process::Command::new("cosmic-term");
++        other.arg("x");
++        assert_eq!(spawn(&other).unwrap_err().kind(), std::io::ErrorKind::Unsupported);
++        // Open With names an app.
++        let nobody = std::process::Command::new(OPEN_WITH);
++        assert_eq!(spawn(&nobody).unwrap_err().kind(), std::io::ErrorKind::InvalidInput);
++    }
++
++    #[test]
++    fn the_exec_line_names_the_app_and_takes_every_path() {
++        let commands = crate::mime_app::exec_to_command(
++            &open_with_exec("org.camelliadesktop.Edit"),
++            "Text Editor",
++            None,
++            &["/files/a.txt", "/files/b.txt"],
++        )
++        .unwrap();
++        assert_eq!(commands.len(), 1);
++        let args: Vec<_> = commands[0].get_args().collect();
++        assert_eq!(commands[0].get_program(), OPEN_WITH);
++        assert_eq!(args, ["org.camelliadesktop.Edit", "/files/a.txt", "/files/b.txt"]);
++    }
++
++    #[test]
++    fn the_cache_follows_the_library() {
++        let (library, _) = camellia_apps::parse(
++            r#"(apps: [
++                (id: "org.camelliadesktop.Edit", name: "Text Editor", url: "x#meta/e.cm",
++                 mime_types: ["text/plain", "text/*"]),
++                (id: "org.camelliadesktop.CosmicHello", name: "Hello", url: "x#meta/h.cm",
++                 mime_types: ["text/plain"]),
++                (id: "org.camelliadesktop.Hidden", url: "x#meta/x.cm", hidden: true,
++                 mime_types: ["text/plain"]),
++                (id: "org.camelliadesktop.Files", name: "Files", url: "x#meta/f.cm"),
++            ], default_apps: {"text/plain": "org.camelliadesktop.CosmicHello"})"#,
++        );
++        set_library(library);
++        let cache = crate::mime_app::MimeAppCache::new();
++        let ids = |m: &str| -> Vec<String> {
++            cache.get(&m.parse().unwrap()).iter().map(|a| a.id.clone()).collect()
++        };
++        // The user's default first; hidden apps never.
++        assert_eq!(ids("text/plain"), ["org.camelliadesktop.CosmicHello", "org.camelliadesktop.Edit"]);
++        assert!(cache.get(&"text/plain".parse().unwrap())[0].is_default(&"text/plain".parse().unwrap()));
++        // A family declaration answers for its family.
++        assert_eq!(ids("text/x-rust"), ["org.camelliadesktop.Edit"]);
++        assert!(ids("image/png").is_empty());
++        assert_eq!(cache.apps().len(), 3);
++        // An app that takes no documents is never offered, even among the
++        // other apps.
++        let offered: Vec<String> = cache
++            .get_apps_for_mime(&"image/png".parse().unwrap(), true)
++            .into_iter()
++            .map(|(a, _)| a.id.clone())
++            .collect();
++        assert_eq!(offered, ["org.camelliadesktop.CosmicHello", "org.camelliadesktop.Edit"]);
++    }
++}
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/lib.rs src/camellia/third_party_patches/forks/cosmic_files/src/lib.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/lib.rs	2026-11-03 13:10:20.489013220 +0000
++++ src/camellia/third_party_patches/forks/cosmic_files/src/lib.rs	2026-11-07 17:07:42.350303837 +0000
+@@ -13,6 +13,8 @@
+ use crate::tab::Location;
+ 
+ pub mod app;
++#[cfg(target_os = "fuchsia")]
++pub mod fuchsia;
+ mod archive;
+ pub mod channel;
+ pub mod clipboard;
+@@ -34,6 +36,8 @@
+ mod thumbnail_cacher;
+ mod thumbnailer;
+ pub(crate) mod trash;
++#[cfg(target_os = "fuchsia")] // Camellia S6a: the files service's Trash
++pub mod trash_fuchsia;
+ mod zoom;
+ 
+ pub(crate) type FxOrderMap<K, V> = ordermap::OrderMap<K, V, rustc_hash::FxBuildHasher>;
+@@ -192,7 +196,7 @@
+     }
+ 
+     if daemonize {
+-        #[cfg(all(unix, not(any(target_os = "macos", target_os = "redox"))))]
++        #[cfg(all(unix, not(any(target_os = "macos", target_os = "redox", target_os = "fuchsia"))))]
+         match fork::daemon(true, true) {
+             Ok(fork::Fork::Child) => (),
+             Ok(fork::Fork::Parent(_child_pid)) => process::exit(0),
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/menu.rs src/camellia/third_party_patches/forks/cosmic_files/src/menu.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/menu.rs	2026-11-03 13:10:20.489013220 +0000
++++ src/camellia/third_party_patches/forks/cosmic_files/src/menu.rs	2026-11-05 19:02:56.700677366 +0000
+@@ -19,6 +19,13 @@
+     self, HeadingOptions, ItemMetadata, Location, LocationMenuAction, SearchLocation, Tab,
+ };
+ use crate::trash::{Trash, TrashExt};
++#[cfg(target_os = "fuchsia")]
++use crate::fuchsia::grey_out_bar;
++
++#[cfg(not(target_os = "fuchsia"))]
++fn grey_out_bar<T>(_tab_opt: Option<&Tab>, menus: T) -> T {
++    menus
++}
+ 
+ static MENU_ID: LazyLock<cosmic::widget::Id> =
+     LazyLock::new(|| cosmic::widget::Id::new("responsive-menu"));
+@@ -396,6 +403,9 @@
+         }
+     }
+ 
++    #[cfg(target_os = "fuchsia")]
++    crate::fuchsia::grey_out(&mut children, tab, |action| action.0);
++
+     let key_binds: HashMap<KeyBind, TabAction> = key_binds
+         .iter()
+         .map(|(key_bind, action)| (key_bind.clone(), TabAction(*action)))
+@@ -605,7 +615,7 @@
+             key_binds,
+             MENU_ID.clone(),
+             Message::Surface,
+-            vec![
++            grey_out_bar(tab_opt, vec![
+                 (
+                     fl!("file"),
+                     vec![
+@@ -745,7 +755,7 @@
+                         //TODO: sort by type
+                     ],
+                 ),
+-            ],
++            ]),
+         )
+ }
+ 
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/mime_app/fuchsia.rs src/camellia/third_party_patches/forks/cosmic_files/src/mime_app/fuchsia.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/mime_app/fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
++++ src/camellia/third_party_patches/forks/cosmic_files/src/mime_app/fuchsia.rs	2026-11-06 22:31:34.647685575 +0000
+@@ -0,0 +1,77 @@
++// Copyright 2026 The Camellia Contributors. All rights reserved.
++// SPDX-License-Identifier: GPL-3.0-only
++
++//! Camellia S4: the mime-app cache from the app library
++//! (`documentation/s4_file_associations.md` §4.5). On Linux it comes from
++//! `.desktop` files and `mimeapps.list`; here every app is a library entry,
++//! its types are the entry's `mime_types` and the user's defaults are the
++//! library's `default_apps`. An app's "command" is Open With
++//! (`crate::fuchsia::OPEN_WITH`), which `spawn_detached` hands to the files
++//! service instead of starting a process.
++
++use std::sync::atomic::AtomicBool;
++use std::sync::{Arc, RwLock};
++
++use super::{Mime, MimeApp, MimeAppCache};
++
++/// The key a family declaration (`text/*`) is cached under, for `key`.
++pub(super) fn family(key: &Mime) -> Option<Mime> {
++    format!("{}/*", key.type_()).parse().ok()
++}
++
++impl MimeAppCache {
++    pub(super) fn reload_from_library(&mut self) {
++        self.apps.clear();
++        self.cache.clear();
++        self.terminals.clear();
++        let library = crate::fuchsia::library();
++        for entry in library.visible() {
++            let app = Arc::new(MimeApp {
++                id: entry.id.clone(),
++                path: None,
++                name: entry.name.clone(),
++                exec: Some(crate::fuchsia::open_with_exec(&entry.id)),
++                // P5 (Camellia): the app's own icon (the store's copy, at
++                // /app_icons) when it is there; upstream draws a name that
++                // starts with '/' as a file. Else the system icon name.
++                icon_name: match entry.icon_file_path().filter(|p| p.is_file()) {
++                    Some(path) => path.to_string_lossy().into(),
++                    None => entry.icon_name().into(),
++                },
++                icon: std::sync::OnceLock::new(),
++                is_default: Arc::new(RwLock::default()),
++                // S2's rule: an app that takes no documents is never offered,
++                // not even among the other apps. In the library that is an
++                // app declaring no types (Files itself) or a WM verb
++                // (Settings).
++                no_display: Arc::new(AtomicBool::new(
++                    entry.mime_types.is_empty() || entry.is_verb(),
++                )),
++            });
++            self.apps.push(app.clone());
++            for mime in entry.mime_types.iter().filter_map(|m| m.parse::<Mime>().ok()) {
++                let apps = self.cache.entry(mime).or_default();
++                if apps.iter().all(|a| a.id != app.id) {
++                    apps.push(app.clone());
++                }
++            }
++        }
++        // The user's default for a type comes first, and is marked.
++        for (mime, id) in &library.default_apps {
++            let (Ok(mime), Some(app)) =
++                (mime.parse::<Mime>(), self.apps.iter().find(|a| &a.id == id).cloned())
++            else {
++                continue;
++            };
++            app.is_default.write().unwrap().insert(mime.essence_str().into());
++            let apps = self.cache.entry(mime).or_default();
++            apps.retain(|a| a.id != app.id);
++            apps.insert(0, app);
++        }
++        log::info!(
++            "S4: {} apps, {} file types from the app library",
++            self.apps.len(),
++            self.cache.len()
++        );
++    }
++}
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/mime_app.rs src/camellia/third_party_patches/forks/cosmic_files/src/mime_app.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/mime_app.rs	2026-11-03 13:10:20.489013220 +0000
++++ src/camellia/third_party_patches/forks/cosmic_files/src/mime_app.rs	2026-11-06 22:21:55.412419429 +0000
+@@ -15,6 +15,11 @@
+ use std::time::{self, Instant};
+ use std::{fs, io, process};
+ 
++// Camellia S4: the cache from the app library (child module: it fills the
++// cache's private fields).
++#[cfg(target_os = "fuchsia")]
++mod fuchsia;
++
+ #[cfg(feature = "desktop")]
+ pub async fn watch(mut emitter: impl FnMut() + 'static + Send) {
+     let watcher_result = notify_debouncer_full::new_debouncer(
+@@ -314,9 +319,15 @@
+         results
+     }
+ 
+-    #[cfg(not(feature = "desktop"))]
++    #[cfg(not(any(feature = "desktop", target_os = "fuchsia")))]
+     pub fn reload(&mut self) {}
+ 
++    /// Camellia S4: the apps and defaults of the app library (`fuchsia.rs`).
++    #[cfg(target_os = "fuchsia")]
++    pub fn reload(&mut self) {
++        self.reload_from_library();
++    }
++
+     /// Reload mime types and their known app associations and defaults.
+     #[cfg(feature = "desktop")]
+     pub fn reload(&mut self) {
+@@ -506,6 +517,11 @@
+     }
+ 
+     pub fn get(&self, key: &Mime) -> &[Arc<MimeApp>] {
++        // Camellia S4: an app may declare a family (`text/*`), cached under it.
++        #[cfg(target_os = "fuchsia")]
++        if let Some(apps) = self.cache.get(key).or_else(|| self.cache.get(&fuchsia::family(key)?)) {
++            return apps;
++        }
+         self.cache.get(key).map_or(&[], Vec::as_slice)
+     }
+ 
+@@ -555,7 +571,14 @@
+         self.terminals.first()
+     }
+ 
+-    #[cfg(not(feature = "desktop"))]
++    /// Camellia S4: the user's default goes to their settings, through
++    /// `camellia.settings.AssociationsManager`; the library comes back with it.
++    #[cfg(target_os = "fuchsia")]
++    pub fn set_default(&mut self, mime: Mime, id: String) {
++        crate::fuchsia::set_default(mime, id);
++    }
++
++    #[cfg(not(any(feature = "desktop", target_os = "fuchsia")))]
+     pub fn set_default(&mut self, mime: Mime, id: String) {
+         log::warn!(
+             "failed to set default handler for {mime:?} to {id:?}: desktop feature not enabled"
+@@ -607,7 +630,7 @@
+     }
+ }
+ 
+-#[cfg(test)]
++#[cfg(all(test, not(target_os = "fuchsia")))] // Camellia: upstream's tests need test-log and Linux
+ mod tests {
+     use super::exec_to_command;
+ 
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/mime_icon.rs src/camellia/third_party_patches/forks/cosmic_files/src/mime_icon.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/mime_icon.rs	2026-11-03 13:10:19.840527406 +0000
++++ src/camellia/third_party_patches/forks/cosmic_files/src/mime_icon.rs	2026-11-06 22:21:55.410949240 +0000
+@@ -18,17 +18,17 @@
+ #[derive(Default)]
+ pub struct MimeIconCache {
+     cache: FxHashMap<MimeIconKey, Option<icon::Handle>>,
+-    #[cfg(unix)]
++    #[cfg(all(unix, not(target_os = "fuchsia")))]
+     pub shared_mime_info: xdg_mime::SharedMimeInfo,
+ }
+ 
+ impl MimeIconCache {
+-    #[cfg(not(unix))]
++    #[cfg(any(not(unix), target_os = "fuchsia"))]
+     pub fn get(&mut self, _key: MimeIconKey) -> Option<icon::Handle> {
+         None
+     }
+ 
+-    #[cfg(unix)]
++    #[cfg(all(unix, not(target_os = "fuchsia")))]
+     fn get(&mut self, key: MimeIconKey) -> Option<icon::Handle> {
+         self.cache
+             .entry(key)
+@@ -62,7 +62,17 @@
+     mime_guess::from_path(path).first_or_octet_stream()
+ }
+ 
+-#[cfg(unix)]
++/// Camellia S4: the name, then the content (`camellia_mime`).
++#[cfg(target_os = "fuchsia")]
++pub fn mime_for_path(
++    path: impl AsRef<Path>,
++    metadata_opt: Option<&fs::Metadata>,
++    remote: bool,
++) -> Mime {
++    crate::fuchsia::mime_for_path(path.as_ref(), metadata_opt, remote)
++}
++
++#[cfg(all(unix, not(target_os = "fuchsia")))]
+ pub fn mime_for_path(
+     path: impl AsRef<Path>,
+     metadata_opt: Option<&fs::Metadata>,
+@@ -119,12 +129,26 @@
+     None
+ }
+ 
+-#[cfg(unix)]
++/// Camellia S4: `text/plain` under every text kind (`camellia_mime`).
++#[cfg(target_os = "fuchsia")]
++pub fn parent_mime_types(mime: &Mime) -> Option<Vec<Mime>> {
++    Some(camellia_mime::parents(mime)).filter(|p| !p.is_empty())
++}
++
++#[cfg(all(unix, not(target_os = "fuchsia")))]
+ pub fn parent_mime_types(mime: &Mime) -> Option<Vec<Mime>> {
+     let mime_icon_cache = MIME_ICON_CACHE.lock().unwrap();
+     mime_icon_cache.shared_mime_info.get_parents_aliased(mime)
+ }
+ 
++#[cfg(any(not(unix), target_os = "fuchsia"))]
++pub fn is_mime_subclass_of(mime_type: &Mime, base: &Mime) -> bool {
++    // Camellia: without shared-mime-info only the obvious relations are known.
++    mime_type == base
++        || (base.essence_str() == "text/plain" && mime_type.type_() == mime_guess::mime::TEXT)
++}
++
++#[cfg(all(unix, not(target_os = "fuchsia")))]
+ pub fn is_mime_subclass_of(mime_type: &Mime, base: &Mime) -> bool {
+     let mime_icon_cache = MIME_ICON_CACHE.lock().unwrap();
+ 
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/operation/mod.rs src/camellia/third_party_patches/forks/cosmic_files/src/operation/mod.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/operation/mod.rs	2026-11-03 13:10:20.489534847 +0000
++++ src/camellia/third_party_patches/forks/cosmic_files/src/operation/mod.rs	2026-11-07 17:07:42.350818518 +0000
+@@ -858,6 +858,14 @@
+ 
+                     controller.set_progress((i as f32) / (total as f32));
+ 
++                    // Camellia S6a: the files service's Trash; a refusal is the
++                    // operation's error, never a silent success.
++                    #[cfg(target_os = "fuchsia")]
++                    compio::runtime::spawn_blocking(move || crate::trash_fuchsia::delete(&path))
++                        .await
++                        .map_err(wrap_compio_spawn_error)?
++                        .map_err(|e| OperationError::from_err(e, &controller))?;
++                    #[cfg(not(target_os = "fuchsia"))]
+                     let _items_opt = compio::runtime::spawn_blocking(|| trash::delete(path))
+                         .await
+                         .map_err(wrap_compio_spawn_error)?;
+@@ -890,6 +898,10 @@
+ 
+                             controller.set_progress(i as f32 / count as f32);
+ 
++                            #[cfg(target_os = "fuchsia")] // Camellia S6a
++                            crate::trash_fuchsia::purge_all(vec![item])
++                                .map_err(|e| OperationError::from_err(e, &controller))?;
++                            #[cfg(not(target_os = "fuchsia"))]
+                             trash::os_limited::purge_all([item])
+                                 .map_err(|e| OperationError::from_err(e, &controller))?;
+                         }
+@@ -902,13 +914,22 @@
+                 Ok(OperationSelection::default())
+             }
+             Self::EmptyTrash => {
+-                #[cfg(any(
+-                    target_os = "windows",
+-                    all(
+-                        unix,
+-                        not(target_os = "macos"),
+-                        not(target_os = "ios"),
+-                        not(target_os = "android")
++                // Camellia S6a: the files service empties it in one call.
++                #[cfg(target_os = "fuchsia")]
++                compio::runtime::spawn_blocking(crate::trash_fuchsia::empty)
++                    .await
++                    .map_err(wrap_compio_spawn_error)?
++                    .map_err(|e| OperationError::from_err(e, &controller))?;
++                #[cfg(all(
++                    not(target_os = "fuchsia"),
++                    any(
++                        target_os = "windows",
++                        all(
++                            unix,
++                            not(target_os = "macos"),
++                            not(target_os = "ios"),
++                            not(target_os = "android")
++                        )
+                     )
+                 ))]
+                 {
+@@ -1156,7 +1177,16 @@
+ 
+                     paths.push(item.original_path());
+ 
++                    // Camellia S6a: the files service restores top-level items;
++                    // its view is read-only, so an item inside a trashed folder
++                    // is refused with a message.
++                    #[cfg(target_os = "fuchsia")]
++                    compio::runtime::spawn_blocking(move || crate::trash_fuchsia::restore_all(vec![item]))
++                        .await
++                        .map_err(wrap_compio_spawn_error)?
++                        .map_err(|e| OperationError::from_err(e, &controller))?;
+                     // Items with .trashinfo id use standard restore; sub-items use manual move
++                    #[cfg(not(target_os = "fuchsia"))]
+                     if item
+                         .id
+                         .to_str()
+@@ -1270,7 +1300,7 @@
+     }
+ }
+ 
+-#[cfg(test)]
++#[cfg(all(test, not(target_os = "fuchsia")))] // Camellia: upstream's tests need test-log and Linux
+ mod tests {
+     use std::fs::{self, File};
+     use std::io;
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/spawn_detached.rs src/camellia/third_party_patches/forks/cosmic_files/src/spawn_detached.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/spawn_detached.rs	2026-11-03 13:10:19.841321553 +0000
++++ src/camellia/third_party_patches/forks/cosmic_files/src/spawn_detached.rs	2026-11-06 22:21:55.412790468 +0000
+@@ -2,6 +2,10 @@
+ 
+ // This code is from the open crate and retains its MIT license.
+ pub fn spawn_detached(command: &mut process::Command) -> io::Result<()> {
++    // Camellia S4: no processes to start; an app's "command" is Open With.
++    #[cfg(target_os = "fuchsia")]
++    return crate::fuchsia::spawn(command);
++
+     command
+         .stdin(process::Stdio::null())
+         .stdout(process::Stdio::null())
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/tab.rs src/camellia/third_party_patches/forks/cosmic_files/src/tab.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/tab.rs	2026-11-03 13:10:20.490263334 +0000
++++ src/camellia/third_party_patches/forks/cosmic_files/src/tab.rs	2026-11-07 10:41:38.821471319 +0000
+@@ -29,6 +29,8 @@
+ use rustc_hash::FxHashMap;
+ use serde::{Deserialize, Serialize};
+ use sha2::{Digest, Sha256};
++#[cfg(target_os = "fuchsia")]
++use crate::fuchsia::uzers;
+ use std::borrow::Cow;
+ use std::cell::Cell;
+ use std::cmp::{Ordering, Reverse};
+@@ -620,6 +622,10 @@
+ }
+ 
+ fn display_name_for_file(path: &Path, name: &str, get_from_gvfs: bool, is_desktop: bool) -> String {
++    #[cfg(target_os = "fuchsia")]
++    if let Some(name) = crate::fuchsia::display_name(path) {
++        return Item::display_name(&name);
++    }
+     if is_desktop {
+         return get_desktop_file_display_name(path).map_or_else(
+             || Item::display_name(name),
+@@ -2533,6 +2539,8 @@
+                 )));
+             }
+ 
++            // Camellia: Fuchsia keeps no access time (it reads as the epoch).
++            #[cfg(not(target_os = "fuchsia"))]
+             if let Ok(time) = metadata.accessed() {
+                 details = details.push(widget::selectable_text::body(fl!(
+                     "item-accessed",
+@@ -2540,7 +2548,9 @@
+                 )));
+             }
+ 
+-            #[cfg(unix)]
++            // Camellia: no owner, group or mode bits on Fuchsia (rights are
++            // per connection), so no permission rows.
++            #[cfg(all(unix, not(target_os = "fuchsia")))]
+             if let Some(path) = self.path_opt() {
+                 use std::os::unix::fs::MetadataExt;
+ 
+@@ -2803,6 +2813,10 @@
+ pub struct Tab {
+     //TODO: make more items private
+     pub location: Location,
++    /// Camellia S3.4: the folders a picker dialog's tab may show; empty for
++    /// no limit (`fuchsia::within`).
++    #[cfg(target_os = "fuchsia")]
++    pub roots: Vec<PathBuf>,
+     pub location_ancestors: Vec<(Location, String)>,
+     pub location_title: String,
+     /// Breadcrumb whose context menu is open, drawn as active while it shows
+@@ -2888,6 +2902,10 @@
+ 
+ fn folder_name<P: AsRef<Path>>(path: P) -> (String, bool) {
+     let path = path.as_ref();
++    #[cfg(target_os = "fuchsia")]
++    if let Some(label) = crate::fuchsia::place_label(path) {
++        return (label, true);
++    }
+     let mut found_home = false;
+     let name = match path.file_name() {
+         Some(name) => {
+@@ -2948,6 +2966,8 @@
+         let history = vec![location.clone()];
+         Self {
+             location,
++            #[cfg(target_os = "fuchsia")]
++            roots: Vec::new(),
+             location_ancestors,
+             location_title,
+             location_context_menu_index: None,
+@@ -3487,6 +3507,10 @@
+     }
+ 
+     pub fn change_location(&mut self, location: &Location, history_i_opt: Option<usize>) {
++        #[cfg(target_os = "fuchsia")]
++        if !crate::fuchsia::within(&self.roots, &location.normalize()) {
++            return;
++        }
+         self.location = location.normalize();
+         self.location_ancestors = self.location.ancestors();
+         self.location_title = self.location.title();
+@@ -6803,7 +6827,7 @@
+             }
+         }
+ 
+-        #[cfg(unix)]
++        #[cfg(all(unix, not(target_os = "fuchsia")))] // Camellia: as above
+         {
+             // Only return mode part if it's the only one
+             fn selected_mode_part(mut modes: BTreeSet<u32>) -> Option<usize> {
+@@ -7483,7 +7507,7 @@
+     }
+ }
+ 
+-#[cfg(test)]
++#[cfg(all(test, not(target_os = "fuchsia")))] // Camellia: upstream's tests need test-log and Linux
+ mod tests {
+     use std::path::PathBuf;
+     use std::{fs, io};
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/trash_fuchsia.rs src/camellia/third_party_patches/forks/cosmic_files/src/trash_fuchsia.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/trash_fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
++++ src/camellia/third_party_patches/forks/cosmic_files/src/trash_fuchsia.rs	2026-11-07 17:07:11.713311258 +0000
+@@ -0,0 +1,250 @@
++// Camellia (S6a, //src/camellia/documentation/s6_trash_recents_dnd.md
++// section 4.1): the Trash on Fuchsia. The files service keeps it, outside
++// the user's files; `camellia_files` installs a `Backend` that speaks
++// `camellia.files.Trash`, and this file maps it onto the `trash` crate's
++// types the rest of the app already uses. A trashed item's id is its path
++// in the service's read-only view, `/trash/<id>`, so opening a trashed
++// folder or previewing a file works as upstream's paths do.
++
++use std::collections::HashMap;
++use std::ffi::OsString;
++use std::path::{Path, PathBuf};
++use std::sync::{LazyLock, Mutex, OnceLock};
++
++/// Where Files sees the Trash's items (read-only).
++pub const VIEW: &str = "/trash";
++/// Where Files sees the user's files.
++const FILES: &str = "/files";
++
++/// One item, as the files service describes it. `original` is relative to
++/// the user's files.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub struct Record {
++    pub id: String,
++    pub name: String,
++    pub original: String,
++    pub deleted_at: i64,
++    pub is_dir: bool,
++    pub size: u64,
++}
++
++/// `camellia.files.Trash`, installed by `camellia_files`. Called from
++/// operations' blocking tasks, never the UI thread. Paths are relative to
++/// the user's files; each multi-item call answers per item.
++pub trait Backend: Send + Sync {
++    fn trash(&self, paths: Vec<String>) -> Result<Vec<Result<String, String>>, String>;
++    fn list(&self) -> Result<Vec<Record>, String>;
++    fn restore(&self, ids: Vec<String>) -> Result<Vec<Result<(), String>>, String>;
++    fn delete(&self, ids: Vec<String>) -> Result<Vec<Result<(), String>>, String>;
++    fn empty(&self) -> Result<(), String>;
++}
++
++static BACKEND: OnceLock<Box<dyn Backend>> = OnceLock::new();
++
++/// Called by `camellia_files` before `run()`.
++pub fn set_backend(backend: Box<dyn Backend>) {
++    let _ = BACKEND.set(backend);
++}
++
++fn backend() -> Result<&'static dyn Backend, trash::Error> {
++    BACKEND.get().map(|b| b.as_ref()).ok_or_else(|| unknown("the Trash is not available"))
++}
++
++fn unknown(description: impl Into<String>) -> trash::Error {
++    trash::Error::Unknown { description: description.into() }
++}
++
++/// The number of items, kept by `camellia_files` from the service's
++/// `WatchCount`, and a signal for each change (the sidebar's icon and an
++/// open Trash tab follow it).
++static COUNT: LazyLock<tokio::sync::watch::Sender<u64>> =
++    LazyLock::new(|| tokio::sync::watch::Sender::new(0));
++
++/// Called by `camellia_files` with every count.
++pub fn set_count(count: u64) {
++    COUNT.send_replace(count);
++}
++
++pub fn count() -> u64 {
++    *COUNT.borrow()
++}
++
++/// Rescans the Trash whenever its count changes (on Linux: a `notify`
++/// watcher on the trash folders).
++pub fn subscription() -> cosmic::iced::Subscription<crate::app::Message> {
++    use cosmic::iced::futures::SinkExt;
++    struct TrashWatch;
++    cosmic::iced::Subscription::run_with(std::any::TypeId::of::<TrashWatch>(), |_| {
++        cosmic::iced::stream::channel(
++            1,
++            |mut output: cosmic::iced::futures::channel::mpsc::Sender<crate::app::Message>| async move {
++                let mut changes = COUNT.subscribe();
++                while changes.changed().await.is_ok() {
++                    let _ = output.send(crate::app::Message::RescanTrash).await;
++                }
++            },
++        )
++    })
++}
++
++/// Each listed item's original path, by its id, for the items inside a
++/// trashed folder (upstream reads them from the `.trashinfo`).
++static ORIGINALS: LazyLock<Mutex<HashMap<String, PathBuf>>> =
++    LazyLock::new(|| Mutex::new(HashMap::new()));
++
++fn files_path(relative: &str) -> PathBuf {
++    Path::new(FILES).join(relative)
++}
++
++/// A path under `/files` as the service takes it.
++fn relative(path: &Path) -> Option<String> {
++    crate::fuchsia::files_relative(path)
++}
++
++/// The service's id of an item, from its path in the view; `None` for
++/// anything that is not a top-level item (something inside a trashed
++/// folder).
++fn id_of(path: &Path) -> Option<String> {
++    let rest = path.strip_prefix(VIEW).ok()?;
++    let mut parts = rest.components();
++    let id = parts.next()?.as_os_str().to_str()?.to_string();
++    parts.next().is_none().then_some(id)
++}
++
++/// The `trash` crate's item for a record.
++pub fn item(record: &Record) -> trash::TrashItem {
++    let original = files_path(&record.original);
++    trash::TrashItem {
++        id: OsString::from(format!("{VIEW}/{}", record.id)),
++        name: OsString::from(&record.name),
++        original_parent: original.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from(FILES)),
++        time_deleted: record.deleted_at,
++    }
++}
++
++pub fn metadata(record: &Record) -> trash::TrashItemMetadata {
++    trash::TrashItemMetadata {
++        size: if record.is_dir {
++            trash::TrashItemSize::Entries(record.size as usize)
++        } else {
++            trash::TrashItemSize::Bytes(record.size)
++        },
++    }
++}
++
++/// Every item, newest first; remembers their original paths.
++pub fn list() -> Result<Vec<Record>, trash::Error> {
++    let records = backend()?.list().map_err(unknown)?;
++    let mut originals = ORIGINALS.lock().unwrap();
++    originals.clear();
++    for r in &records {
++        originals.insert(r.id.clone(), files_path(&r.original));
++    }
++    Ok(records)
++}
++
++/// Whether `path` is in the Trash's view.
++pub fn is_trash_path(path: &Path) -> bool {
++    path.starts_with(VIEW)
++}
++
++/// Where something inside a trashed folder came from.
++pub fn original_path_for_trash_child(path: &Path) -> Option<PathBuf> {
++    let rest = path.strip_prefix(VIEW).ok()?;
++    let mut parts = rest.components();
++    let id = parts.next()?.as_os_str().to_str()?;
++    let original = ORIGINALS.lock().unwrap().get(id)?.clone();
++    Some(original.join(parts.as_path()))
++}
++
++/// Upstream's `trash::delete`: one item into the Trash.
++pub fn delete(path: &Path) -> Result<(), trash::Error> {
++    let relative = relative(path).ok_or_else(|| unknown(format!("{} is not in your files", path.display())))?;
++    match backend()?.trash(vec![relative]).map_err(unknown)?.pop() {
++        Some(Ok(_)) => Ok(()),
++        Some(Err(e)) => Err(unknown(format!("{}: {e}", path.display()))),
++        None => Err(unknown("the Trash did not answer")),
++    }
++}
++
++/// The ids of top-level items; an item inside a trashed folder cannot be
++/// handled on its own.
++fn ids(items: &[trash::TrashItem], what: &str) -> Result<Vec<String>, trash::Error> {
++    items
++        .iter()
++        .map(|item| {
++            id_of(Path::new(&item.id)).ok_or_else(|| {
++                unknown(format!(
++                    "{} is inside a folder in the Trash: {what} the folder",
++                    item.name.to_string_lossy()
++                ))
++            })
++        })
++        .collect()
++}
++
++fn first_error(results: Vec<Result<(), String>>) -> Result<(), trash::Error> {
++    results.into_iter().collect::<Result<Vec<()>, String>>().map(|_| ()).map_err(unknown)
++}
++
++/// Upstream's `trash::os_limited::restore_all`.
++pub fn restore_all(items: Vec<trash::TrashItem>) -> Result<(), trash::Error> {
++    let ids = ids(&items, "restore")?;
++    first_error(backend()?.restore(ids).map_err(unknown)?)
++}
++
++/// Upstream's `trash::os_limited::purge_all`.
++pub fn purge_all(items: Vec<trash::TrashItem>) -> Result<(), trash::Error> {
++    let ids = ids(&items, "delete")?;
++    first_error(backend()?.delete(ids).map_err(unknown)?)
++}
++
++pub fn empty() -> Result<(), trash::Error> {
++    backend()?.empty().map_err(unknown)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn record() -> Record {
++        Record {
++            id: "0001-1".into(),
++            name: "a song.mp3".into(),
++            original: "Music/Albums/a song.mp3".into(),
++            deleted_at: 1_800_000_000,
++            is_dir: false,
++            size: 42,
++        }
++    }
++
++    #[test]
++    fn a_record_becomes_an_item_at_its_view_path() {
++        let item = item(&record());
++        assert_eq!(item.id, OsString::from("/trash/0001-1"));
++        assert_eq!(item.original_path(), PathBuf::from("/files/Music/Albums/a song.mp3"));
++        assert_eq!(crate::trash::trash_item_path(&item), Some(PathBuf::from("/trash/0001-1")));
++        assert!(matches!(metadata(&record()).size, trash::TrashItemSize::Bytes(42)));
++        let dir = Record { is_dir: true, size: 3, ..record() };
++        assert!(matches!(metadata(&dir).size, trash::TrashItemSize::Entries(3)));
++    }
++
++    #[test]
++    fn only_top_level_items_have_ids() {
++        assert_eq!(id_of(Path::new("/trash/0001-1")).as_deref(), Some("0001-1"));
++        assert_eq!(id_of(Path::new("/trash/0001-1/inside.txt")), None);
++        assert_eq!(id_of(Path::new("/files/Music")), None);
++        assert_eq!(id_of(Path::new("/trash")), None);
++    }
++
++    #[test]
++    fn a_child_of_a_trashed_folder_knows_where_it_came_from() {
++        ORIGINALS.lock().unwrap().insert("0002-1".into(), PathBuf::from("/files/Notes"));
++        assert_eq!(
++            original_path_for_trash_child(Path::new("/trash/0002-1/sub/x.txt")),
++            Some(PathBuf::from("/files/Notes/sub/x.txt"))
++        );
++        assert!(is_trash_path(Path::new("/trash/0002-1/sub")));
++        assert!(!is_trash_path(Path::new("/files/trash")));
++    }
++}
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/trash.rs src/camellia/third_party_patches/forks/cosmic_files/src/trash.rs
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/trash.rs	2026-11-03 13:10:20.490379227 +0000
++++ src/camellia/third_party_patches/forks/cosmic_files/src/trash.rs	2026-11-07 17:07:42.350485146 +0000
+@@ -90,6 +90,8 @@
+ /// - Read `~/.local/share/Trash/info/folder.trashinfo` to get the original path
+ /// - Compute: `<original_path>/sub/file.txt`
+ pub fn original_path_for_trash_child(p: &Path) -> Option<PathBuf> {
++    #[cfg(target_os = "fuchsia")] // Camellia S6a
++    return crate::trash_fuchsia::original_path_for_trash_child(p);
+     let files = trash_files_dir(p)?;
+     let root = files.parent()?;
+     let top = p.strip_prefix(files).ok()?.components().next()?;
+@@ -127,6 +129,8 @@
+ 
+ /// Check whether a path is inside any trash `files/` directory.
+ pub fn is_trash_path(path: &Path) -> bool {
++    #[cfg(target_os = "fuchsia")] // Camellia S6a
++    return crate::trash_fuchsia::is_trash_path(path);
+     trash_files_dir(path).is_some()
+ }
+ 
+@@ -139,7 +143,8 @@
+         unix,
+         not(target_os = "macos"),
+         not(target_os = "ios"),
+-        not(target_os = "android")
++        not(target_os = "android"),
++        not(target_os = "fuchsia") // Camellia S6a: below
+     )
+ ))]
+ impl TrashExt for Trash {
+@@ -216,6 +221,7 @@
+ // This config statement is from trash::os_limited, inverted
+ #[cfg(not(any(
+     target_os = "windows",
++    target_os = "fuchsia", // Camellia S6a: below
+     all(
+         unix,
+         not(target_os = "macos"),
+@@ -224,3 +230,51 @@
+     )
+ )))]
+ impl TrashExt for Trash {}
++
++// Camellia S6a: the files service's Trash (`trash_fuchsia.rs`). `folders`
++// stays unsupported, so upstream's `notify` watcher is off; the count's
++// subscription replaces it.
++#[cfg(target_os = "fuchsia")]
++impl TrashExt for Trash {
++    fn is_empty() -> bool {
++        crate::trash_fuchsia::count() == 0
++    }
++
++    fn entries() -> usize {
++        crate::trash_fuchsia::count() as usize
++    }
++
++    fn scan(sizes: IconSizes) -> Vec<Item> {
++        use crate::tab::item_from_trash_entry;
++        match crate::trash_fuchsia::list() {
++            Ok(records) => records
++                .iter()
++                .map(|r| {
++                    item_from_trash_entry(
++                        crate::trash_fuchsia::item(r),
++                        crate::trash_fuchsia::metadata(r),
++                        sizes,
++                    )
++                })
++                .collect(),
++            Err(err) => {
++                log::warn!("failed to read trash items: {err}");
++                Vec::new()
++            }
++        }
++    }
++
++    fn scan_search<F: Fn(SearchItem) -> bool + Sync>(callback: F, regex: &Regex) {
++        let Ok(records) = crate::trash_fuchsia::list() else { return };
++        for r in records {
++            if regex.is_match(&r.name)
++                && !callback(SearchItem::Trash(
++                    crate::trash_fuchsia::item(&r),
++                    crate::trash_fuchsia::metadata(&r),
++                ))
++            {
++                break;
++            }
++        }
++    }
++}

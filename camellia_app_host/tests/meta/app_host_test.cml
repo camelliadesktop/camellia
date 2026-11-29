@@ -1,0 +1,93 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// P1a step 2: the test root plays camellia_session. `#element_manager` and
+// `#camellia_app_host` are the real ones, routed as the session routes them;
+// `#fakes` stands in for camellia_settings (the library) and the WM
+// (AppActivator, which records what it was asked to bring forward).
+{
+    include: [
+        "//src/sys/test_runners/rust/default.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        binary: "bin/camellia_app_host_test",
+    },
+    children: [
+        {
+            name: "camellia_app_host",
+            url: "#meta/camellia_app_host.cm",
+        },
+        {
+            name: "fakes",
+            url: "#meta/app_host_fakes.cm",
+        },
+    ],
+    collections: [
+        {
+            // U4: the test creates `user:session` (tests/meta/test_user_layer.cml).
+            name: "user",
+            durability: "transient",
+        },
+    ],
+    use: [
+        {
+            protocol: [
+                "camellia.apps.Launcher",
+
+                // U4: forwarded to the user layer's element_manager.
+                "fuchsia.element.Manager",
+            ],
+            from: "#camellia_app_host",
+        },
+        {
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+        },
+        {
+            directory: "activations",
+            from: "#fakes",
+            rights: [ "r*" ],
+            path: "/activations",
+        },
+        {
+            directory: "reports",
+            from: "#fakes",
+            rights: [ "r*" ],
+            path: "/reports",
+        },
+    ],
+    offer: [
+        {
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+            to: "#camellia_app_host",
+        },
+        {
+            protocol: [
+                "camellia.settings.Library",
+                "camellia.window.AppActivator",
+            ],
+            from: "#fakes",
+            to: "#camellia_app_host",
+        },
+        {
+            storage: "tmp",
+            from: "parent",
+            to: "#fakes",
+        },
+        {
+            directory: "reports",
+            from: "#fakes",
+            to: "#user",
+            rights: [ "rw*" ],
+        },
+        {
+            storage: "tmp",
+            from: "parent",
+            as: "data",
+            to: "#user",
+        },
+    ],
+}

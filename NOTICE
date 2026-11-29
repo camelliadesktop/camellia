@@ -1,0 +1,216 @@
+Camellia — third-party asset attribution
+========================================
+
+Camellia bundles third-party assets that require attribution. This file provides
+it. Code licensing is described in LICENSE (sections 1–4); this NOTICE covers the
+Creative Commons assets (LICENSE section 4).
+
+
+COSMIC Icons (cosmic-icons)
+---------------------------
+Camellia's shared icon set (the symbolic SVGs served by the `camellia_icons`
+package at //src/camellia/camellia_icons/icons/) is the COSMIC icon set.
+
+  Source:    https://github.com/pop-os/cosmic-icons
+  Authors:   System76, Inc. and the COSMIC project contributors
+  License:   Creative Commons Attribution-ShareAlike 4.0 International
+             (CC-BY-SA-4.0) — https://creativecommons.org/licenses/by-sa/4.0/
+  License text: third_party_patches/vendor-licenses/CC-BY-SA-4.0.LICENSE
+                (also kept alongside the assets at camellia_icons/icons/LICENSE)
+
+These icons are used unmodified. Per CC-BY-SA-4.0: attribution is given here;
+any modified icon (an Adaptation) we distribute must itself be licensed
+CC-BY-SA-4.0. CC-BY-SA applies to these assets only and imposes no obligation on
+Camellia's source code (the assets are merely aggregated with the software).
+
+
+Roboto (bundled in the camellia_wm package)
+-------------------------------------------
+`camellia_wm` ships two Roboto faces (Roboto-Regular.ttf and Roboto-Bold.ttf,
+at /pkg/data/fonts/ in the camellia_wm package; titles are bold) as the always-available Latin
+floor for window-chrome text (ROADMAP_WM K2b). It is loaded only when
+`fuchsia.fonts.Provider` yields no typeface; in normal operation the WM maps
+the platform's own copy through the provider and this file is unused. It is
+bundled because shaping against an empty font database is a hard panic inside
+cosmic-text, and a panic in the compositor takes down the session.
+
+  Source:    //prebuilt/third_party/fonts/roboto/ (the Fuchsia checkout's
+             prebuilt open-fonts collection), upstream
+             https://github.com/googlefonts/roboto
+  Authors:   Christian Robertson and the Roboto project contributors, Google
+  License:   Apache License 2.0 —
+             prebuilt/third_party/fonts/roboto/LICENSE.txt
+  License text: third_party_patches/vendor-licenses/Apache-2.0.LICENSE
+
+Used unmodified. Apache-2.0 requires the license text and this attribution to
+accompany distribution; it imposes no obligation on Camellia's source code.
+
+
+The Camellia font collection (camellia_font_server)
+---------------------------------------------------
+`camellia_font_server` (ROADMAP_WM K4a) packages the platform's prebuilt font
+tree -- Roboto, Noto, Arimo/Tinos/Cousine and Material Icons (K8 dropped
+the Droid, demo and older CJK fonts), each under the licence in its
+directory of //prebuilt/third_party/fonts/ -- unmodified, plus twenty-six vendored
+Noto files the prebuilt tree lacks, at
+//src/camellia/camellia_font_server/fonts/:
+NotoSans-*.ttf (K6c: all eighteen weights and italics) and
+NotoSans{Lao,Khmer,Myanmar,Sinhala}-{Regular,Bold}.ttf (unhinted TTF).
+
+  Source:    https://github.com/notofonts (notofonts.github.io/fonts/*/unhinted/ttf)
+             -- checksums in camellia_font_server/fonts/SHA256SUMS
+  Authors:   The Noto Project Authors
+  License:   SIL Open Font License 1.1 -- camellia_font_server/fonts/OFL.txt
+
+Used unmodified. The OFL permits bundling and redistribution with software; it
+imposes no obligation on Camellia's source code, and the fonts are not sold by
+themselves.
+
+K4e: the collection also carries Open Sans (Light, Regular, Semibold, Bold,
+ExtraBold; Copyright 2020 The Open Sans Project Authors) and Noto Sans Mono
+(Regular, Bold; The Noto Project Authors), byte-identical to the
+copies libcosmic and iced embed upstream (K4e's Fira Sans Regular was
+replaced by the complete family in K7a, below), all SIL Open Font License 1.1 --
+camellia_font_server/fonts/OFL-OpenSans.txt, OFL-NotoSansMono.txt and
+OFL-FiraSans.txt. On Fuchsia they are served from here instead of being
+compiled into every application.
+
+K6: the collection also carries Inter (Copyright 2016 The Inter Project
+Authors; https://github.com/rsms/inter v4.1, its variable build) and the IBM Plex superfamily
+(Copyright 2017 IBM Corp. with Reserved Font Name "Plex";
+https://github.com/IBM/plex): Plex Sans, Plex Mono, and Plex Sans Arabic,
+Hebrew, Devanagari, Thai, JP, KR, SC and TC. All SIL Open Font License 1.1 --
+camellia_font_server/fonts/OFL-Inter.txt and OFL-IBMPlex.txt (the ten Plex
+packages ship the same licence text). Used unmodified; checksums in
+camellia_font_server/fonts/SHA256SUMS.
+
+K7a: the default library (documentation/k7_font_library.md), all SIL Open
+Font License 1.1, each licence text beside its files as
+camellia_font_server/fonts/OFL-<Family>.txt, checksums in SHA256SUMS:
+
+  JetBrains Mono   Copyright 2020 The JetBrains Mono Project Authors
+                   (github.com/JetBrains/JetBrainsMono, v2.304)
+  Fira Code        Copyright 2014-2020 The Fira Code Project Authors
+  Source Code Pro  Copyright 2010, 2012 Adobe, Reserved Font Name 'Source'
+  Cascadia Code    Copyright (c) 2019 Microsoft Corporation, Reserved Font
+                   Name Cascadia Code
+  Source Sans 3    Copyright 2010-2020 Adobe, Reserved Font Name 'Source'
+  Fira Sans        Copyright (c) 2012-2015 The Mozilla Foundation and
+                   Telefonica S.A. (now the complete family; it replaces the
+                   single K4e file)
+  Lato             Copyright (c) 2010-2014 Lukasz Dziedzic, Reserved Font
+                   Name "Lato"
+  Cantarell        Copyright (c) 2009-2019 The Cantarell Authors (GNOME
+                   cantarell-fonts 0.303.1)
+  IBM Plex Serif   Copyright 2017 IBM Corp., Reserved Font Name "Plex"
+                   (OFL-IBMPlex.txt)
+  Noto Serif       The Noto Project Authors (OFL.txt)
+  Source Serif 4   Copyright 2014 The Source Serif 4 Project Authors
+  Literata         Copyright 2017 The Literata Project Authors
+
+Sources other than those named are github.com/google/fonts (ofl/<family>).
+Every file is used unmodified; variable files are stored under a `-VF` file
+name instead of upstream's `[wght]` one, which changes no byte of the font.
+A Reserved Font Name restricts only modified versions, so none applies.
+
+Test data only (not shipped in any product package): Lobster
+(`camellia_font_server/testdata/Lobster-Regular.ttf`), the font K4d's
+integration test installs. Source: https://github.com/google/fonts (ofl/lobster);
+Copyright 2010 The Lobster Project Authors; SIL Open Font License 1.1 --
+`camellia_font_server/testdata/OFL-Lobster.txt`.
+
+
+Camellia wallpapers (first party, but under a Creative Commons licence)
+-----------------------------------------------------------------------
+`camellia-strips-d.jpg` and `camellia-strips-l.jpg` (and their
+`thumbs/` reductions), served by the `camellia_wallpapers` package at
+//src/camellia/camellia_wallpapers/wallpapers/, were made for Camellia.
+
+  Authors:   Camellia Project contributors
+  License:   Creative Commons Attribution-ShareAlike 4.0 International
+             (CC BY-SA 4.0) -- https://creativecommons.org/licenses/by-sa/4.0/
+  License text: camellia_wallpapers/wallpapers/LICENSE
+
+Unlike Camellia's code (BSD-style, LICENSE section 1) these two assets are
+share-alike: an adaptation you distribute must carry the same licence.
+
+
+COSMIC Wallpapers (cosmic-wallpapers) -- bundled (ROADMAP K3 / G5)
+------------------------------------------------------------------
+The photographs in Camellia's default wallpaper set (the same package) are
+from the COSMIC wallpaper collection, fetched unmodified; the `thumbs/`
+reductions are Camellia-made derivatives and carry the same credits.
+
+  Source:    https://github.com/pop-os/cosmic-wallpapers
+  Collection licence: Creative Commons Attribution-ShareAlike 4.0
+             International (CC-BY-SA-4.0) -- kept at
+             camellia_wallpapers/wallpapers/LICENSE and
+             third_party_patches/vendor-licenses/CC-BY-SA-4.0.LICENSE
+
+The collection's README licenses each image separately, and those terms are
+the ones that apply to each file:
+
+  otherworldly_earth_nasa_ISS064-E-29444.jpg
+             NASA Earth Observatory -- NASA media guidelines
+             (https://www.nasa.gov/nasa-brand-center/images-and-media/)
+  phytoplankton_bloom_nasa_oli2_20240121.jpg
+             NASA Earth Observatory -- NASA media guidelines
+
+Attribution is given here and in camellia_wallpapers/wallpapers/README.md.
+Share-alike (where it applies) binds the assets only, never Camellia's code.
+
+
+GNOME Backgrounds (gnome-backgrounds) -- bundled (ROADMAP K9)
+-------------------------------------------------------------
+Fourteen of the wallpapers in the same package are from the GNOME desktop's
+background collection, from release tags 52.0.1 and (Design is Rounded
+Rectangles) 45.0. The `thumbs/` reductions carry the same credits.
+
+  Source:    https://gitlab.gnome.org/GNOME/gnome-backgrounds
+  License:   Creative Commons Attribution-ShareAlike 3.0
+             (CC BY-SA 3.0) -- https://creativecommons.org/licenses/by-sa/3.0/
+  License text: camellia_wallpapers/wallpapers/LICENSE-CC-BY-SA-3.0 and
+             third_party_patches/vendor-licenses/CC-BY-SA-3.0.LICENSE; the
+             repository's COPYING (naming the 3.0 United States port) is kept
+             at camellia_wallpapers/wallpapers/LICENSE-gnome-backgrounds.
+
+  curvaturingster-l.jpg, curvaturingster-d.jpg   "Curvy"
+             (c) 2026 Jakub Steiner
+  tubes-l.jpg, tubes-d.jpg                       "Series of Tubes"
+             (c) 2026 Jakub Steiner
+  amber-d.jpg                                    "Amber"
+             (c) 2023 David Lapshin
+  blendpills-l.jpg, blendpills-d.jpg             "Blendpills"
+             (c) 2026 Jakub Steiner
+  drool-l.jpg                                    "Drool"
+             (c) Jakub Steiner
+  glass-chip-l.jpg, glass-chip-d.jpg             "Fold"
+             (c) 2024 Jakub Steiner
+  pixel-pusher-l.jpg, pixel-pusher-d.jpg         "Pixel Pusher"
+             (c) 2025 Jakub Steiner
+  design-is-rounded-rectangles-l.jpg, -d.jpg     "Design is Rounded Rectangles"
+             (c) 2011-2022 Jakub Steiner
+
+Changes: none of the images is cropped, resized or edited. The Design is
+Rounded Rectangles files are the originals byte for byte; the others are
+format conversions (JPEG XL and SVG to JPEG, at the original 4096x4096) and,
+where the original is Display P3 or Rec.2020, a conversion to sRGB, which is
+the only colour space Fuchsia's compositor displays. Details:
+camellia_wallpapers/wallpapers/README.md. Share-alike binds these assets
+only, never Camellia's code.
+
+
+xkeyboard-config (keyboard layout data; ROADMAP A12)
+----------------------------------------------------
+`camellia_wm/src/layout_data/generated.rs` is generated by
+`third_party_patches/gen_camellia_layouts.py` from the xkeyboard-config
+symbols and the X11 Compose table as resolved by libxkbcommon on the host.
+It is derived data (which key produces which character in each layout),
+not copied source.
+
+  Source:    https://gitlab.freedesktop.org/xkeyboard-config/xkeyboard-config
+             (data) and https://github.com/xkbcommon/libxkbcommon (the
+             resolver, not shipped)
+  Authors:   the xkeyboard-config contributors
+  License:   MIT/X11-style (xkeyboard-config's COPYING); the generated
+             tables carry this notice.

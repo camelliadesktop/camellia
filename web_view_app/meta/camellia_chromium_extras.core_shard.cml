@@ -1,0 +1,28 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// Supplements `//src/chromium/config/web_context_provider.core_shard.cml`.
+// That upstream shard wires `config-data` and `root-ssl-certificates`
+// into the chromium `#context_provider` child of core, but does NOT
+// offer `tzdata-icu`. The `web_instance_with_svc_directory.cm` that
+// `context_provider` spawns for each `Context` declares `tzdata-icu`
+// as a REQUIRED directory (mounted at `/config/tzdata/icu`), so without
+// it the web_instance child fails to start and the renderer process
+// hits a software breakpoint immediately on launch.
+//
+// `#tzdata-provider` is a sibling child of core (declared by
+// session_manager's core shard family and exposed by
+// `//src/intl/tzdata_provider:tzdata_provider.cml`); offering directly
+// from it matches how `session_manager.core_shard.cml` already routes
+// the same capability to `#session-manager`.
+{
+    offer: [
+        {
+            directory: "tzdata-icu",
+            from: "#tzdata-provider",
+            to: "#context_provider",
+            source_availability: "unknown",
+        },
+    ],
+}

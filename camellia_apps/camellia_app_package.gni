@@ -1,0 +1,66 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# P1: a Camellia application package (documentation/p1_app_metadata.md).
+#
+# `fuchsia_package` plus what every application must have:
+# - its metadata, `app_metadata` (a source file, usually "app.ron"),
+#   installed as `data/app.ron`, which the store reads to list the app;
+# - its icon, `app_icon` (an SVG), installed as `data/icon.svg`, which its
+#   app.ron names as `icon.file` and the store copies for the shell;
+# - Camellia's repository, `camelliadesktop.org`, so the package is a cache
+#   package the store can pin and update (P0 §3.4).
+#
+#   camellia_app_package("camellia_edit") {
+#     app_metadata = "app.ron"
+#     app_icon = "icon.svg"
+#     deps = [ ":component" ]
+#   }
+#
+# Every other parameter is fuchsia_package's. The file's schema is
+# camellia_apps::metadata::AppMetadata; camellia_apps_tests parses every
+# bundled one, so add a new app's file to its list.
+
+import("//build/components.gni")
+
+template("camellia_app_package") {
+  assert(defined(invoker.app_metadata),
+         "camellia_app_package needs app_metadata (its app.ron)")
+  assert(defined(invoker.app_icon),
+         "camellia_app_package needs app_icon (an SVG, data/icon.svg)")
+  assert(!defined(invoker.repository),
+         "camellia_app_package sets the repository itself")
+
+  _metadata_target = "${target_name}_app_metadata"
+  resource(_metadata_target) {
+    sources = [ invoker.app_metadata ]
+    outputs = [ "data/app.ron" ]
+    visibility = [ ":*" ]
+  }
+
+  _icon_target = "${target_name}_app_icon"
+  resource(_icon_target) {
+    sources = [ invoker.app_icon ]
+    outputs = [ "data/icon.svg" ]
+    visibility = [ ":*" ]
+  }
+
+  fuchsia_package(target_name) {
+    forward_variables_from(invoker,
+                           "*",
+                           [
+                             "app_icon",
+                             "app_metadata",
+                             "deps",
+                           ])
+    repository = "camelliadesktop.org"
+    deps = [
+      ":${_icon_target}",
+      ":${_metadata_target}",
+    ]
+    if (defined(invoker.deps)) {
+      deps += invoker.deps
+    }
+  }
+}

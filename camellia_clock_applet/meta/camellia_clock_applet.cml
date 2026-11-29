@@ -1,0 +1,90 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_clock_applet_bin",
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        {
+            protocol: [
+                // G3: the theme, fed to libcosmic by the runtime.
+                "camellia.settings.Theme",
+
+                // E0: the self-request surface. The runtime uses it for
+                // `WatchScale` (G1) and for A8 phase 3's `CreatePopup`, which
+                // is what the system-menu button will use.
+                //
+                // `WindowGeometryRegistry` is deliberately **not** here: A3's
+                // registry stores a *window's* preferred geometry keyed by
+                // component URL, and a shell surface's size comes from
+                // `camellia.toml`. The runtime asks for it at bring-up and
+                // logs one WARN when it is absent, which is the intended
+                // outcome (E2 design SS0.3).
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+
+        // K2: system fonts (Roboto + Noto Sans CJK + Noto Color Emoji) from
+        // the platform's open-fonts collection, fetched once at start-up by
+        // camellia_fonts. Optional on purpose: without it the app still
+        // launches and renders Latin from its embedded floor, it just shows
+        // tofu for CJK/emoji.
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+
+        // A20a: local time. The zone comes from the profile, the offset at a
+        // given moment from `TimeZones` (so the platform owns the tz
+        // database). Optional: without them the clock shows UTC.
+        {
+            protocol: [
+                "fuchsia.intl.PropertyProvider",
+                "fuchsia.intl.TimeZones",
+            ],
+            availability: "optional",
+        },
+
+        // A20a, U6: the chosen format and the week start
+        // (`/user_state/clock.prefs`), in the logged-in account's
+        // `state/system/clock`, opened at start-up. A protocol, not storage:
+        // an optional storage use hangs (S1 §8, h7 §2), and the accounts
+        // daemon -- not the window manager -- serves it, so the H7 rule
+        // about WM protocols does not apply.
+        {
+            protocol: "camellia.accounts.UserState",
+            availability: "optional",
+        },
+
+        // Shared bundled icons (libcosmic reads /icons/<name>.svg).
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

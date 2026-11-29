@@ -1,0 +1,42 @@
+[package]
+name = "iced_renderer"
+description = "The official renderer for iced"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+categories.workspace = true
+keywords.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+tiny-skia = ["iced_tiny_skia"]
+image = ["iced_tiny_skia?/image"]
+svg = ["iced_tiny_skia?/svg"]
+geometry = [
+    "iced_graphics/geometry",
+    "iced_tiny_skia?/geometry",
+]
+fira-sans = ["iced_graphics/fira-sans"]
+x11 = ["iced_tiny_skia?/x11"]
+wayland = ["iced_tiny_skia?/wayland"]
+web-colors = []
+webgl = []
+strict-assertions = []
+wgpu = []
+wgpu-bare = []
+
+[dependencies]
+iced_graphics.workspace = true
+
+iced_tiny_skia.workspace = true
+iced_tiny_skia.optional = true
+
+# iced_wgpu completely removed for Fuchsia CPU-only rendering
+
+log.workspace = true
+thiserror.workspace = true

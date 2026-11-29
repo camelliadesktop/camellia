@@ -1,0 +1,26 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// U2 hermetic test: this component serves a real Fxfs (fs_management, in
+// `fs-collection`) on a VMO-backed block device and builds a realm in which
+// the real daemon reaches it as it reaches fshost's in the session.
+{
+    include: [
+        "//src/storage/lib/fs_management/client.shard.cml",
+        "//src/sys/test_runners/rust/default.shard.cml",
+        "sys/component/realm_builder.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        binary: "bin/camellia_accounts_test",
+    },
+    offer: [
+        {
+            // The daemon's accounts.json and attempts.json.
+            storage: "data",
+            from: "parent",
+            to: "#realm_builder",
+        },
+    ],
+}

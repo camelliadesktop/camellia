@@ -1,0 +1,31 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# S2: `files-ctl`, Open With from `ffx` until the Files app exists.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("bin") {
+  output_name = "files-ctl"
+  edition = "2024"
+  sources = [ "src/main.rs" ]
+  deps = [
+    "//src/camellia/fidl/camellia.files:camellia.files_rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+  ]
+}
+
+fuchsia_component("component") {
+  manifest = "meta/camellia_files_ctl.cml"
+  component_name = "camellia_files_ctl"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_files_ctl_pkg") {
+  package_name = "camellia_files_ctl"
+  deps = [ ":component" ]
+}

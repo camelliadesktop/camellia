@@ -1,0 +1,29 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// U2: the namespace `accounts-ctl` runs in (see src/main.rs). Never eager;
+// the component's own program is the same binary with no arguments, which
+// prints usage and exits.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/accounts-ctl",
+    },
+    use: [
+        {
+            protocol: [
+                "camellia.accounts.AccountManager",
+                "camellia.accounts.Greeter",
+                "camellia.accounts.Session",
+            ],
+        },
+        {
+            // The unlocked account's volume root, for `ls`, `put`, `cat`.
+            directory: "user_root",
+            rights: [ "rw*" ],
+            path: "/user_root",
+        },
+    ],
+}

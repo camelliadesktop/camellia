@@ -1,0 +1,1026 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+library camellia.window;
+
+using fuchsia.element;
+using fuchsia.math;
+using fuchsia.mem;
+using fuchsia.ui.views;
+
+/// Maximum number of windows reported by a single `WatchWindows` response.
+/// A snapshot with more live windows is truncated to the topmost
+/// `MAX_WINDOWS` in stacking order (see `WindowManager.WatchWindows`).
+const MAX_WINDOWS uint32 = 128;
+
+/// Maximum number of workspaces reported by `WatchWorkspaces`.
+const MAX_WORKSPACES uint32 = 64;
+
+/// Maximum length of `WindowInfo.title`.
+const MAX_TITLE_LENGTH uint32 = 512;
+
+/// Maximum length of `WindowInfo.app_id`.
+const MAX_APP_ID_LENGTH uint32 = 256;
+
+/// Maximum number of annotations accepted by `WindowSelf.CreateToplevel`.
+const MAX_TOPLEVEL_ANNOTATIONS uint32 = 16;
+
+/// The window-management state of a toplevel, mirroring the window manager's
+/// internal state machine.
+type WindowState = flexible enum {
+    /// Free-floating (or tiled) at its own geometry.
+    NORMAL = 1;
+    /// Hidden; retains the geometry it will restore to.
+    MINIMIZED = 2;
+    /// Filling the work area (screen minus shell struts).
+    MAXIMIZED = 3;
+    /// Filling the whole display, ignoring struts.
+    FULLSCREEN = 4;
+    /// Snapped to a screen edge. The edge and fraction are deliberately not
+    /// exposed: they are window-manager policy, not client-relevant state.
+    SNAPPED = 5;
+};
+
+/// Who draws a window's decorations.
+type Decorations = flexible enum {
+    /// Server-side: the window manager draws the title bar and borders.
+    SSD = 1;
+    /// Client-side: the application draws its own decorations.
+    CSD = 2;
+};
+
+/// A single toplevel window, as observed by a shell component.
+type WindowInfo = table {
+    /// Window manager-assigned identifier, stable for the lifetime of the
+    /// toplevel and never reused. This is the `id` accepted by
+    /// `WindowManager.Activate` / `Close` / `Minimize`.
+    1: id uint64;
+
+    /// Human-readable title, for a task list or window switcher.
+    2: title string:MAX_TITLE_LENGTH;
+
+    /// Application identity — the component URL's resource leaf where one is
+    /// known, otherwise the window manager's internal window name.
+    3: app_id string:MAX_APP_ID_LENGTH;
+
+    /// Current window-management state.
+    4: state WindowState;
+
+    /// Index of the workspace holding this window.
+    5: workspace uint32;
+
+    /// Whether this window currently holds keyboard focus. At most one
+    /// window in a snapshot has this set.
+    6: focused bool;
+
+    /// Who draws this window's decorations.
+    7: decorations Decorations;
+
+    /// Whether the window is requesting attention: set when the window
+    /// manager declines a `WindowSelf.ActivateSelf` request (for example
+    /// because the window is on an inactive workspace) instead of honoring
+    /// it, and cleared when the window is next focused. A shell should
+    /// surface this as a highlight rather than by stealing focus.
+    8: attention bool;
+    /// S3.3: set on a transient window (`WindowSelf.CreateTransient`, a
+    /// dialog): the `id` of the window it belongs to. A transient carries its
+    /// parent's `app_id`; a dock or switcher shows the parent, not the
+    /// dialog, and activating the parent brings the dialog up with it.
+    9: transient_for uint64;
+};
+
+/// Aggregate workspace state.
+type WorkspacesInfo = table {
+    /// Number of workspaces.
+    1: count uint32;
+
+    /// Index of the active workspace, in `[0, count)`.
+    2: active uint32;
+
+    /// Number of windows on each workspace, indexed by workspace. Always
+    /// `count` entries long.
+    3: occupancy vector<uint32>:MAX_WORKSPACES;
+};
+
+/// A12: the desktop's keyboard layout. One value for the whole desktop; the
+/// window manager translates every forwarded key through it.
+type LayoutInfo = table {
+    /// The active layout's xkb name, e.g. `"gr"`.
+    1: active_name string:16;
+    /// Its indicator label, e.g. `"EL"` -- what a panel shows.
+    2: active_label string:8;
+    /// The installed layouts in cycle order (`input.layouts`), by name.
+    3: order vector<string:16>:32;
+};
+
+/// Why `WindowManager.SetLayout` failed.
+type SetLayoutError = flexible enum {
+    /// The name is not one of the installed layouts (`LayoutInfo.order`).
+    NOT_INSTALLED = 1;
+};
+
+/// Observation and control of *all* windows.
+///
+/// This is a privileged capability: a holder can enumerate every window's
+/// title and move focus arbitrarily. It is routed to shell components (panel,
+/// dock, applets) only, never to applications — the privilege boundary is
+/// component routing, not a runtime check.
+@discoverable
+closed protocol WindowManager {
+    /// Returns the current set of windows.
+    ///
+    /// Hanging get: the first call on a connection returns immediately; each
+    /// subsequent call blocks until the snapshot differs from the one last
+    /// delivered to this connection. Calling again while a call is pending
+    /// closes the channel.
+    ///
+    /// Windows are ordered bottom-to-top in stacking order, with inactive
+    /// workspaces (by index) before the active one, so the windows the user
+    /// is looking at sort highest. Within a workspace, mapped windows come
+    /// first and minimized ones follow. If more than `MAX_WINDOWS` windows
+    /// exist, the lowest-sorting ones are dropped so the response always
+    /// describes the topmost `MAX_WINDOWS`.
+    strict WatchWindows() -> (struct {
+        windows vector<WindowInfo>:MAX_WINDOWS;
+    });
+
+    /// Returns workspace count, active index, and per-workspace occupancy.
+    /// Hanging get, with the same semantics as `WatchWindows`.
+    strict WatchWorkspaces() -> (struct {
+        info WorkspacesInfo;
+    });
+
+    /// G6: opens the Settings application, or activates it if it is already
+    /// open. The window manager launches it into its own `privileged`
+    /// collection -- the only place `camellia.settings.ConfigManager` and
+    /// `ThemeManager` are offered -- so who may hold the managers is a fact
+    /// of the component graph. One verb per privileged application rather
+    /// than a `Launch(url)`, on purpose: the set is a build-time fact.
+    strict OpenSettings() -> () error OpenSettingsError;
+
+    /// P5: raise the Store window, or launch the Store application into the
+    /// `privileged` collection, the only place `camellia.apps.Installer` and
+    /// `Catalog` are offered. As `OpenSettings`: one verb per privileged
+    /// application.
+    strict OpenStore() -> () error OpenSettingsError;
+
+    /// Raise the About Camellia window, or launch `camellia_about` into the
+    /// `#about` collection.
+    strict OpenAbout() -> () error OpenSettingsError;
+
+    /// A12: the active keyboard layout and the installed order. Hanging get,
+    /// with the same semantics as `WatchWindows`. Shell-only like the rest of
+    /// this protocol: an application gets the layout's *effect* in every
+    /// `KeyEvent.key_meaning` and has no need for its name.
+    strict WatchLayout() -> (struct {
+        info LayoutInfo;
+    });
+
+    /// A12: select an installed layout by name -- what a layout menu does.
+    strict SetLayout(struct {
+        name string:16;
+    }) -> () error SetLayoutError;
+
+    /// A12: the next installed layout -- what the panel's indicator does when
+    /// clicked, and what `Mod+Shift+Space` does.
+    strict CycleLayout() -> ();
+
+    /// Focuses, raises, and un-minimizes `id`, switching to its workspace if
+    /// it is not on the active one. This is what a dock click means; it is
+    /// deliberately one verb rather than three, so every shell agrees on what
+    /// "activate" does. Unknown ids are ignored.
+    strict Activate(struct {
+        id uint64;
+    }) -> ();
+
+    /// Requests that `id` close, following the same path as the window
+    /// manager's own close affordance. Unknown ids are ignored.
+    strict Close(struct {
+        id uint64;
+    }) -> ();
+
+    /// U4: asks every application window to close, as `Close` does (shell
+    /// surfaces and Settings are not applications), and replies once each
+    /// has closed, been closed at its deadline, or declined. `declined` are
+    /// the ones still open because their application said no.
+    strict CloseApps() -> (struct {
+        declined vector<WindowInfo>:MAX_WINDOWS;
+    });
+
+    /// Minimizes `id`. Unknown ids are ignored.
+    strict Minimize(struct {
+        id uint64;
+    }) -> ();
+
+    /// Switches the active workspace. Out-of-range indices are ignored.
+    strict SwitchWorkspace(struct {
+        index uint32;
+    }) -> ();
+
+    /// Declares that the caller hosts the view `view_ref` inside its own
+    /// surface `host` at `rect`, so the window manager can anchor popups to
+    /// it. SEC2b: both by `ViewRef` -- the host proves it holds the hosted
+    /// view (a parent gets its child's from `ChildViewWatcher.GetViewRef`)
+    /// and its own surface.
+    ///
+    /// A shell surface that nests other views — a panel and its applets — owns
+    /// those views in its *own* Flatland session, so the window manager has
+    /// never heard of them and `WindowSelf.CreatePopup` refuses them as
+    /// parents. This is how it hears.
+    ///
+    /// A popup anchored to a hosted view hangs off the **host** — it joins the
+    /// host's popup chain, sits immediately above it, and is dismissed with it
+    /// — while its anchor rectangle is measured from the **hosted view's own**
+    /// origin, since that is the coordinate space the hosted client measured
+    /// its button in.
+    ///
+    /// `rect` is in the host's own coordinates, in device pixels.
+    /// Re-registering the same view replaces its rectangle, so a caller that
+    /// moves a hosted view simply says so again. Ignored, with a warning, if
+    /// the host is not a surface the window manager owns, if a view is offered
+    /// as its own host, or if either view is already on the other side of a
+    /// registration — hosting is one level deep.
+    /// E4: show or hide a shell surface the configuration declared
+    /// toggleable (the launcher). Hidden means detached from the scene: no
+    /// pixels, no hit rect, no keys. Unknown names and surfaces that are not
+    /// toggleable are ignored with a warning. Two verbs rather than one
+    /// boolean because the callers differ: a button toggles, and the surface
+    /// itself hides after a launch and must never accidentally re-show.
+    strict SetShellSurfaceVisible(struct {
+        name string:64;
+        visible bool;
+    }) -> ();
+    strict ToggleShellSurface(struct {
+        name string:64;
+    }) -> ();
+
+    /// A8 phase 4d: `view_ref` is drawn inside `host` (an applet in the
+    /// panel) at `rect`, in the host's coordinates, so a popup it opens is
+    /// anchored there. SEC3: `installed` says it is an installed app's
+    /// applet (F8): its popups are at most a third of the display each way
+    /// and never sticky.
+    strict RegisterHostedSurface(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        host fuchsia.ui.views.ViewRef;
+        rect fuchsia.math.RectU;
+        installed bool;
+    }) -> ();
+
+    /// Withdraws a `RegisterHostedSurface` declaration: the hosted view has
+    /// gone away. Any popup it owns is dismissed — an applet that dies with
+    /// its menu open must not leave the menu behind. Unknown koids are
+    /// ignored. SEC2b: by the hosted view's `ViewRef`.
+    strict UnregisterHostedSurface(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+    }) -> ();
+};
+
+/// Maximum number of popups one application may hold open at once.
+const MAX_POPUPS_PER_APP uint32 = 8;
+
+/// Maximum depth of a popup chain (a menu, its submenu, its submenu).
+const MAX_POPUP_DEPTH uint32 = 4;
+
+/// Where a popup attaches to its parent's anchor rectangle, and which of its
+/// own corners meets that point. The nine values and their meaning are
+/// xdg_positioner's, because that is the vocabulary every toolkit already
+/// speaks and libcosmic's applet code is written against.
+type PopupAnchor = strict enum {
+    CENTER = 1;
+    TOP = 2;
+    BOTTOM = 3;
+    LEFT = 4;
+    RIGHT = 5;
+    TOP_LEFT = 6;
+    BOTTOM_LEFT = 7;
+    TOP_RIGHT = 8;
+    BOTTOM_RIGHT = 9;
+};
+
+/// Which corner or edge of the popup itself is placed at the anchor point.
+type PopupGravity = strict enum {
+    CENTER = 1;
+    TOP = 2;
+    BOTTOM = 3;
+    LEFT = 4;
+    RIGHT = 5;
+    TOP_LEFT = 6;
+    BOTTOM_LEFT = 7;
+    TOP_RIGHT = 8;
+    BOTTOM_RIGHT = 9;
+};
+
+/// What the window manager may do when the placed rectangle would leave the
+/// work area. Applied per axis, in the order flip, slide, resize.
+type ConstraintAdjustment = strict bits : uint32 {
+    SLIDE_X = 0x01;
+    SLIDE_Y = 0x02;
+    FLIP_X = 0x04;
+    FLIP_Y = 0x08;
+    RESIZE_X = 0x10;
+    RESIZE_Y = 0x20;
+};
+
+/// How a popup is placed relative to its parent surface.
+type Positioner = table {
+    /// The rectangle the popup anchors to, in the parent surface's own
+    /// coordinates. A menu button reports its own bounds here.
+    1: anchor_rect fuchsia.math.RectU;
+    /// The popup's requested size. Required; a zero extent is refused.
+    2: size fuchsia.math.SizeU;
+    3: anchor PopupAnchor;
+    4: gravity PopupGravity;
+    /// Applied after the anchor and gravity, before constraint adjustment.
+    5: offset fuchsia.math.Vec;
+    6: constraint_adjustment ConstraintAdjustment;
+    /// E5: a popup that outlives the menu contract. A normal popup is
+    /// dismissed by a press outside its chain, by Escape and by a workspace
+    /// switch; a sticky one survives all three and goes only when its client
+    /// asks (`Popup.Dismiss`), drops the view, or its parent goes away --
+    /// which for a *window* parent still includes losing focus, being dragged
+    /// and leaving the workspace, so a sticky popup is persistent only when
+    /// it hangs off a shell surface. For a toast. Read at `CreatePopup`;
+    /// `Reposition` leaves it as it was. Absent means false.
+    7: sticky bool;
+};
+
+/// Reasons `WindowSelf.CreatePopup` can fail.
+type CreatePopupError = flexible enum {
+    /// `parent` is not a live window, shell surface, or popup.
+    NOT_A_SURFACE = 1;
+    /// The caller is at the popup limit, or the chain is too deep.
+    LIMIT_EXCEEDED = 2;
+    /// Zero size, or a rectangle that cannot be placed on any display.
+    INVALID_POSITIONER = 3;
+};
+
+/// One popup's lifetime.
+///
+/// Deliberately a channel rather than an id: closing it from the client
+/// destroys the popup, and closing it from the window manager after
+/// `OnDismissed` is how a dismissal cannot be missed. Not `@discoverable` --
+/// it is only ever reached through `CreatePopup`.
+closed protocol Popup {
+    /// Re-place the popup: its anchor rectangle moved, or its content
+    /// resized. Cheaper and less flickery than destroy-and-create, and it is
+    /// what makes an autosizing menu possible.
+    strict Reposition(struct {
+        positioner Positioner;
+    });
+
+    /// The client is finished with this popup and wants it taken away: a menu
+    /// item was chosen, or the button that opened it was clicked again.
+    ///
+    /// The window manager fades it out exactly as it fades a dismissal it
+    /// decided on itself, then sends `OnDismissed` and closes the channel.
+    /// **The client must keep the popup's view alive until then.** Dropping
+    /// the view is also a close, but it is an instant one -- the content is
+    /// gone from the scene on the next frame and there is nothing left to
+    /// animate, so a menu vanishes on the frame the item was clicked.
+    strict Dismiss();
+
+    /// The window manager dismissed this popup: a press outside it and
+    /// outside its chain, Escape, the parent going away, a workspace switch,
+    /// or the parent losing focus. The client must drop the popup's view; the
+    /// window manager closes this channel immediately afterwards.
+    strict -> OnDismissed();
+};
+
+/// Reasons `WindowSelf.CreateToplevel` can fail.
+/// Why `WindowManager.OpenSettings` failed.
+type OpenSettingsError = flexible enum {
+    /// The application could not be launched or did not offer a view.
+    LAUNCH_FAILED = 1;
+};
+
+type CreateToplevelError = flexible enum {
+    /// `parent` does not identify a live window.
+    NOT_A_WINDOW = 1;
+    /// The caller already owns the maximum number of toplevels.
+    LIMIT_EXCEEDED = 2;
+};
+
+/// S3.3: reasons `WindowSelf.CreateTransient` can fail.
+type CreateTransientError = flexible enum {
+    /// `parent` is not a live window (a popup and a shell surface are not
+    /// windows).
+    NOT_A_WINDOW = 1;
+    /// The parent already has a transient: one dialog per window, which is
+    /// what modal means.
+    BUSY = 2;
+};
+
+/// An application's requests about *its own* windows.
+///
+/// Unprivileged: every request is scoped to a window the caller already owns,
+/// identified by the koid of that window's `ViewRef` — the same identity
+/// convention `WindowGeometryRegistry` uses. Requests naming a koid that is
+/// not a live window are ignored.
+///
+/// SEC2: every method names its subject by **`ViewRef`**, never by a number:
+/// the window manager acts on the view whose `ViewRef` the caller sent, and
+/// a caller holds a `ViewRef` only for its own views or for one handed to it
+/// on purpose. A handle that is not an event pair closes the channel.
+@discoverable
+closed protocol WindowSelf {
+    /// Requests that the window manager activate the caller's window.
+    ///
+    /// This is programmatic activation — the analogue of Wayland's
+    /// `xdg_activation_v1` — for cases with no pointer event behind them:
+    /// a single-instance application asked to come forward, a notification
+    /// click-through, a long job finishing, a modal child.
+    ///
+    /// It is **advisory**. The window manager applies a focus-stealing policy
+    /// and may decline, in which case it sets `WindowInfo.attention` instead
+    /// so a shell can highlight the window without focus moving under the
+    /// user's hands.
+    ///
+    /// This is *not* the mechanism for click-to-raise. Clicking a window
+    /// raises it because the window manager resolves the pointer event
+    /// itself; that path is unforgeable, works for applications that never
+    /// call this method, and orders the raise correctly against the click.
+    strict ActivateSelf(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+    });
+
+    /// Requests a window-management state for the caller's window.
+    ///
+    /// Advisory: the window manager stays authoritative and may ignore the
+    /// request. `SNAPPED` is always ignored — snapping carries an edge and a
+    /// fraction that are window-manager policy.
+    strict RequestState(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        state WindowState;
+    });
+
+    /// Reports whether the caller's window is the active window.
+    ///
+    /// Hanging get: the first call on a connection returns the current value
+    /// immediately; each subsequent call blocks until the value changes.
+    ///
+    /// This is an application's only way to learn it is focused. Camellia's
+    /// window manager holds Scenic focus and forwards input, so a child view
+    /// is never the resting focus leaf and `fuchsia.ui.views/ViewRefFocused`
+    /// never fires for it. Without this signal a window cannot focus a widget
+    /// on activation, and is not typeable until something inside it is
+    /// clicked.
+    strict WatchFocused(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+    }) -> (struct {
+        focused bool;
+    });
+
+    /// Reports the window-management state of the caller's window.
+    ///
+    /// Hanging get, with the same contract as `WatchFocused`: the first call on
+    /// a connection returns the current value immediately; each subsequent call
+    /// blocks until it changes.
+    ///
+    /// An application needs this to draw a correct maximize/restore affordance,
+    /// and it cannot track the state itself for two reasons. `RequestState` is
+    /// advisory, so a request may be declined; and the window manager changes
+    /// state on its own — a keyboard shortcut, a titlebar button, a shell's
+    /// `WindowManager.Minimize`, a drag-to-edge snap — with no request from the
+    /// application at all. A client-side mirror is therefore correct only until
+    /// the first time the user touches the keyboard.
+    strict WatchState(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+    }) -> (struct {
+        state WindowState;
+    });
+
+    /// Fires when the window manager wants the caller's window closed: its own
+    /// close button, a shell's `WindowManager.Close`, a session shutdown.
+    ///
+    /// Hanging get, with the same contract as `WatchFocused` — except that the
+    /// first call does **not** return immediately, because there is nothing to
+    /// report until a close is actually wanted.
+    ///
+    /// **Asking is the opt-in.** A window whose client has never called this is
+    /// closed the instant the window manager decides to, exactly as before, so
+    /// every existing application and every foreign one is unaffected. This is
+    /// the convention `WatchScale` established: the request is the declaration.
+    ///
+    /// The window manager does **not** wait indefinitely. A client that neither
+    /// closes its view nor calls `CancelClose` within the close deadline is
+    /// closed anyway, and a second close gesture from the user closes
+    /// immediately — the "not responding" escape hatch every desktop has.
+    /// Without that bound, any wedged or hostile client could make a window
+    /// unclosable, which is a worse failure than losing unsaved work.
+    strict WatchCloseRequested(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+    }) -> ();
+
+    /// The client is finished with this window: it closed it of its own
+    /// accord, or it is accepting a close the window manager asked for with
+    /// `WatchCloseRequested`.
+    ///
+    /// **Replies when the window has left the screen**, which is what makes it
+    /// worth having: the window manager runs its closing animation while the
+    /// client is still drawing, and the client keeps the view alive until the
+    /// reply. Dropping the view instead is also a close, but an instant one --
+    /// the content leaves the scene on the next frame and there is nothing
+    /// left to animate. This is `Popup.Dismiss` for windows, and for the same
+    /// reason.
+    ///
+    /// Replies immediately for a koid that is not a live window, so a client
+    /// racing its own teardown is never left waiting.
+    strict DismissSelf(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+    }) -> ();
+
+    /// Declines a close the window manager just asked for: the application is
+    /// putting up a confirmation, or has decided not to exit.
+    ///
+    /// One-way and advisory, like `ActivateSelf`. Valid only while a request
+    /// for this window is outstanding; anything else is ignored. Declining does
+    /// not extend the deadline of a *later* request, so an application cannot
+    /// refuse indefinitely by answering promptly every time.
+    strict CancelClose(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+    });
+
+    /// Reports the desktop's UI scale: how many physical pixels the caller
+    /// should draw for each logical pixel of its own layout.
+    ///
+    /// Hanging get, with the same contract as `WatchFocused`: the first call
+    /// on a connection returns the current value immediately; each subsequent
+    /// call blocks until it changes. The scale is fixed for a session today,
+    /// so in practice the second call parks and never fires.
+    ///
+    /// A client **must not** use `fuchsia.ui.composition/LayoutInfo.
+    /// device_pixel_ratio` for this. That field is a single global value
+    /// derived from the display and broadcast unchanged to every view in the
+    /// scene graph, so it cannot express a window manager's scale; and
+    /// Camellia's window manager compensates for it on its own root, which
+    /// means it describes a transform that is no longer in a client's
+    /// ancestry.
+    ///
+    /// Calling this also **declares the caller scale-aware**: the window
+    /// manager stops compensating for the caller's content with a Flatland
+    /// scale of its own, because the caller is about to do it properly. That
+    /// is why the koid is here — the declaration needs a subject — and why a
+    /// client that intends to ignore the answer should not ask.
+    strict WatchScale(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+    }) -> (struct {
+        scale float32;
+    });
+
+    /// Sets the title of the caller's window, as shown in window-manager
+    /// chrome and in any shell window list.
+    ///
+    /// One-way and unacknowledged: a title is soft state, the window manager
+    /// stays free to ignore or clamp it, and a client must never block a
+    /// repaint on its titlebar. The window manager trims the string, drops
+    /// control characters, and clamps its length.
+    ///
+    /// An empty or all-whitespace title *clears* the client title: the window
+    /// falls back to the title its launcher gave it (the `camellia:title`
+    /// annotation, a human-chosen element name, or the component basename).
+    /// This is why setting a title is not destructive of the launcher's.
+    ///
+    /// A title sent before the window manager has resolved the caller's
+    /// `ViewRef` is held and applied when it does, rather than dropped — a
+    /// lost title is a permanently wrong titlebar, not a missed event.
+    strict SetTitle(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        title string:MAX_TITLE_LENGTH;
+    });
+
+    /// Declares whether the caller draws its own window decorations.
+    ///
+    /// An application that draws a headerbar — every libcosmic app does — must
+    /// say so, or it gets two: its own and the window manager's. The window
+    /// manager responds by drawing no titlebar and giving the strip's pixels
+    /// back to the client area.
+    ///
+    /// This is a **declaration, not a request**: the caller is the only party
+    /// that knows what it paints. The window manager keeps the accent ring and
+    /// the drop shadow either way — those are its own concerns, not
+    /// decorations — and a client-decorated window keeps a window-manager-owned
+    /// band along its top edge to drag it by, because a client cannot move
+    /// itself.
+    ///
+    /// One-way and unacknowledged, like `SetTitle`, and held the same way: a
+    /// declaration that arrives before the window manager has resolved the
+    /// caller's `ViewRef` is applied when it does, rather than dropped.
+    ///
+    /// A launcher may instead declare a window's decorations for it, with a
+    /// `camellia:decorations` annotation in the `ViewSpec`. This method wins:
+    /// the application knows, the launcher is guessing.
+    strict SetDecorations(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        decorations DecorationMode;
+    });
+
+    /// E3: a shell surface's preferred size, in device pixels.
+    ///
+    /// The window manager centres a surface that reports one along its
+    /// anchored edge and gives it that depth -- a content-sized dock pill,
+    /// whose surface *is* the pill so that clicks either side reach the
+    /// windows beneath. A surface that never reports keeps E1's full-edge
+    /// rect and its configured `size`. Re-sending replaces; the surface is
+    /// re-placed without relaunching. One-way and unacknowledged like
+    /// `SetTitle`, and held the same way if it arrives before the caller's
+    /// `ViewRef` has resolved.
+    ///
+    /// Ignored, with a warning, for a koid that is not a shell surface: a
+    /// window's size is its own business (`WindowGeometryRegistry`) and a
+    /// popup's is its `Positioner`.
+    strict SetShellSize(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        size fuchsia.math.SizeU;
+    });
+
+    /// E6: set the caller's own shell-surface properties, within what the
+    /// machine's entry for it grants (e6_shell_surface_properties.md).
+    /// Absent fields keep their values. All or nothing: a field that is not
+    /// granted refuses the whole request, which is logged and changes
+    /// nothing. Sizes are logical pixels.
+    strict SetShellProperties(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        properties ShellProperties;
+    }) -> () error ShellPropertiesError;
+
+    /// E4: whether the caller's toggleable shell surface is shown. Hanging
+    /// get with `WatchFocused`'s contract; the first call answers at once.
+    /// Rejected (the channel closes) for a koid that is not a toggleable
+    /// shell surface. It is the launcher's cue to clear its query and focus
+    /// its text field -- a shell surface is never *focused*, so no window
+    /// focus event can carry that.
+    strict WatchShellVisible(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+    }) -> (struct {
+        visible bool;
+    });
+
+    /// Asks the window manager to begin an interactive move of the caller's
+    /// window, as though the user had grabbed a titlebar.
+    ///
+    /// This exists because a client cannot move itself, and a client-decorated
+    /// window's headerbar — the thing a user actually drags — is client pixels.
+    /// The application knows which of its pixels are draggable, because it drew
+    /// them; the window manager knows where the pointer is and owns the grab.
+    ///
+    /// The caller sends **no coordinates**. The anchor is the window manager's
+    /// own pointer position, so there is nothing stale to correct and nothing
+    /// to spoof.
+    ///
+    /// Honoured only while a press the window manager itself delivered is still
+    /// held on the caller's window. That check replaces Wayland's input serial:
+    /// the window manager decided whether to deliver the press, so it can ask
+    /// itself whether one is live rather than being told, and a client cannot
+    /// fabricate a press it never received.
+    ///
+    /// One-way and advisory, like `ActivateSelf` and `SetTitle`: a refusal is
+    /// silent, because a client has no useful fallback to run and a reply would
+    /// only tell an ill-behaved one whether its probe landed.
+    strict StartMove(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+    });
+
+    /// Asks the window manager to begin an interactive resize of the caller's
+    /// window, pulling `edge`.
+    ///
+    /// Validated exactly as `StartMove` is, and refused on the same terms.
+    strict StartResize(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        edge ResizeEdge;
+    });
+
+    /// S6d: begins a drag from the caller's window
+    /// (documentation/s6d_cross_app_dnd.md section 4.2). Refused unless the
+    /// window has the pointer pressed now, so a drag always starts from a
+    /// real press. The window manager then owns the pointer, draws the icon
+    /// and tells the window under the pointer (its `DragTarget`). Answers
+    /// when the drag ends.
+    strict StartDrag(resource table {
+        1: view_ref fuchsia.ui.views.ViewRef;
+        2: kind DragKind;
+        /// What the offer has; for `FILES`, each file's type.
+        3: mime_types vector<string:255>:16;
+        4: actions DragActions;
+        /// How many items (the fallback glyph's count).
+        5: count uint32;
+        6: icon DragIcon;
+        /// `FILES` only: the apps that open these files' types (the source
+        /// has the app library); a window of one of them shows the drag as
+        /// accepted. A hint for the icon only: the drop is Open With, which
+        /// the app host checks.
+        7: accepting_apps vector<string:255>:64;
+    }) -> (struct {
+        outcome DragOutcome;
+    });
+
+    /// S6d: makes the caller's window a drop target: the window manager
+    /// calls `target` while a drag is over the window. Once per window; a
+    /// second call replaces the first.
+    strict RegisterDragTarget(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        target client_end:DragTarget;
+    });
+
+    /// Requests an additional toplevel window for the calling application.
+    ///
+    /// The window manager allocates the window and returns the view creation
+    /// token the caller binds its new view to. `annotations` follow the
+    /// existing element conventions (title, preferred size, decorations).
+    strict CreateToplevel(resource struct {
+        /// SEC2: a live window of the caller's, by its `ViewRef`: holding it
+        /// is the proof.
+        parent fuchsia.ui.views.ViewRef;
+        annotations vector<fuchsia.element.Annotation>:MAX_TOPLEVEL_ANNOTATIONS;
+    }) -> (resource struct {
+        view_creation_token fuchsia.ui.views.ViewCreationToken;
+        window_id uint64;
+    }) error CreateToplevelError;
+
+    /// S3.3: requests a transient window -- a modal dialog -- for `parent`.
+    ///
+    /// `parent` is the parent window's `ViewRef` itself, not its koid: holding
+    /// the handle is the proof that the caller may attach a dialog to that
+    /// window (its owner made the `ViewRef` and handed a duplicate to the
+    /// caller; no one else has it). The caller need not own a window, so a
+    /// system dialog component can open a dialog on an application's behalf.
+    ///
+    /// The window manager centres the transient on its parent at its preferred
+    /// size (`annotations`, as `CreateToplevel`), keeps it above the parent and
+    /// on the parent's workspace, minimizes and restores it with the parent,
+    /// and asks it to close when the parent closes. While it is open it is
+    /// modal: a press on the parent and a focus request for the parent focus
+    /// the transient instead, and the press does not reach the parent.
+    /// `WatchWindows` reports it with the parent's `app_id` and
+    /// `transient_for`.
+    ///
+    /// S3.5: `app_name` is the parent app's name as it was launched (the
+    /// display name the launcher gave it; else its app id), so the dialog
+    /// can speak of the app it is for: the file chooser labels the app's
+    /// folder with it. Only this name: the dialog's maker learns nothing
+    /// else about the app. Null if the app has neither.
+    strict CreateTransient(resource struct {
+        parent fuchsia.ui.views.ViewRef;
+        annotations vector<fuchsia.element.Annotation>:MAX_TOPLEVEL_ANNOTATIONS;
+    }) -> (resource struct {
+        view_creation_token fuchsia.ui.views.ViewCreationToken;
+        window_id uint64;
+        app_name string:<MAX_TITLE_LENGTH, optional>;
+    }) error CreateTransientError;
+
+    /// Requests a popup surface anchored to one of the caller's own surfaces.
+    ///
+    /// `parent` (SEC2: its `ViewRef`, the proof) may be a window, a shell
+    /// surface, or another popup the caller owns -- a submenu is a popup whose parent is a popup,
+    /// and the whole chain dismisses together.
+    ///
+    /// A popup never takes keyboard focus and never appears in
+    /// `WindowManager.WatchWindows`. It is not a window: it has no title, no
+    /// state, no workspace of its own, and no window-manager-drawn chrome
+    /// beyond a drop shadow -- its corners are its own pixels to round.
+    strict CreatePopup(resource struct {
+        parent fuchsia.ui.views.ViewRef;
+        positioner Positioner;
+        popup server_end:Popup;
+    }) -> (resource struct {
+        view_creation_token fuchsia.ui.views.ViewCreationToken;
+    }) error CreatePopupError;
+};
+
+/// E6: what a shell surface may set about itself (`WindowSelf.
+/// SetShellProperties`). Absent fields keep their current values.
+type ShellProperties = table {
+    1: anchor ShellAnchor;
+    2: layer ShellLayer;
+    /// Gap to the anchored edge, logical pixels.
+    3: margin uint32;
+    /// What the surface reserves from windows along its edge, logical
+    /// pixels; 0 reserves nothing. Capped by its grant and by a quarter of
+    /// the display.
+    4: exclusive_zone uint32;
+    5: keyboard ShellKeyboard;
+    6: pointer ShellPointer;
+    /// Shown or hidden by the surface itself. A surface whose keyboard is
+    /// `EXCLUSIVE` may hide itself, not show itself.
+    7: visible bool;
+};
+
+type ShellAnchor = flexible enum : uint32 {
+    TOP = 1;
+    BOTTOM = 2;
+    LEFT = 3;
+    RIGHT = 4;
+    /// The whole display; reserves nothing.
+    FILL = 5;
+    /// Centred in the work area at the reported size; reserves nothing.
+    CENTER = 6;
+};
+
+/// The stacking band. Applications' windows are between `BOTTOM` and `TOP`;
+/// a fullscreen window is above `TOP` and below `OVERLAY` (granted).
+type ShellLayer = flexible enum : uint32 {
+    BACKGROUND = 1;
+    BOTTOM = 2;
+    TOP = 3;
+    OVERLAY = 4;
+};
+
+/// Which keys the surface receives (a level; the grant is the highest).
+type ShellKeyboard = flexible enum : uint32 {
+    /// None.
+    NONE = 1;
+    /// Every key after the user presses on the surface, until a press
+    /// elsewhere, an activation, hiding, or the lock screen.
+    ON_DEMAND = 2;
+    /// Every key while shown (the launcher).
+    EXCLUSIVE = 3;
+};
+
+type ShellPointer = flexible enum : uint32 {
+    /// Presses on the surface reach it.
+    NORMAL = 1;
+    /// No press reaches it: they go to what is beneath (granted).
+    NONE = 2;
+};
+
+type ShellPropertiesError = flexible enum {
+    /// The view is not a shell surface (a window, a popup, or unknown).
+    NOT_A_SHELL_SURFACE = 1;
+    /// A field asks for something the machine's entry does not grant.
+    NOT_GRANTED = 2;
+    /// A field is meaningless here (a zone for `FILL` or `CENTER`).
+    INVALID = 3;
+    /// A surface that takes every key may hide itself, not show itself.
+    NOT_SELF_SHOWN = 4;
+};
+
+/// Which edge or corner an interactive resize pulls.
+type ResizeEdge = strict enum {
+    LEFT = 1;
+    RIGHT = 2;
+    TOP = 3;
+    BOTTOM = 4;
+    TOP_LEFT = 5;
+    TOP_RIGHT = 6;
+    BOTTOM_LEFT = 7;
+    BOTTOM_RIGHT = 8;
+};
+
+/// Who draws a window's titlebar.
+type DecorationMode = strict enum {
+    /// The window manager draws it. The default for any window that does not
+    /// say otherwise, including every application that knows nothing about
+    /// Camellia.
+    SERVER_SIDE = 1;
+    /// The application draws it, and the window manager draws none.
+    CLIENT_SIDE = 2;
+};
+
+/// Used by client runtimes to register initial preferred window geometry.
+@discoverable
+closed protocol WindowGeometryRegistry {
+    strict RegisterPreferredGeometry(resource struct {
+        /// SEC2: the caller's own view, by its `ViewRef`.
+        view_ref fuchsia.ui.views.ViewRef;
+        width uint32;
+        height uint32;
+    });
+};
+
+/// P1a step 2: brings an application forward by app id. Routed only to the
+/// app host (`camellia_app_host`), which calls it when a launch finds the app
+/// already running and after an Open With delivery: the user's click travels
+/// down a trusted chain, so the window manager honours it fully, unlike an
+/// application's own advisory `WindowSelf.ActivateSelf`.
+@discoverable
+closed protocol AppActivator {
+    /// Brings forward the app's most recently focused window, exactly as
+    /// `WindowManager.Activate` does: switches to its workspace,
+    /// un-minimizes, focuses and raises it. An app with no window yet is
+    /// ignored: its first window opens on the active workspace, focused.
+    strict ActivateApp(struct {
+        app_id string:255;
+    }) -> ();
+
+    /// P3b: asks every window of the app to close, as `WindowManager.Close`
+    /// does (the title-bar close path), and replies once each has closed,
+    /// been closed at its deadline, or declined. `declined`: a window is
+    /// still open because the app said no. An app with no window replies at
+    /// once, not declined.
+    strict CloseApp(struct {
+        app_id string:255;
+    }) -> (struct {
+        declined bool;
+    });
+};
+
+// S6d: drag-and-drop across apps (documentation/s6d_cross_app_dnd.md).
+
+/// What a drag carries.
+type DragKind = flexible enum : uint32 {
+    /// Bytes (text, an image), offered to the clipboard's drag slot.
+    DATA = 1;
+    /// Files in the user's files, from the Files app: dropped on another
+    /// app, they open in it (Open With); no bytes move.
+    FILES = 2;
+};
+
+type DragActions = flexible bits : uint32 {
+    COPY = 0x1;
+    MOVE = 0x2;
+};
+
+/// The source's drag image, at most `MAX_DRAG_ICON` pixels a side.
+type DragIcon = resource table {
+    /// BGRA8 (sRGB, premultiplied), `width * height * 4` bytes, rows packed.
+    1: pixels fuchsia.mem.Buffer;
+    2: width uint32;
+    3: height uint32;
+    /// Where the pointer is on the image.
+    4: hotspot fuchsia.math.Point;
+};
+
+const MAX_DRAG_ICON uint32 = 256;
+
+type DragOutcome = flexible union {
+    /// No drop: released over nothing that takes it, Escape, or the source
+    /// window went away.
+    1: cancelled struct {};
+    /// The window had no press, or a drag was already under way.
+    2: refused struct {};
+    /// Dropped on a target in the source's own app (the data stays there).
+    3: dropped_here DragActions;
+    /// Dropped on another app's window, which took the data.
+    4: dropped_on_window DragActions;
+    /// `FILES` dropped on another app's window: the source opens them in
+    /// that app (Open With).
+    5: dropped_on_app string:255;
+};
+
+/// Whether a drop where the drag now is would be taken, and how.
+type DragAcceptance = struct {
+    accepted bool;
+    action DragActions;
+    /// A shell surface under a `FILES` drag (an app's dock icon): the app
+    /// the files would open in. The window manager shows the drag accepted
+    /// only if that app is among the drag's `accepting_apps`, and a drop
+    /// there is `dropped_on_app` (Open With, by the source).
+    app_id string:<255, optional>;
+};
+
+/// Served by an app's runtime for each of its windows; called only by the
+/// window manager, while a drag is over the window. Coordinates are logical,
+/// in the window.
+closed protocol DragTarget {
+    /// The drag came over the window. `same_app`: the drag started in this
+    /// app, whose data never leaves it.
+    strict Enter(struct {
+        x float64;
+        y float64;
+        kind DragKind;
+        mime_types vector<string:255>:16;
+        actions DragActions;
+        same_app bool;
+    }) -> (DragAcceptance);
+
+    /// The drag moved. Sent only after the previous call has answered.
+    strict Motion(struct {
+        x float64;
+        y float64;
+    }) -> (DragAcceptance);
+
+    /// The drag left the window, or ended elsewhere.
+    strict Leave();
+
+    /// The drop. The target takes the data (its own, or the clipboard's
+    /// `ReadDrop`) before answering.
+    strict Drop(struct {
+        x float64;
+        y float64;
+    }) -> (struct {
+        taken bool;
+    });
+};
+
+/// B36: which view has keyboard focus, for the clipboard
+/// (documentation/b36_clipboard.md section 4.2). Routed only to
+/// `camellia_clipboard`, which allows a read or write only from the view
+/// named here. A focus feed, not a window list: the clipboard learns a koid
+/// and nothing else about the desktop.
+@discoverable
+closed protocol FocusObserver {
+    /// Hanging get: the koid of the focused view's `ViewRef` (a window, a
+    /// dialog, a shell surface holding the keyboard grab, the greeter), or 0
+    /// when nothing is focused. Answers at once on the first call, then when
+    /// it changes.
+    strict WatchFocused() -> (struct {
+        view_koid uint64;
+    });
+
+    /// S6d: a data drag's drop. Hanging get: answers when a drop lands on a
+    /// window of another app, naming the drag's source view and the view
+    /// that may read the drag slot, once (`camellia.clipboard.ReadDrop`).
+    strict WatchDrop() -> (struct {
+        source_view_koid uint64;
+        target_view_koid uint64;
+    });
+};

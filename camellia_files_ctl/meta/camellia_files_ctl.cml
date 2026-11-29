@@ -1,0 +1,23 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// S2: the namespace `files-ctl` runs in (see src/main.rs). Never eager; the
+// component's own program is the same binary with no arguments, which prints
+// usage and exits.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/files-ctl",
+    },
+    use: [
+        { protocol: "camellia.files.OpenWith" },
+        {
+            // The user's `files/`, for `put`, `cat` and `ls`.
+            directory: "user_files",
+            rights: [ "rw*" ],
+            path: "/files",
+        },
+    ],
+}

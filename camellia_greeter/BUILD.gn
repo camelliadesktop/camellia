@@ -1,0 +1,48 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# U5: the greeter and lock screen. See
+# //src/camellia/documentation/u5_greeter_lock.md.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("bin") {
+  output_name = "camellia_greeter"
+  edition = "2024"
+  with_unit_tests = true
+  sources = [
+    "src/flow.rs",
+    "src/main.rs",
+    "src/service.rs",
+  ]
+  deps = [
+    "//src/camellia/camellia_session_client",
+    "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
+    "//src/camellia/winit_fuchsia_runtime",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:libcosmic",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_component("component") {
+  component_name = "camellia_greeter"
+  manifest = "meta/camellia_greeter.cml"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_greeter") {
+  package_name = "camellia_greeter"
+  deps = [ ":component" ]
+}
+
+fuchsia_unittest_package("camellia_greeter_tests") {
+  deps = [ ":bin_test" ]
+}

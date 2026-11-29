@@ -1,0 +1,50 @@
+[package]
+name = "iced_futures"
+description = "Commands, subscriptions, and future executors for iced"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+categories.workspace = true
+keywords.workspace = true
+
+[lints]
+workspace = true
+
+[package.metadata.docs.rs]
+rustdoc-args = ["--cfg", "docsrs"]
+all-features = true
+
+[features]
+thread-pool = ["futures/thread-pool"]
+a11y = ["iced_core/a11y"]
+# Camellia A8 phase 0: restore the tokio backend, which this fork had stripped
+# (the dependency below was commented out and iced's `tokio`/`smol`/`async-std`
+# features were all rewired to `thread-pool`). It is the only way to get
+# `iced::time::every` -- `backend::default::time` is an *empty* module in the
+# thread-pool and null backends -- and it makes `executor::Default` a 1-worker
+# tokio runtime instead of `futures::ThreadPool`, which sizes itself
+# `max(1, num_cpus)` and so spawns 8 idle threads per app on the NUC.
+#
+# Only `rt`/`rt-multi-thread`/`time` are requested: `Runtime::new()` calls
+# `enable_all()`, which constructs an epoll-backed IO driver only when tokio's
+# `net` feature is on (builder.rs:377-382), and Fuchsia has no epoll.
+tokio = ["dep:tokio"]
+
+[dependencies]
+iced_core.workspace = true
+futures.workspace = true
+log.workspace = true
+rustc-hash.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# smol.workspace = true
+# smol.optional = true
+
+tokio = { version = "1", default-features = false, features = [
+    "rt",
+    "rt-multi-thread",
+    "time",
+], optional = true }

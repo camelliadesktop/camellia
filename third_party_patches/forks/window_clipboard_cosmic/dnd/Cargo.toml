@@ -1,0 +1,11 @@
+[package]
+name = "dnd"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+mime = { path = "../mime" }
+bitflags = "2.5.0"
+raw-window-handle = "0.6"
+
+# Stubbed for Fuchsia port - no external OS dependencies

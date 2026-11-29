@@ -1,0 +1,25 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+
+# B14: the sysmem coherency policy for CPU-written buffers, shared by every
+# Camellia writer (winit_fuchsia_runtime, iced_fuchsia, camellia_wm) so the
+# rule exists exactly once. See documentation/b14_cache_coherency.md.
+rustc_library("camellia_coherency") {
+  edition = "2024"
+  with_unit_tests = true
+  source_root = "src/lib.rs"
+  sources = [ "src/lib.rs" ]
+
+  deps = [
+    "//sdk/rust/zx",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_unittest_package("camellia_coherency_tests") {
+  deps = [ ":camellia_coherency_test" ]
+}

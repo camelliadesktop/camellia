@@ -1,0 +1,201 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# P1a step 2: the app host, the one launch path by app id.
+# See //src/camellia/documentation/p1a_app_identity.md §9.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+import("//build/rust/rustc_test.gni")
+
+rustc_binary("bin") {
+  output_name = "camellia_app_host"
+  edition = "2024"
+  with_unit_tests = true
+  sources = [
+    "src/applets.rs",
+    "src/coalesce.rs",
+    "src/grants.rs",
+    "src/main.rs",
+  ]
+  deps = [
+    ":app_host_config",
+    "//sdk/fidl/fuchsia.component:fuchsia.component_rust",
+    "//sdk/fidl/fuchsia.component.decl:fuchsia.component.decl_rust",
+    "//sdk/fidl/fuchsia.element:fuchsia.element_rust",
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+    "//sdk/fidl/fuchsia.ui.app:fuchsia.ui.app_rust",
+    "//sdk/fidl/fuchsia.ui.views:fuchsia.ui.views_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/camellia_apps:schema",
+    "//src/camellia/camellia_session_client",
+    "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
+    "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+    "//src/camellia/fidl/camellia.files:camellia.files_rust",
+    "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
+    "//src/camellia/fidl/camellia.window:camellia.window_rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-fs",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_component_manifest("manifest") {
+  component_name = "camellia_app_host"
+  manifest = "meta/camellia_app_host.cml"
+}
+
+fuchsia_structured_config_rust_lib("app_host_config") {
+  cm_label = ":manifest"
+}
+
+fuchsia_structured_config_values("config_values") {
+  cm_label = ":manifest"
+  values = {
+    launch_coalesce_ms = 1000
+  }
+}
+
+fuchsia_component("component") {
+  cm_label = ":manifest"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("camellia_app_host_pkg") {
+  package_name = "camellia_app_host"
+  deps = [
+    ":component",
+    ":config_values",
+  ]
+}
+
+fuchsia_unittest_package("camellia_app_host_unittests") {
+  deps = [ ":bin_test" ]
+}
+
+# Hermetic: the real host and element_manager, routed as the session routes
+# them, with a fake library and a recording AppActivator (§9.5).
+rustc_binary("fakes_bin") {
+  testonly = true
+  output_name = "app-host-fakes"
+  edition = "2024"
+  source_root = "tests/src/fakes.rs"
+  sources = [ "tests/src/fakes.rs" ]
+  deps = [
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
+    "//src/camellia/fidl/camellia.window:camellia.window_rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-fs",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_component("fakes") {
+  testonly = true
+  manifest = "tests/meta/app_host_fakes.cml"
+  component_name = "app_host_fakes"
+  deps = [ ":fakes_bin" ]
+}
+
+rustc_binary("handler_bin") {
+  testonly = true
+  output_name = "handler-probe"
+  edition = "2024"
+  source_root = "tests/src/handler.rs"
+  sources = [ "tests/src/handler.rs" ]
+  deps = [
+    "//src/camellia/fidl/camellia.files:camellia.files_rust",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+  ]
+}
+
+fuchsia_component("handler_probe") {
+  testonly = true
+  manifest = "tests/meta/handler_probe.cml"
+  component_name = "handler_probe"
+  deps = [ ":handler_bin" ]
+}
+
+# U4: the test's user layer, created by the test as `user:session`.
+fuchsia_component("test_user_layer") {
+  testonly = true
+  manifest = "tests/meta/test_user_layer.cml"
+  component_name = "test_user_layer"
+}
+
+fuchsia_component("app_probe") {
+  testonly = true
+  manifest = "tests/meta/app_probe.cml"
+  component_name = "app_probe"
+}
+
+rustc_test("app_host_test") {
+  output_name = "camellia_app_host_test"
+  edition = "2024"
+  source_root = "tests/src/test.rs"
+  sources = [ "tests/src/test.rs" ]
+  deps = [
+    "//sdk/fidl/fuchsia.component:fuchsia.component_rust",
+    "//sdk/fidl/fuchsia.component.decl:fuchsia.component.decl_rust",
+    "//sdk/fidl/fuchsia.element:fuchsia.element_rust",
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+    "//src/camellia/fidl/camellia.files:camellia.files_rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-fs",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+  ]
+}
+
+fuchsia_test_component("app_host_test_component") {
+  manifest = "tests/meta/app_host_test.cml"
+  component_name = "app_host_test"
+  deps = [ ":app_host_test" ]
+}
+
+fuchsia_test_package("camellia_app_host_tests") {
+  test_components = [ ":app_host_test_component" ]
+
+  # The tests share one realm (one `elements` collection, one activation
+  # log), so they run one at a time.
+  test_specs = {
+    parallel = 1
+  }
+  subpackages = [ "//src/session/bin/element_manager" ]
+  deps = [
+    ":app_probe",
+    ":component",
+    ":config_values",
+    ":fakes",
+    ":handler_probe",
+    ":test_user_layer",
+  ]
+}
+
+group("tests") {
+  testonly = true
+  deps = [
+    ":camellia_app_host_tests",
+    ":camellia_app_host_unittests",
+  ]
+}

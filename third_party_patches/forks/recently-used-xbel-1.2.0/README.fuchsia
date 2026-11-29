@@ -1,0 +1,13 @@
+Name: recently-used-xbel
+Version: 1.2.0
+License: MPL-2.0
+Upstream: https://crates.io/crates/recently-used-xbel
+
+Camellia (S6b, cosmic-files' Recents): `dir()` honours `$XDG_DATA_HOME`, as
+the freedesktop specification says, before `~/.local/share`. On Fuchsia
+cosmic-files' home is the user's files, so the list would otherwise be
+written into them; its data home is its own storage (/data/share).
+`update_recently_used` takes a file's modification time as its added time
+when the file system reports no creation time (Fuchsia's std does not),
+instead of failing.
+Blessed copy: //src/camellia/third_party_patches/forks/recently-used-xbel-1.2.0.

@@ -1,0 +1,67 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# S3.5: libcosmic's examples/open-dialog, unmodified, as the system file
+# chooser's acceptance app (documentation/s3_file_chooser.md section 4.13).
+# The example's own source is compiled as a module of src/main.rs, which
+# starts Camellia's runtime and runs the example's `App`.
+
+import("//build/components.gni")
+import("//build/licenses/license.gni")
+import("//build/rust/rustc_binary.gni")
+import("//src/camellia/render/render_backend.gni")
+
+_example = "//third_party/rust_crates/forks/libcosmic/examples/open-dialog"
+
+license("open_dialog.license") {
+  public_package_name = "libcosmic open-dialog example"
+  license_files = [ "$_example/LICENSE" ]
+}
+
+# W5 (documentation/w0_w3a_wgpu_backend.md §13): cpu+gpu -- the GPU first,
+# tiny-skia if no Vulkan device can be opened at start.
+camellia_cosmic_stack("cosmic") {
+  render_backend = "cpu_gpu"
+}
+
+rustc_binary("bin") {
+  # W5: never the cpu stack as well (render_backend.gni).
+  assert_no_deps = camellia_cpu_stack_targets
+  output_name = "cosmic_open_dialog"
+
+  # 2024, not the example's 2021: outside //third_party the tree allows no
+  # older edition, and the example's code means the same in both. Its default
+  # cargo feature (`xdg-portal`) picks the portal-shaped `FileFilter::glob`,
+  # which the Fuchsia back end also has.
+  edition = "2024"
+  source_root = "src/main.rs"
+  sources = [
+    "$_example/src/main.rs",
+    "src/main.rs",
+  ]
+  rustflags = [ "--cfg=feature=\"xdg-portal\"" ]
+  deps = [
+    # W5: drawn with wgpu, falling back to tiny-skia (cpu+gpu).
+    ":cosmic",
+    "//src/lib/fuchsia",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:apply",
+    "//third_party/rust_crates:tokio",
+    "//third_party/rust_crates:url",
+  ]
+  applicable_licenses = [ ":open_dialog.license" ]
+}
+
+fuchsia_component("component") {
+  component_name = "cosmic_open_dialog"
+  manifest = "meta/cosmic_open_dialog.cml"
+  deps = [ ":bin" ]
+}
+
+fuchsia_package("cosmic_open_dialog") {
+  # P0: preinstalled in the image's cache set and updatable from
+  # Camellia's repository (documentation/p0_software_delivery_spike.md).
+  repository = "camelliadesktop.org"
+  deps = [ ":component" ]
+}

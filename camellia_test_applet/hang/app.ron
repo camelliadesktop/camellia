@@ -1,0 +1,31 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// F8 (test only): an applet that never presents, for the tests. Its app is the Counter's component (as
+// camellia_sample's); its applet is camellia_test_applet's. Never in a
+// release image. icon.svg: cosmic-icons' applications-science (CC-BY-SA-4.0).
+(
+    id: "org.camelliadesktop.test.HangingApplet",
+    name: "Hanging Test Applet",
+    summary: "An applet that never presents, for the tests",
+    version: "0.1.0",
+    component: "meta/hello_world_app.cm",
+    icon: (file: "data/icon.svg", fallback: "applications-science"),
+    description: "A test fixture: an applet that never presents its view.",
+    release_notes: "First release.",
+    developer: (name: "Camellia Desktop contributors", website: "https://camelliadesktop.org"),
+    links: (homepage: "https://camelliadesktop.org", source: "https://camelliadesktop.org"),
+    categories: ["Development"],
+    keywords: ["test", "applet"],
+    license: "BSD-3-Clause",
+    content_rating: (oars: "1.1", ratings: {}),
+    languages: ["en"],
+    permissions: [
+        (name: "panel.applet", reason: "Show a test applet in the panel"),
+    ],
+    privacy: (collects: [], network: false),
+    requires: (system: "0.1.0"),
+    hidden: true,
+    applet: (component: "meta/test_applet_hang.cm", width: 72),
+)

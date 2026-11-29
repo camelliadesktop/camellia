@@ -1,0 +1,29 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// B8 golden harness overrides. Installed as the settings provider's override
+// store (`config.ron`) for the duration of a run and removed afterwards, so a
+// golden pins the *shipped* defaults plus exactly these deltas rather than
+// whatever the operator last tuned.
+//
+// G3 made this a fragment rather than a copy of the whole configuration: the
+// provider layers it over its compiled-in `defaults.ron`, so a change to a
+// packaged default is a golden failure by construction and this file never
+// needs re-copying. The deltas are the ones the goldens were captured under:
+// scale 1.0, motion off (a golden pins a settled scene), and no shell surface
+// (the harness measures the WM with E1 present and unused, which is exactly
+// where a z-order or strut regression would show). E3: and no dock, for the
+// same reason -- it is synthesised from `dock`, not listed under
+// `shell_surface`, so it needs its own switch. U5: and no idle lock -- a long
+// stretch without input would curtain the screen mid-run; the `lock`
+// scenarios lock on purpose. F3: and no screen off, for the same reason;
+// `screen_off` turns it on for itself.
+(
+    scale: (factor: 1.0),
+    animations: (duration_scale: 0.0),
+    shell_surface: [],
+    dock: (enabled: false),
+    lock: (idle_minutes: 0),
+    power: (screen_off_minutes: 0),
+)

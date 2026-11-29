@@ -1,0 +1,22 @@
+raw-window-handle — Fuchsia fork
+================================
+
+Forked from upstream `raw-window-handle` 0.6.2 (crates.io).
+
+Divergence from upstream:
+
+- Added `src/fuchsia.rs` defining `FuchsiaWindowHandle` (carrying a
+  `view_ref_koid: u64`) and `FuchsiaDisplayHandle` (empty marker).
+- Added matching `RawWindowHandle::Fuchsia` and `RawDisplayHandle::Fuchsia`
+  enum variants in `src/lib.rs`, plus `From<…>` impls via `from_impl!`.
+- Added a `DisplayHandle::fuchsia()` constructor.
+
+This unblocks softbuffer's Fuchsia backend (see
+`//third_party/rust_crates/forks/softbuffer/`), which in turn unblocks
+iced 0.14 running on Fuchsia via `//src/camellia/iced_fuchsia/`.
+
+Rationale and the broader integration plan live in
+`//src/camellia/README.md` and `//src/camellia/third_party_patches/README.md`
+(the plan document this used to name has since been retired). Upstream PR is welcome once the
+Fuchsia softbuffer backend is also ready; until then we carry this
+fork locally.

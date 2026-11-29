@@ -1,0 +1,32 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+
+# R1: what every client of the accounts daemon needs, in one place: which
+# account a session status names, whether it is an admin, an account watcher
+# that ignores lock and unlock, and the per-user state directory binding
+# (u6_per_user_state.md §3.1). Used by the window manager, the settings
+# service, the font server, the notification daemon, the clock applet and the
+# Settings application.
+rustc_library("camellia_session_client") {
+  edition = "2024"
+  with_unit_tests = true
+  sources = [ "src/lib.rs" ]
+  deps = [
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
+    "//src/lib/fdio/rust:fdio",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_unittest_package("camellia_session_client_tests") {
+  deps = [ ":camellia_session_client_test" ]
+}

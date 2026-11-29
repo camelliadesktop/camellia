@@ -1,0 +1,63 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# K3/K9: the bundled wallpaper set under wallpapers/ (the NASA and GNOME files
+# fetched, transcoded, and every thumbnail made by
+# third_party_patches/gen_camellia_wallpapers.sh; credits in
+# wallpapers/README.md and the top-level NOTICE). Keep in step with
+# wallpapers/index.ron, in its order. The PNG masters under masters/ are not
+# packaged.
+
+camellia_wallpaper_sources = [
+  "wallpapers/LICENSE",
+  "wallpapers/LICENSE-CC-BY-SA-3.0",
+  "wallpapers/LICENSE-gnome-backgrounds",
+  "wallpapers/amber-d.jpg",
+  "wallpapers/blendpills-d.jpg",
+  "wallpapers/blendpills-l.jpg",
+  "wallpapers/camellia-strips-d.jpg",
+  "wallpapers/camellia-strips-l.jpg",
+  "wallpapers/curvaturingster-d.jpg",
+  "wallpapers/curvaturingster-l.jpg",
+  "wallpapers/design-is-rounded-rectangles-d.jpg",
+  "wallpapers/design-is-rounded-rectangles-l.jpg",
+  "wallpapers/drool-l.jpg",
+  "wallpapers/glass-chip-d.jpg",
+  "wallpapers/glass-chip-l.jpg",
+  "wallpapers/index.ron",
+  "wallpapers/otherworldly_earth_nasa_ISS064-E-29444.jpg",
+  "wallpapers/phytoplankton_bloom_nasa_oli2_20240121.jpg",
+  "wallpapers/pixel-pusher-d.jpg",
+  "wallpapers/pixel-pusher-l.jpg",
+  "wallpapers/tubes-d.jpg",
+  "wallpapers/tubes-l.jpg",
+]
+
+camellia_wallpaper_thumb_sources = [
+  "wallpapers/thumbs/amber-d.jpg",
+  "wallpapers/thumbs/blendpills-d.jpg",
+  "wallpapers/thumbs/blendpills-l.jpg",
+  "wallpapers/thumbs/camellia-strips-d.jpg",
+  "wallpapers/thumbs/camellia-strips-l.jpg",
+  "wallpapers/thumbs/curvaturingster-d.jpg",
+  "wallpapers/thumbs/curvaturingster-l.jpg",
+  "wallpapers/thumbs/design-is-rounded-rectangles-d.jpg",
+  "wallpapers/thumbs/design-is-rounded-rectangles-l.jpg",
+  "wallpapers/thumbs/drool-l.jpg",
+  "wallpapers/thumbs/glass-chip-d.jpg",
+  "wallpapers/thumbs/glass-chip-l.jpg",
+  "wallpapers/thumbs/otherworldly_earth_nasa_ISS064-E-29444.jpg",
+  "wallpapers/thumbs/pair-blendpills-dark.jpg",
+  "wallpapers/thumbs/pair-camellia-dark.jpg",
+  "wallpapers/thumbs/pair-curvy-dark.jpg",
+  "wallpapers/thumbs/pair-fold-dark.jpg",
+  "wallpapers/thumbs/pair-pixel-pusher-dark.jpg",
+  "wallpapers/thumbs/pair-rounded-rectangles-dark.jpg",
+  "wallpapers/thumbs/pair-series-of-tubes-dark.jpg",
+  "wallpapers/thumbs/phytoplankton_bloom_nasa_oli2_20240121.jpg",
+  "wallpapers/thumbs/pixel-pusher-d.jpg",
+  "wallpapers/thumbs/pixel-pusher-l.jpg",
+  "wallpapers/thumbs/tubes-d.jpg",
+  "wallpapers/thumbs/tubes-l.jpg",
+]

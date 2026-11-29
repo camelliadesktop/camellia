@@ -1,0 +1,20 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// U0 phase 2: an ordinary element. Uses `data` storage and nothing else;
+// it cannot tell that the storage lives on a user volume.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/cf-probe",
+        args: [ "app" ],
+    },
+    use: [
+        {
+            storage: "data",
+            path: "/data",
+        },
+    ],
+}

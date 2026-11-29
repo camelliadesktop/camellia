@@ -1,0 +1,15 @@
+diff --git a/boards/x64/BUILD.bazel b/boards/x64/BUILD.bazel
+index 6ef03b42a18..e54b31f82c8 100644
+--- a/boards/x64/BUILD.bazel
++++ b/boards/x64/BUILD.bazel
+@@ -39,7 +39,9 @@ _COMMON_FILESYSTEMS = {
+ _COMMON_PROVIDED_FEATURES = [
+     # keep-sorted start
+     "fuchsia::bus_pci",
+-    "fuchsia::fake_battery",
++    # Camellia F3: no fake battery -- it bound on every x64 machine (FEMU,
++    # the NUC) beside acpi-battery, so a desktop reported a battery
++    # (src/camellia/documentation/f3_power.md section 3).
+     "fuchsia::fake_power_sensor",
+     "fuchsia::input",
+     "fuchsia::intel_hda",

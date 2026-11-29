@@ -1,0 +1,71 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// Camellia web_view_app — a thin element that hosts a `fuchsia.web.Frame`
+// loading a configured URL and presents it through the standard
+// `fuchsia.ui.app.ViewProvider` so workbench's tiling session can place
+// it like any other element. Pairs with src/main.rs.
+//
+// The chromium shards bake in the long list of capabilities the
+// `fuchsia.web` context process needs (network, fonts, sysmem, Flatland,
+// scheduler, etc.) — see the comments at the top of each shard.
+{
+    include: [
+        "//src/chromium/web_engine/meta/shards/context_provider_create_base.shard.cml",
+        "//src/chromium/web_engine/meta/shards/context_provider_create_with_audio.shard.cml",
+        "//src/chromium/web_engine/meta/shards/context_provider_create_with_hardware_video_decoder.shard.cml",
+        "//src/chromium/web_engine/meta/shards/context_provider_create_with_keyboard.shard.cml",
+        "//src/chromium/web_engine/meta/shards/context_provider_create_with_network.shard.cml",
+        "//src/chromium/web_engine/meta/shards/context_provider_create_with_view.shard.cml",
+        "//src/chromium/web_engine/meta/shards/context_provider_create_with_virtual_keyboard.shard.cml",
+        "//src/chromium/web_engine/meta/shards/context_provider_create_with_vulkan.shard.cml",
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_web_view_app",
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        {
+            // The Chromium engine entry point.
+            protocol: "fuchsia.web.ContextProvider",
+        },
+        {
+            protocol: [
+                "fuchsia.hardware.power.statecontrol.Admin",
+                "fuchsia.identity.account.AccountManager",
+                "fuchsia.media.AudioCore",
+                "fuchsia.net.mdns.Publisher",
+                "fuchsia.net.mdns.Subscriber",
+                "fuchsia.ui.input3.KeyEventInjector",
+            ],
+            availability: "optional",
+        },
+    ],
+    expose: [
+        {
+            // Lets the workbench session bind to launch us via
+            // `ffx session add`.
+            protocol: "fuchsia.component.Binder",
+            from: "framework",
+        },
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+    config: {
+        // URL to load on startup. Override at build time via
+        // `fuchsia_structured_config_values` (see BUILD.gn) or at runtime
+        // via `ffx component start --config 'url="..."'`.
+        url: {
+            type: "string",
+            max_size: 2048,
+        },
+    },
+}

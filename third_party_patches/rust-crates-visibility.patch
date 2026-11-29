@@ -1,0 +1,15 @@
+diff --git a/third_party/rust_crates/visibility.gni b/third_party/rust_crates/visibility.gni
+index c6d2f47ed85..0e406420808 100644
+--- a/third_party/rust_crates/visibility.gni
++++ b/third_party/rust_crates/visibility.gni
+@@ -222,6 +222,10 @@ regex_visibility = [
+   "//examples/fidl/new/key_value_store/use_generic_values/rust_next/server:*",
+   "//examples/intl/wisdom/rust/server:*",
+   "//examples/intl/wisdom/tests:*",
++  # Camellia S3.1: cosmic-files (search, rename patterns), GPL, in //src/camellia.
++  "//src/camellia/camellia_files:*",
++  # Camellia S3.6: cosmic-edit (search and replace), GPL, in //src/camellia.
++  "//src/camellia/camellia_edit:*",
+   "//src/connectivity/bluetooth/tools/bt-cli:*",
+   "//src/connectivity/lowpan/drivers/lowpan-ot-driver:*",
+   "//src/connectivity/network/tests/integration/inspect:*",

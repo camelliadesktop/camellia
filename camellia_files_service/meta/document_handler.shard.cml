@@ -1,0 +1,21 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// S2: an app that opens files with Open With. `winit_fuchsia_runtime` serves
+// `camellia.files.DocumentHandler` for every libcosmic app; this shard
+// declares and exposes it, so the app host can tell an app that opens files
+// from one that does not (`NO_HANDLER`) by its manifest, without calling it.
+// Include it only in apps whose runtime serves it. See
+// //src/camellia/documentation/s2_open_with.md §3.4.
+{
+    capabilities: [
+        { protocol: "camellia.files.DocumentHandler" },
+    ],
+    expose: [
+        {
+            protocol: "camellia.files.DocumentHandler",
+            from: "self",
+        },
+    ],
+}

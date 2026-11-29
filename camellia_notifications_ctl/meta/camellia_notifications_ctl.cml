@@ -1,0 +1,24 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// E5: the namespace `notify-ctl` runs in (see src/main.rs). Never eager; the
+// binary is what `ffx component explore --tools` launches inside it, and the
+// component's own program is the same binary with no arguments, which prints
+// usage and exits. It holds both halves of the protocol so QA can post as a
+// sender and act as the shell from one place.
+{
+    include: [ "syslog/client.shard.cml" ],
+    program: {
+        runner: "elf",
+        binary: "bin/notify-ctl",
+    },
+    use: [
+        {
+            protocol: [
+                "camellia.notifications.Notifications",
+                "camellia.notifications.Notifier",
+            ],
+        },
+    ],
+}

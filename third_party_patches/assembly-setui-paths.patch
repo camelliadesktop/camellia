@@ -1,0 +1,21 @@
+diff --git a/build/assembly/product_assembly_config_file_impl.gni b/build/assembly/product_assembly_config_file_impl.gni
+index b47f46f0eb7..1b5c7ef1bd7 100644
+--- a/build/assembly/product_assembly_config_file_impl.gni
++++ b/build/assembly/product_assembly_config_file_impl.gni
+@@ -115,6 +115,16 @@ template("product_assembly_config_file") {
+       node_path = "platform.power"
+       fields = [ "metrics_logging_config" ]
+     },
++    {
++      node_path = "platform.setui"
++      fields = [
++        "display",
++        "interface",
++        "agent",
++        "input_device_config",
++        "light_hardware_config",
++      ]
++    },
+     {
+       node_path = "product.build_info"
+       fields = [

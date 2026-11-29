@@ -1,0 +1,35 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// B36: the clipboard (documentation/b36_clipboard.md). A static session
+// child: the shell and Settings reach it as well as the user's apps. It
+// allows a call only from the focused view, while the session is active;
+// without either feed it refuses everything (both uses are required).
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_clipboard",
+    },
+    capabilities: [
+        { protocol: "camellia.clipboard.Clipboard" },
+    ],
+    use: [
+        {
+            protocol: [
+                "camellia.accounts.SessionObserver",
+                "camellia.window.FocusObserver",
+            ],
+        },
+    ],
+    expose: [
+        {
+            protocol: "camellia.clipboard.Clipboard",
+            from: "self",
+        },
+    ],
+}

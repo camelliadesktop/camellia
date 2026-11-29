@@ -1,0 +1,20 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+
+# R2: the one hanging-get state machine (E0), and a registry of connections
+# for a service whose watched value is a generation. Pure: no FIDL, no
+# executor. The window manager, the settings service and the notification
+# daemon use it.
+rustc_library("camellia_hanging_get") {
+  edition = "2024"
+  with_unit_tests = true
+  sources = [ "src/lib.rs" ]
+}
+
+fuchsia_unittest_package("camellia_hanging_get_tests") {
+  deps = [ ":camellia_hanging_get_test" ]
+}

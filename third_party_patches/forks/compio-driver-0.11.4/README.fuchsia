@@ -1,0 +1,10 @@
+Name: compio-driver
+Version: 0.11.4
+License: MIT
+Upstream: https://crates.io/crates/compio-driver
+
+Camellia (S3.1, cosmic-files' file operations): `impl AsRawFd` for `Driver`
+(src/sys/poll/mod.rs) and `Proactor` (src/lib.rs) is gated off on Fuchsia.
+The `polling` crate's Fuchsia backend is poll(2), whose `Poller` has no single
+fd to return. Nothing in compio-runtime's file I/O path uses it there.
+Blessed copy: //src/camellia/third_party_patches/forks/compio-driver-0.11.4.

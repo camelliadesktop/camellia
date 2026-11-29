@@ -1,0 +1,184 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# S3.1: the Files app, which is cosmic-files itself. Everything here links the
+# GPL-3.0 cosmic-files fork, so the binary and package are GPL-3.0 (README.md,
+# documentation/s3_file_chooser.md section 5).
+
+import("//build/components.gni")
+import("//build/licenses/license.gni")
+import("//build/rust/rustc_binary.gni")
+import("//build/rust/rustc_library.gni")
+import("//build/rust/rustc_test.gni")
+import("//src/camellia/camellia_apps/camellia_app_package.gni")
+import("//src/camellia/render/render_backend.gni")
+import("cosmic_files_sources.gni")
+
+_fork = "//src/camellia/third_party_patches/forks/cosmic_files"
+
+license("cosmic_files.license") {
+  public_package_name = "cosmic-files"
+  license_files = [ "$_fork/LICENSE" ]
+}
+
+# The fork, built by GN rather than as a crate of //third_party/rust_crates
+# (s3_file_chooser.md section 5.1). Shaped like gnaw's own targets for forks
+# (upstream code, so lints are capped), except that the sources are listed:
+# cosmic_files_sources.gni, from gen_cosmic_files_sources.sh. No cargo
+# features: every optional one is off, except that `client = true` sets
+# `fuchsia-client` (S3.6, section 4.14): `dialog::Dialog` is then a client of
+# the system file chooser, for apps that embed the dialog (cosmic-edit). The
+# unit tests are Camellia's own (src/fuchsia.rs, src/dialog/client.rs);
+# upstream's are gated off on Fuchsia.
+template("cosmic_files_library") {
+  _common = {
+    source_root = "$_fork/src/lib.rs"
+    edition = "2024"
+    sources = cosmic_files_sources
+    inputs = cosmic_files_inputs
+    disable_clippy = true
+
+    # What Cargo and build.rs would set. The i18n macros read i18n.toml and the
+    # `i18n/` folder relative to the manifest directory, at compile time
+    # (rust-embed embeds in debug builds through the tree's `debug-embed`).
+    # Paths are relative to the build directory, as gnaw's are.
+    rustenv = [
+      "CARGO_MANIFEST_DIR=../../src/camellia/third_party_patches/forks/cosmic_files",
+      "CARGO_PKG_NAME=cosmic-files",
+      "CARGO_PKG_VERSION=1.11.0",
+    ]
+    rustflags = [ "--cap-lints=allow" ]
+    if (invoker.client) {
+      rustflags += [ "--cfg=feature=\"fuchsia-client\"" ]
+    }
+
+    deps = [
+      # S4: the app library (Open With's apps, types and defaults) and a
+      # file's type by name and content. BSD; pure, no runtime.
+      "//src/camellia/camellia_apps:schema",
+      "//src/camellia/camellia_mime",
+
+      # W5: every consumer (Files, the file chooser, the Text Editor) is
+      # cpu+gpu, so the fork is built against that libcosmic only.
+      "//src/camellia/render:libcosmic_cpu_gpu",
+      "//third_party/rust_crates:anyhow",
+      "//third_party/rust_crates:atomic_float",
+      "//third_party/rust_crates:bstr",
+      "//third_party/rust_crates:compio",
+      "//third_party/rust_crates:dirs",
+      "//third_party/rust_crates:filetime",
+      "//third_party/rust_crates:flate2",
+      "//third_party/rust_crates:glob",
+      "//third_party/rust_crates:i18n-embed",
+      "//third_party/rust_crates:i18n-embed-fl",
+      "//third_party/rust_crates:icu",
+      "//third_party/rust_crates:ignore",
+      "//third_party/rust_crates:image",
+      "//third_party/rust_crates:jiff",
+      "//third_party/rust_crates:jiff-icu",
+      "//third_party/rust_crates:libc",
+      "//third_party/rust_crates:log",
+      "//third_party/rust_crates:md-5-0.10",
+      "//third_party/rust_crates:mime_guess",
+      "//third_party/rust_crates:notify-debouncer-full",
+      "//third_party/rust_crates:num_cpus",
+      "//third_party/rust_crates:num_enum",
+      "//third_party/rust_crates:ordermap",
+      "//third_party/rust_crates:paste",
+      "//third_party/rust_crates:png",
+      "//third_party/rust_crates:recently-used-xbel",
+      "//third_party/rust_crates:regex",
+      "//third_party/rust_crates:rust-embed",
+      "//third_party/rust_crates:rustc-hash",
+      "//third_party/rust_crates:serde",
+      "//third_party/rust_crates:sha2-0.10",
+      "//third_party/rust_crates:shlex",
+      "//third_party/rust_crates:slotmap",
+      "//third_party/rust_crates:tar",
+      "//third_party/rust_crates:tempfile",
+      "//third_party/rust_crates:thiserror",
+      "//third_party/rust_crates:tokio",
+      "//third_party/rust_crates:tracing",
+      "//third_party/rust_crates:tracing-subscriber",
+      "//third_party/rust_crates:trash",
+      "//third_party/rust_crates:url",
+      "//third_party/rust_crates:walkdir",
+      "//third_party/rust_crates:zip",
+    ]
+
+    applicable_licenses = [ ":cosmic_files.license" ]
+  }
+
+  rustc_library(target_name) {
+    crate_name = "cosmic_files"
+    configs -= [ "//build/config/rust:2018_idioms" ]
+    forward_variables_from(_common, "*")
+    visibility = [ "//src/camellia/*" ]
+  }
+
+  # Not `with_unit_tests`: both builds' tests would be `cosmic_files_lib_test`.
+  rustc_test("${target_name}_test") {
+    output_name = "${target_name}_lib_test"
+    configs -= [ "//build/config/rust:2018_idioms" ]
+    forward_variables_from(_common, "*")
+  }
+}
+
+cosmic_files_library("cosmic_files") {
+  client = false
+}
+
+cosmic_files_library("cosmic_files_client") {
+  client = true
+}
+
+fuchsia_unittest_package("cosmic_files_tests") {
+  deps = [ ":cosmic_files_test" ]
+}
+
+fuchsia_unittest_package("cosmic_files_client_tests") {
+  deps = [ ":cosmic_files_client_test" ]
+}
+
+rustc_binary("bin") {
+  # W5: never the cpu stack as well (render_backend.gni).
+  assert_no_deps = camellia_cpu_stack_targets
+  output_name = "camellia_files"
+  edition = "2024"
+  source_root = "src/main.rs"
+  sources = [ "src/main.rs" ]
+  deps = [
+    # W5 (documentation/w0_w3a_wgpu_backend.md §13): cpu+gpu -- the GPU
+    # first, tiny-skia if no Vulkan device can be opened at start. The binary
+    # itself names only the runtime; libcosmic comes with the fork.
+    ":cosmic_files",
+    "//src/camellia/winit_fuchsia_runtime:winit_fuchsia_runtime_cpu_gpu",
+
+    # The schema the fork uses too (one `camellia_apps` in the binary).
+    "//sdk/rust/zx",
+    "//src/camellia/camellia_apps:schema",
+    "//src/camellia/fidl/camellia.files:camellia.files_rust",
+    "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:log",
+  ]
+  applicable_licenses = [ ":cosmic_files.license" ]
+}
+
+fuchsia_component("component") {
+  component_name = "camellia_files"
+  manifest = "meta/camellia_files.cml"
+  deps = [ ":bin" ]
+}
+
+camellia_app_package("camellia_files") {
+  # P0/P1: a cache package in Camellia's repository, with its metadata and
+  # icon (data/app.ron, data/icon.svg; documentation/p1_app_metadata.md).
+  app_metadata = "app.ron"
+  app_icon = "icon.svg"
+  deps = [ ":component" ]
+}

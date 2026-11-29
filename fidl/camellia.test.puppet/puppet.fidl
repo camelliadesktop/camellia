@@ -1,0 +1,78 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+/// T5a: commands for the test puppet (`camellia_test_puppet`).
+///
+/// The puppet cannot serve a protocol of its own -- the client runtime owns
+/// its outgoing directory -- so it is the **client** here: it asks the test
+/// for its next command with a hanging get and applies it the way a real
+/// application would. What happened is reported in its Inspect tree
+/// (`root/puppet`), never in a reply, so a test waits on the same facts
+/// whether a change came from a command or from input.
+///
+/// Test-only; nothing in the product uses it.
+library camellia.test.puppet;
+
+/// A window state to ask the window manager for.
+type State = strict enum {
+    NORMAL = 1;
+    MAXIMIZED = 2;
+    MINIMIZED = 3;
+    FULLSCREEN = 4;
+};
+
+/// A popup, anchored inside the puppet's main window.
+type Popup = struct {
+    /// The anchor point, in the main window's logical pixels. The popup
+    /// grows down and to the right from it.
+    x uint32;
+    y uint32;
+    width uint32;
+    height uint32;
+    /// Destroy the popup on its first button press: the "dismissed
+    /// mid-press" shape, whose release must not reach the window under it.
+    close_on_press bool;
+};
+
+type Command = flexible union {
+    /// Set the main window's title (C1b's path).
+    1: set_title string:512;
+    /// Ask for a window state (C6c's request path).
+    2: set_state State;
+    /// Open a popup (A8 phase 3). One at a time.
+    3: open_popup Popup;
+    /// Close the popup, if one is open.
+    4: close_popup struct {};
+    /// S3.3: open a transient window (a modal dialog) of the main window, at
+    /// this preferred size. One at a time.
+    5: open_transient struct {
+        width uint32;
+        height uint32;
+    };
+    /// Close the transient, if one is open.
+    6: close_transient struct {};
+    /// End the process at once, without closing a window first: what an
+    /// app that quits on its own, or crashes, looks like to the WM.
+    7: exit struct {};
+    /// S3.4: ask the system file chooser for a file. Since S3.5 through
+    /// libcosmic's `cosmic::dialog::file_chooser`, as an app does; the
+    /// puppet's `/documents` holds `hello.txt`. The answer is published as
+    /// `root/chooser/answer` (the URL, as "file:///documents/hello.txt", or
+    /// the error), and what the puppet then read from it (after writing it,
+    /// for a save) as `root/chooser/contents`.
+    8: open_chooser struct {
+        /// `Save` with `name` suggested, rather than `Open`.
+        save bool;
+        name string:255;
+    };
+};
+
+@discoverable
+closed protocol Controller {
+    /// The next command, when the test sends one. Hanging get: call again
+    /// after each answer.
+    strict Next() -> (struct {
+        command Command;
+    });
+};

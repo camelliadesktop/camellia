@@ -1,0 +1,168 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# C12: the scale matrix. Every scene runs in every variant -- each `theme`
+# at each of `scales` -- with a session restart per variant (the scale is
+# startup-only). Design: documentation/c12_scale_matrix_goldens.md.
+#
+# A scene takes its staging (apps, config, notifications, WM verbs) from a
+# base scenario in scenarios.toml and has its own marks and crops. Every crop
+# is **anchored** -- `at` a marked window or "display", at a `corner` -- and
+# its `rect` is in design units relative to that point, scaled by the
+# variant's scale, so one definition serves every variant. Goldens:
+# goldens/matrix/<variant>/<scene>/.
+#
+#   golden_test.py --matrix --reset              # everything
+#   golden_test.py --matrix --variant light-1.35 ssd --probe
+
+scales = [1.0, 1.35, 2.0]
+
+[[theme]]
+name = "dark"
+dark = "camellia-dark"
+light = "camellia-light"
+prefer_dark = true
+
+[[theme]]
+name = "light"
+dark = "camellia-dark"
+light = "camellia-light"
+prefer_dark = false
+
+# One server-decorated window: corners (the 1 px ring, 10 px radius),
+# controls (pill-chip metrics, glyphs) and the title.
+[scene.ssd]
+base = "floating_ssd"
+steps = [{ mark = { as = "w", app = "org.camelliadesktop.HelloWorld" } }]
+
+  [[scene.ssd.crop]]
+  name = "corner_top_left"
+  at = "w"
+  rect = [-12, -12, 44, 44]
+
+  [[scene.ssd.crop]]
+  name = "controls"
+  at = "w"
+  corner = "top-right"
+  rect = [-136, 0, 136, 48]
+
+  [[scene.ssd.crop]]
+  name = "title"
+  at = "w"
+  corner = "top"
+  rect = [-100, 0, 200, 48]
+
+  [[scene.ssd.crop]]
+  name = "corner_bottom_right"
+  at = "w"
+  corner = "bottom-right"
+  rect = [-32, -32, 64, 64]
+
+  # C21: the display's own corners, rounded and black in both modes.
+  [[scene.ssd.crop]]
+  name = "display_top_left"
+  at = "display"
+  rect = [0, 0, 24, 24]
+
+  [[scene.ssd.crop]]
+  name = "display_bottom_right"
+  at = "display"
+  corner = "bottom-right"
+  rect = [-24, -24, 24, 24]
+
+# One client-decorated window: its corner and libcosmic's header, which since
+# C11 sits exactly where the WM's would.
+[scene.csd]
+base = "floating_csd"
+steps = [{ mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } }]
+
+  [[scene.csd.crop]]
+  name = "corner_top_left"
+  at = "w"
+  rect = [-12, -12, 44, 44]
+
+  [[scene.csd.crop]]
+  name = "header"
+  at = "w"
+  rect = [0, 0, 400, 48]
+
+# A focused CSD window over an unfocused SSD one: the accent ring against
+# the divider hairline, and the unfocused title grey.
+[scene.focus_pair]
+base = "focus_pair"
+steps = [
+  { mark = { as = "back", app = "org.camelliadesktop.HelloWorld" } },
+  { mark = { as = "front", app = "org.camelliadesktop.CosmicHello" } },
+]
+
+  [[scene.focus_pair.crop]]
+  name = "focused_ring"
+  at = "front"
+  rect = [-12, -12, 44, 44]
+
+  [[scene.focus_pair.crop]]
+  name = "unfocused_controls"
+  at = "back"
+  corner = "top-right"
+  rect = [-136, 0, 136, 48]
+
+# A hovered close button: C8's chip, a pill since C11.
+[scene.control_hover]
+base = "control_hover"
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.HelloWorld" } },
+  { move = [-24, 24], at = "w", corner = "top-right" },
+  { value = { path = "render/chips_lit", equals = 1 } },
+]
+
+  [[scene.control_hover.crop]]
+  name = "controls"
+  at = "w"
+  corner = "top-right"
+  rect = [-136, 0, 136, 48]
+
+# A notification under the panel: the card, translucent since C17, and its
+# close button (whole since the E5 fix).
+[scene.toast]
+base = "toast"
+
+  [[scene.toast.crop]]
+  name = "card"
+  at = "display"
+  corner = "top-right"
+  rect = [-404, 36, 400, 172]
+
+# The launcher, centred: its search field and first rows. The field is two
+# crops either side of the caret, which blinks forever (A11), as in the base
+# scenario.
+[scene.launcher]
+base = "launcher"
+
+  [[scene.launcher.crop]]
+  name = "field_left"
+  at = "display"
+  corner = "center"
+  rect = [-248, -268, 60, 64]
+
+  [[scene.launcher.crop]]
+  name = "field_right"
+  at = "display"
+  corner = "center"
+  rect = [-170, -268, 418, 64]
+
+  [[scene.launcher.crop]]
+  name = "rows"
+  at = "display"
+  corner = "center"
+  rect = [-248, -204, 496, 156]
+
+# The dock's pill at the bottom edge.
+[scene.dock]
+base = "dock"
+
+  [[scene.dock.crop]]
+  name = "pill"
+  at = "display"
+  corner = "bottom"
+  rect = [-190, -104, 380, 104]

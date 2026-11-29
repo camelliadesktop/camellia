@@ -1,0 +1,102 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# T4: hermetic end-to-end tests. Each case builds its own realm -- the
+# platform's test UI stack (Scenic, scene_manager, the input pipeline and
+# input synthesis), the real `camellia_wm`, and what the case needs -- so it
+# runs under `fx test` with no session, no host and no state left behind.
+# Design: documentation/t4_t5_hermetic_e2e.md.
+
+import("//build/components.gni")
+import("//build/rust/rustc_test.gni")
+import("//src/lib/vulkan/vulkan.gni")
+
+rustc_test("bin") {
+  edition = "2024"
+  output_name = "camellia_e2e_tests"
+  source_root = "src/main.rs"
+
+  # `store.rs` is the settings provider's pure merge, shared so a realm's
+  # configuration is built exactly as the provider builds one.
+  sources = [
+    "../camellia_settings/src/store.rs",
+    "src/chooser.rs",
+    "src/dialogs.rs",
+    "src/helpers.rs",
+    "src/main.rs",
+    "src/popups.rs",
+    "src/realm.rs",
+    "src/windows.rs",
+  ]
+  inputs = [ "../camellia_settings/data/defaults.ron" ]
+  deps = [
+    "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+    "//sdk/fidl/fuchsia.ui.app:fuchsia.ui.app_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
+    "//src/camellia/fidl/camellia.test.puppet:camellia.test.puppet_rust",
+    "//src/camellia/fidl/camellia.window:camellia.window_rust",
+    "//src/lib/ui/fuchsia-scenic",
+    "//third_party/rust_crates:ron",
+
+    # store.rs's own unit tests come along with it, and run here too.
+    "//sdk/fidl/fuchsia.element:fuchsia.element_rust",
+    "//sdk/fidl/fuchsia.input:fuchsia.input_rust",
+    "//sdk/fidl/fuchsia.scheduler:fuchsia.scheduler_rust",
+    "//sdk/fidl/fuchsia.session.scene:fuchsia.session.scene_rust",
+    "//sdk/fidl/fuchsia.sys2:fuchsia.sys2_rust",
+    "//sdk/fidl/fuchsia.sysmem:fuchsia.sysmem_rust",
+    "//sdk/fidl/fuchsia.sysmem2:fuchsia.sysmem2_rust",
+    "//sdk/fidl/fuchsia.tracing.provider:fuchsia.tracing.provider_rust",
+    "//sdk/fidl/fuchsia.ui.composition:fuchsia.ui.composition_rust",
+    "//sdk/fidl/fuchsia.ui.focus:fuchsia.ui.focus_rust",
+    "//sdk/fidl/fuchsia.ui.input3:fuchsia.ui.input3_rust",
+    "//sdk/fidl/fuchsia.ui.pointerinjector:fuchsia.ui.pointerinjector_rust",
+    "//sdk/fidl/fuchsia.ui.test.input:fuchsia.ui.test.input_rust",
+    "//sdk/fidl/fuchsia.ui.test.scene:fuchsia.ui.test.scene_rust",
+    "//sdk/fidl/fuchsia.vulkan.loader:fuchsia.vulkan.loader_rust",
+    "//src/lib/diagnostics/reader/rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-component-test",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:serde",
+  ]
+}
+
+fuchsia_test_component("component") {
+  component_name = "camellia_e2e_tests"
+  manifest = "meta/camellia_e2e_tests.cml"
+  deps = [ ":bin" ]
+
+  # sysmem and the Vulkan loader for the realm's Scenic.
+  test_type = "system"
+}
+
+fuchsia_test_package("camellia_e2e_tests") {
+  test_components = [ ":component" ]
+
+  # Each realm launches these by subpackage URL, so the test resolves exactly
+  # the builds it was packaged with -- never whatever the device has in base.
+  subpackages = [
+    "//src/camellia/camellia_file_chooser",
+    "//src/camellia/camellia_icons:camellia_icons_pkg",
+    "//src/camellia/camellia_test_puppet",
+    "//src/camellia/camellia_wm:camellia_wm_pkg",
+    "//src/ui/testing/test_ui_stack:flatland-scene-manager-test-ui-stack",
+  ]
+  test_specs = {
+    log_settings = {
+      # The WM logs WARN on paths a test realm legitimately lacks (no fonts
+      # provider, no element manager); a test fails on its assertions, not on
+      # those.
+      max_severity = "ERROR"
+    }
+    environments = vulkan_envs
+  }
+}

@@ -1,0 +1,240 @@
+# Copyright 2026 The Fuchsia Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+import("//build/components.gni")
+
+config("no_conversion") {
+  cflags = [ "-Wno-conversion" ]
+}
+
+group("tests") {
+  testonly = true
+  deps = [ ":camellia-media-player_tests" ]
+}
+
+fuchsia_component("camellia-media-player_component") {
+  manifest = "meta/camellia-media-player.cml"
+  component_name = "camellia-media-player"
+  deps = [ ":camellia-media-player_bin" ]
+}
+
+fuchsia_component("camellia-media-player_isolate") {
+  manifest = "meta/camellia-media-player_isolate.cml"
+  component_name = "camellia-media-player_isolate"
+  deps = [ ":camellia-media-player_bin" ]
+}
+
+fuchsia_package("camellia-media-player") {
+  deps = [
+    ":camellia-media-player_component",
+    ":camellia-media-player_isolate",
+  ]
+}
+
+source_set("camellia-media-player_lib") {
+  sources = [
+    "audio_consumer_impl.cc",
+    "audio_consumer_impl.h",
+    "player_impl.cc",
+    "player_impl.h",
+    "source_impl.cc",
+    "source_impl.h",
+  ]
+  deps = [
+    "//sdk/fidl/fuchsia.media:fuchsia.media_hlcpp",
+    "//sdk/fidl/fuchsia.media.playback:fuchsia.media.playback_hlcpp",
+    "//sdk/fidl/fuchsia.sysmem2:fuchsia.sysmem2_hlcpp",
+    "//sdk/fidl/fuchsia.ui.composition:fuchsia.ui.composition_hlcpp",
+    "//sdk/fidl/fuchsia.ui.views:fuchsia.ui.views_hlcpp",
+    "//sdk/lib/async-loop:async-loop-cpp",
+    "//sdk/lib/async-loop:async-loop-default",
+    "//sdk/lib/media/cpp",
+    "//sdk/lib/sys/cpp",
+    "//sdk/lib/syslog/cpp",
+    "//sdk/lib/vfs/cpp",
+    "//src/camellia/camellia-media-player/core",
+    "//src/camellia/camellia-media-player/demux",
+    "//src/camellia/camellia-media-player/fidl",
+    "//src/camellia/camellia-media-player/graph",
+    "//src/camellia/camellia-media-player/graph_create",
+    "//src/camellia/camellia-media-player/process",
+    "//src/camellia/camellia-media-player/render",
+    "//src/camellia/camellia-media-player/util",
+    "//src/camellia/fidl/camellia.media.playback:camellia.media.playback_hlcpp",
+    "//src/lib/fsl",
+    "//zircon/system/ulib/trace-provider",
+  ]
+
+  # TODO(https://fxbug.dev/58162): delete the below and fix compiler warnings
+  configs += [ ":no_conversion" ]
+}
+
+executable("camellia-media-player_bin") {
+  output_name = "camellia-media-player"
+  sources = [ "main.cc" ]
+  deps = [
+    ":camellia-media-player_lib",
+    "//sdk/fidl/fuchsia.component:fuchsia.component_hlcpp",
+    "//sdk/fidl/fuchsia.media:fuchsia.media_hlcpp",
+    "//sdk/fidl/fuchsia.media.playback:fuchsia.media.playback_hlcpp",
+    "//sdk/fidl/fuchsia.sysmem2:fuchsia.sysmem2_hlcpp",
+    "//sdk/fidl/fuchsia.ui.composition:fuchsia.ui.composition_hlcpp",
+    "//sdk/fidl/fuchsia.ui.views:fuchsia.ui.views_hlcpp",
+    "//sdk/lib/async-loop:async-loop-cpp",
+    "//sdk/lib/async-loop:async-loop-default",
+    "//sdk/lib/media/cpp",
+    "//sdk/lib/sys/cpp",
+    "//sdk/lib/syslog/cpp",
+    "//sdk/lib/vfs/cpp",
+    "//src/camellia/camellia-media-player/core",
+    "//src/camellia/camellia-media-player/demux",
+    "//src/camellia/camellia-media-player/fidl",
+    "//src/camellia/camellia-media-player/graph",
+    "//src/camellia/camellia-media-player/graph_create",
+    "//src/camellia/camellia-media-player/process",
+    "//src/camellia/camellia-media-player/render",
+    "//src/camellia/camellia-media-player/util",
+    "//src/camellia/fidl/camellia.media.playback:camellia.media.playback_hlcpp",
+    "//src/lib/fsl",
+    "//zircon/system/ulib/trace-provider",
+  ]
+
+  # TODO(fxb/58162): delete the below and fix compiler warnings
+  configs += [ ":no_conversion" ]
+}
+
+executable("camellia-media-player_tests_bin") {
+  output_name = "camellia-media-player_tests"
+  testonly = true
+  sources = [
+    "test/audio_consumer_tests.cc",
+    "test/command_queue.cc",
+    "test/command_queue.h",
+    "test/fakes/fake_audio.h",
+    "test/fakes/fake_audio_renderer.cc",
+    "test/fakes/fake_audio_renderer.h",
+    "test/fakes/fake_flatland.cc",
+    "test/fakes/fake_flatland.h",
+    "test/fakes/fake_sysmem.cc",
+    "test/fakes/fake_sysmem.h",
+    "test/fakes/fake_wav_reader.cc",
+    "test/fakes/fake_wav_reader.h",
+    "test/fakes/formatting.cc",
+    "test/fakes/formatting.h",
+    "test/fakes/packet_info.cc",
+    "test/fakes/packet_info.h",
+    "test/mediaplayer_tests.cc",
+    "test/sink_feeder.cc",
+    "test/sink_feeder.h",
+  ]
+  deps = [
+    "//sdk/fidl/fuchsia.images2:fuchsia.images2_hlcpp",
+    "//sdk/fidl/fuchsia.media.playback:fuchsia.media.playback_hlcpp",
+    "//sdk/fidl/fuchsia.sysmem2:fuchsia.sysmem2_hlcpp",
+    "//sdk/fidl/fuchsia.ui.composition:fuchsia.ui.composition_hlcpp",
+    "//sdk/fidl/fuchsia.ui.views:fuchsia.ui.views_hlcpp",
+    "//sdk/lib/async-loop:async-loop-cpp",
+    "//sdk/lib/async-loop:async-loop-default",
+    "//sdk/lib/fidl/cpp:hlcpp_conversion",
+    "//sdk/lib/sys/component/cpp/testing:cpp",
+    "//sdk/lib/syslog/cpp",
+    "//sdk/lib/vfs/cpp",
+    "//src/camellia/camellia-media-player:camellia-media-player_lib",
+    "//src/camellia/camellia-media-player/graph",
+    "//src/camellia/fidl/camellia.media.playback:camellia.media.playback_hlcpp",
+    "//src/lib/fsl",
+    "//src/lib/fxl/test:gtest_main",
+    "//src/lib/testing/loop_fixture",
+    "//src/ui/input/lib/hid",
+    "//zircon/system/ulib/fzl",
+    "//zircon/system/ulib/sysmem-version",
+    "//zircon/system/ulib/zx",
+  ]
+
+  # TODO(https://fxbug.dev/58162): delete the below and fix compiler warnings
+  configs += [ ":no_conversion" ]
+}
+
+resource("mp4_resource") {
+  sources = [ "//prebuilt/test_data/media/third_party/chromium_media_test_data/bear-1280x720.mp4" ]
+  outputs = [ "data/media_test_data/bear.mp4" ]
+}
+
+resource("webm_resource") {
+  sources = [ "//prebuilt/test_data/media/third_party/chromium_media_test_data/sfx-opus-441.webm" ]
+  outputs = [ "data/media_test_data/sfx-opus-441.webm" ]
+}
+
+# Synthetic clips in each decoded pixel layout, plus two the player must refuse
+# cleanly. See
+# test/data/make_test_clips.sh.
+resource("format_clips") {
+  sources = [
+    "test/data/h264_high10_yuv420p10.mp4",
+    "test/data/h264_high422_yuv422p.mp4",
+    "test/data/h264_rgb.mp4",
+    "test/data/hevc_yuv420p.mp4",
+    "test/data/vp9_profile1_yuv444p.webm",
+    "test/data/vp9_profile2_yuv420p10.webm",
+    "test/data/vp9_profile3_yuv444p12.webm",
+  ]
+  outputs = [ "data/media_test_data/formats/{{source_file_part}}" ]
+}
+
+fuchsia_component("camellia-media-player_tests_component") {
+  testonly = true
+  manifest = "meta/camellia-media-player_tests.cml"
+  deps = [ ":camellia-media-player_tests_bin" ]
+}
+
+fuchsia_unittest_component("core") {
+  deps = [ "//src/camellia/camellia-media-player/core:tests" ]
+}
+
+fuchsia_unittest_component("demux") {
+  deps = [ "//src/camellia/camellia-media-player/demux:tests" ]
+}
+
+fuchsia_unittest_component("ffmpeg") {
+  deps = [ "//src/camellia/camellia-media-player/ffmpeg:tests" ]
+}
+
+fuchsia_unittest_component("fidl") {
+  deps = [ "//src/camellia/camellia-media-player/fidl:tests" ]
+}
+
+fuchsia_unittest_component("graph") {
+  deps = [ "//src/camellia/camellia-media-player/graph:tests" ]
+}
+
+fuchsia_unittest_component("util") {
+  deps = [ "//src/camellia/camellia-media-player/util:tests" ]
+}
+
+fuchsia_test_package("camellia-media-player_tests") {
+  test_components = [
+    ":core",
+    ":demux",
+    ":fidl",
+    ":ffmpeg",
+    ":graph",
+    ":util",
+  ]
+
+  if (!is_asan) {
+    test_components += [ ":camellia-media-player_tests_component" ]
+  }
+  subpackages = [ "//src/media/codec:codec_factory_for_test" ]
+  deps = [
+    ":camellia-media-player_component",
+    ":camellia-media-player_isolate",
+    ":format_clips",
+    ":mp4_resource",
+    ":webm_resource",
+  ]
+  test_specs = {
+    log_settings = {
+      max_severity = "FATAL"
+    }
+  }
+}

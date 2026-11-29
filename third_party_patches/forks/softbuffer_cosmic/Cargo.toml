@@ -1,0 +1,36 @@
+# Camellia: trimmed to a Fuchsia-only manifest. Upstream softbuffer declares
+# x11/wayland/kms/windows/macos/wasm/redox backends as target-gated deps, and
+# Fuchsia's Bazel crate_universe resolves ALL targets for the lock (the Windows
+# backend's windows-sys feature set conflicts with the tree's). Camellia only ever
+# compiles softbuffer for Fuchsia (via iced_tiny_skia), where presentation goes
+# through src/fuchsia.rs. The backend FEATURE NAMES are kept as empty no-op stubs
+# so consumers (iced_tiny_skia) that reference `softbuffer/x11` etc. still resolve.
+[package]
+name = "softbuffer"
+version = "0.4.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Cross-platform software buffer"
+documentation = "https://docs.rs/softbuffer"
+readme = "README.md"
+repository = "https://github.com/rust-windowing/softbuffer"
+keywords = ["framebuffer", "windowing"]
+categories = ["game-development", "graphics", "gui", "multimedia", "rendering"]
+exclude = ["examples"]
+rust-version = "1.65.0"
+
+[features]
+default = []
+# Camellia: no-op stubs (real backends removed; Fuchsia uses src/fuchsia.rs).
+kms = []
+wayland = []
+wayland-dlopen = []
+x11 = []
+x11-dlopen = []
+
+[dependencies]
+log = "0.4.17"
+raw_window_handle = { package = "raw-window-handle", version = "0.6", features = ["std"] }
+
+[build-dependencies]
+cfg_aliases = "0.2.0"

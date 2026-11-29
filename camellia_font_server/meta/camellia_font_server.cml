@@ -1,0 +1,50 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// K4a: Camellia's font server. A static, eager session child: its own package
+// (the bundled collection), logging, Inspect and (K4d) `/data` for installed
+// fonts. Serves the platform's two font protocols, which every Camellia client
+// gets from here instead of from core/font_provider, and the privileged
+// `camellia.fonts.Manager`.
+{
+    include: [
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_font_server",
+    },
+    capabilities: [
+        {
+            protocol: [
+                "camellia.fonts.Manager",
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+        },
+    ],
+    use: [
+        // K4d, U6: installed fonts are the logged-in account's, in
+        // `state/system/fonts` on its volume, opened at each login. Optional:
+        // without accounts (a test realm) there are no installed fonts.
+        {
+            protocol: [
+                "camellia.accounts.SessionObserver",
+                "camellia.accounts.UserState",
+            ],
+            availability: "optional",
+        },
+    ],
+    expose: [
+        {
+            protocol: [
+                "camellia.fonts.Manager",
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            from: "self",
+        },
+    ],
+}

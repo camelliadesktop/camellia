@@ -1,0 +1,15 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+import("//build/fidl/fidl.gni")
+
+# T5a: test-only. The puppet (//src/camellia/camellia_test_puppet) pulls its
+# commands from a test over this protocol; nothing in the product uses it.
+fidl("camellia.test.puppet") {
+  testonly = true
+  sources = [ "puppet.fidl" ]
+  excluded_checks = [
+    "wrong-prefix-for-platform-source-library",
+    "invalid-copyright-for-platform-source-library",
+  ]
+}

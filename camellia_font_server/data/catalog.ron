@@ -1,0 +1,199 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// K4a: hints for the Camellia font collection. Names are the family names
+// the files carry (name ID 16, else 1), which is what fontdb registers and so
+// what every client sees. Generic families and languages follow the
+// platform's catalog (prebuilt/third_party/fonts/fuchsia.font_catalog.json),
+// with Tinos corrected to serif. The camellia_font_server_tests integration
+// test fails if any name here is not in the served collection.
+(
+    // K6: Camellia's interface family.
+    default_sans: "IBM Plex Sans",
+
+    // Listed first by ListTypefaces and the font picker, in this order.
+    starred: [
+        "IBM Plex Sans",
+        "Noto Sans",
+        "Inter Variable",
+        "JetBrains Mono",
+        "IBM Plex Mono",
+    ],
+
+    families: [
+        // Latin, Greek, Cyrillic.
+        (name: "Roboto", generic: Some(SansSerif)),
+        (name: "Roboto Condensed", generic: Some(SansSerif)),
+        (name: "Roboto Slab", generic: Some(Serif)),
+        (name: "Roboto Mono", generic: Some(Monospace)),
+        (name: "Noto Sans", generic: Some(SansSerif)),
+        (name: "Arimo", aliases: ["Arial"], generic: Some(SansSerif), fallback: false),
+        (name: "Tinos", aliases: ["Times New Roman"], generic: Some(Serif), fallback: false),
+        (name: "Cousine", aliases: ["Courier New"], generic: Some(Monospace), fallback: false),
+
+        // K4e: the faces libcosmic and iced used to embed in every application
+        // binary -- libcosmic's default interface and monospace families, and
+        // iced_fuchsia's default font -- served once from here instead. Out of
+        // code-point fallback, so moving them changed no fallback order.
+        (name: "Open Sans", generic: Some(SansSerif), fallback: false),
+        (name: "Noto Sans Mono", generic: Some(Monospace), fallback: false),
+        (name: "Fira Sans", generic: Some(SansSerif), fallback: false),
+
+        // K6: the UI font candidates, starred. Out of code-point fallback,
+        // so adding them changes no other text.
+        // K6c: Inter's variable build (wght 100-900, opsz 14-32), which
+        // its files name "Inter Variable" so it can coexist with the static
+        // build; "Inter" resolves to it here.
+        (name: "Inter Variable", aliases: ["Inter"], generic: Some(SansSerif), fallback: false),
+        (name: "IBM Plex Sans", generic: Some(SansSerif), fallback: false),
+        (name: "IBM Plex Mono", generic: Some(Monospace), fallback: false),
+
+        // K7a: the default library (documentation/k7_font_library.md). Out
+        // of code-point fallback like every K6 family. JetBrains Mono is
+        // Camellia's default monospace.
+        (name: "JetBrains Mono", generic: Some(Monospace), fallback: false),
+        (name: "Fira Code", generic: Some(Monospace), fallback: false),
+        (name: "Source Code Pro", generic: Some(Monospace), fallback: false),
+        (name: "Cascadia Code", generic: Some(Monospace), fallback: false),
+        (name: "Source Sans 3", generic: Some(SansSerif), fallback: false),
+        (name: "Lato", generic: Some(SansSerif), fallback: false),
+        (name: "Cantarell", generic: Some(SansSerif), fallback: false),
+        (name: "IBM Plex Serif", generic: Some(Serif), fallback: false),
+        (name: "Noto Serif", generic: Some(Serif), fallback: false),
+        (name: "Source Serif 4", generic: Some(Serif), fallback: false),
+        (name: "Literata", generic: Some(Serif), fallback: false),
+
+        // K6a: IBM Plex's designs for other scripts. Clients reach them
+        // through camellia_fonts::companions (first in cosmic-text's script
+        // fallback while the interface font is IBM Plex Sans), never through
+        // this server's own code-point fallback, so nothing else changes.
+        (name: "IBM Plex Sans Arabic", generic: Some(SansSerif), fallback: false),
+        (name: "IBM Plex Sans Hebrew", generic: Some(SansSerif), fallback: false),
+        (name: "IBM Plex Sans Devanagari", generic: Some(SansSerif), fallback: false),
+        (name: "IBM Plex Sans Thai", generic: Some(SansSerif), fallback: false),
+        (name: "IBM Plex Sans JP", generic: Some(SansSerif), fallback: false),
+        (name: "IBM Plex Sans KR", generic: Some(SansSerif), fallback: false),
+        (name: "IBM Plex Sans SC", generic: Some(SansSerif), fallback: false),
+        (name: "IBM Plex Sans TC", generic: Some(SansSerif), fallback: false),
+
+        // Symbols and emoji. Material Icons maps Private Use code points to
+        // pictures, so it must never answer a code-point fallback.
+        // K8: `preview` is the sample a font picker draws a family in, for
+        // families whose scripts give no sensible one.
+        (name: "Noto Color Emoji", generic: Some(Emoji), preview: Some("😀🎉🌍🚀❤️🌺")),
+        (name: "Noto Sans Symbols", aliases: ["Noto Sans Symbol"], generic: Some(SansSerif)),
+        (name: "Noto Sans Symbols2", generic: Some(SansSerif)),
+        (name: "Material Icons", aliases: ["Material Design Icons", "Material Design"], fallback: false,
+         preview: Some("home search settings favorite folder mail")),
+
+        // Scripts. The aliases are the names cosmic-text's unix fallback list
+        // asks for (cosmic-text-0.19.0/src/font/fallback/unix.rs); without
+        // them these resolve only through its slow last-resort stage (K4 §5).
+        (name: "Noto Naskh Arabic UI", aliases: ["Noto Sans Arabic", "Noto Naskh UI"], generic: Some(SansSerif), languages: ["ar"]),
+        (name: "Noto Sans Armenian", generic: Some(SansSerif), languages: ["hy"]),
+        (name: "Noto Sans Bengali UI", aliases: ["Noto Sans Bengali"], generic: Some(SansSerif), languages: ["bn"]),
+        (name: "Noto Sans Devanagari UI", aliases: ["Noto Sans Devanagari"], generic: Some(SansSerif), languages: ["hi", "mr", "ne"]),
+        (name: "Noto Sans Ethiopic", generic: Some(SansSerif), languages: ["am", "ti"]),
+        (name: "Noto Sans Georgian", generic: Some(SansSerif), languages: ["ka"]),
+        (name: "Noto Sans Gujarati UI", aliases: ["Noto Sans Gujarati"], generic: Some(SansSerif), languages: ["gu"]),
+        (name: "Noto Sans Hebrew", generic: Some(SansSerif), languages: ["he", "yi"]),
+        (name: "Noto Sans Kannada", generic: Some(SansSerif), languages: ["kn"]),
+        (name: "Noto Sans Khmer", generic: Some(SansSerif), languages: ["km"]),
+        (name: "Noto Sans Lao", generic: Some(SansSerif), languages: ["lo"]),
+        (name: "Noto Sans Malayalam UI", aliases: ["Noto Sans Malayalam"], generic: Some(SansSerif), languages: ["ml"]),
+        (name: "Noto Sans Myanmar", generic: Some(SansSerif), languages: ["my"]),
+        (name: "Noto Sans Sinhala", generic: Some(SansSerif), languages: ["si"]),
+        (name: "Noto Sans Tamil UI", aliases: ["Noto Sans Tamil"], generic: Some(SansSerif), languages: ["ta"]),
+        (name: "Noto Sans Telugu", generic: Some(SansSerif), languages: ["te"]),
+        (name: "Noto Sans Thai UI", aliases: ["Noto Sans Thai"], generic: Some(SansSerif), languages: ["th"]),
+
+        // CJK, one family per region inside each .ttc.
+        (name: "Noto Sans CJK SC", aliases: ["Noto Sans SC"], generic: Some(SansSerif), languages: ["zh-Hans", "zh-CN", "zh"]),
+        (name: "Noto Sans CJK TC", aliases: ["Noto Sans TC"], generic: Some(SansSerif), languages: ["zh-Hant", "zh-TW", "zh-Bopo"]),
+        (name: "Noto Sans CJK HK", aliases: ["Noto Sans HK"], generic: Some(SansSerif), languages: ["zh-HK"]),
+        (name: "Noto Sans CJK JP", aliases: ["Noto Sans JP"], generic: Some(SansSerif), languages: ["ja"]),
+        (name: "Noto Sans CJK KR", aliases: ["Noto Sans KR"], generic: Some(SansSerif), languages: ["ko"]),
+        (name: "Noto Sans Mono CJK SC", aliases: ["Noto Sans Mono SC"], generic: Some(Monospace), languages: ["zh-Hans", "zh-CN", "zh"]),
+        (name: "Noto Sans Mono CJK TC", aliases: ["Noto Sans Mono TC"], generic: Some(Monospace), languages: ["zh-Hant", "zh-TW", "zh-Bopo"]),
+        (name: "Noto Sans Mono CJK HK", aliases: ["Noto Sans Mono HK"], generic: Some(Monospace), languages: ["zh-HK"]),
+        (name: "Noto Sans Mono CJK JP", aliases: ["Noto Sans Mono JP"], generic: Some(Monospace), languages: ["ja"]),
+        (name: "Noto Sans Mono CJK KR", aliases: ["Noto Sans Mono KR"], generic: Some(Monospace), languages: ["ko"]),
+        (name: "Noto Serif CJK SC", aliases: ["Noto Serif SC"], generic: Some(Serif), languages: ["zh-Hans", "zh-CN", "zh"]),
+        (name: "Noto Serif CJK TC", aliases: ["Noto Serif TC"], generic: Some(Serif), languages: ["zh-Hant", "zh-TW", "zh-Bopo"]),
+        (name: "Noto Serif CJK HK", aliases: ["Noto Serif HK"], generic: Some(Serif), languages: ["zh-HK"]),
+        (name: "Noto Serif CJK JP", aliases: ["Noto Serif JP"], generic: Some(Serif), languages: ["ja"]),
+        (name: "Noto Serif CJK KR", aliases: ["Noto Serif KR"], generic: Some(Serif), languages: ["ko"]),
+    ],
+
+    // Code-point fallback order, after the requested family and its generic.
+    // The platform collection's chain (open-fonts-collection.fontcfg.json5),
+    // by family, plus Camellia's additions.
+    fallback_chain: [
+        "Roboto",
+        "Noto Sans",
+        "Roboto Condensed",
+        "Noto Naskh Arabic UI",
+        "Noto Sans Armenian",
+        "Noto Sans Ethiopic",
+        "Noto Sans Georgian",
+        "Noto Sans Hebrew",
+        "Noto Sans Thai UI",
+        "Noto Sans Lao",
+        "Noto Sans Khmer",
+        "Noto Sans Myanmar",
+        "Noto Sans Sinhala",
+        "Noto Sans Devanagari UI",
+        "Noto Sans Bengali UI",
+        "Noto Sans Gujarati UI",
+        "Noto Sans Kannada",
+        "Noto Sans Malayalam UI",
+        "Noto Sans Tamil UI",
+        "Noto Sans Telugu",
+        "Noto Sans CJK SC",
+        "Noto Sans CJK TC",
+        "Noto Sans CJK HK",
+        "Noto Sans CJK KR",
+        "Noto Sans CJK JP",
+        "Roboto Slab",
+        "Noto Serif CJK SC",
+        "Noto Serif CJK TC",
+        "Noto Serif CJK HK",
+        "Noto Serif CJK KR",
+        "Noto Serif CJK JP",
+        "Roboto Mono",
+        "Noto Sans Mono CJK SC",
+        "Noto Sans Symbols",
+        "Noto Sans Symbols2",
+        "Noto Color Emoji",
+    ],
+
+    // K7b: families a font picker shows as one (documentation/
+    // k7_font_library.md). Every other family is a group of its own.
+    groups: [
+        (name: "IBM Plex Sans", members: [
+            "IBM Plex Sans Arabic", "IBM Plex Sans Hebrew", "IBM Plex Sans Devanagari",
+            "IBM Plex Sans Thai", "IBM Plex Sans JP", "IBM Plex Sans KR",
+            "IBM Plex Sans SC", "IBM Plex Sans TC",
+        ]),
+        (name: "Noto Sans", members: [
+            "Noto Naskh Arabic UI", "Noto Sans Armenian", "Noto Sans Bengali UI",
+            "Noto Sans Devanagari UI", "Noto Sans Ethiopic", "Noto Sans Georgian",
+            "Noto Sans Gujarati UI", "Noto Sans Hebrew", "Noto Sans Kannada",
+            "Noto Sans Khmer", "Noto Sans Lao", "Noto Sans Malayalam UI",
+            "Noto Sans Myanmar", "Noto Sans Sinhala", "Noto Sans Tamil UI",
+            "Noto Sans Telugu", "Noto Sans Thai UI",
+            "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK HK",
+            "Noto Sans CJK JP", "Noto Sans CJK KR",
+            "Noto Sans Symbols", "Noto Sans Symbols2",
+        ]),
+        (name: "Noto Sans Mono", members: [
+            "Noto Sans Mono CJK SC", "Noto Sans Mono CJK TC", "Noto Sans Mono CJK HK",
+            "Noto Sans Mono CJK JP", "Noto Sans Mono CJK KR",
+        ]),
+        (name: "Noto Serif", members: [
+            "Noto Serif CJK SC", "Noto Serif CJK TC", "Noto Serif CJK HK",
+            "Noto Serif CJK JP", "Noto Serif CJK KR",
+        ]),
+    ],
+)

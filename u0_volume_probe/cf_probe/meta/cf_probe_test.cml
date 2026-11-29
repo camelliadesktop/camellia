@@ -1,0 +1,52 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// U0 phase 2: the test root plays camellia_session. `#volume` plays
+// camellia_accounts (serves a user root); `#user` plays U4's per-login
+// collection, whose child is given the user root by DYNAMIC offer and backs
+// its apps' storage with it. See
+// //src/camellia/documentation/u0_encrypted_volumes_spike.md §7.4.
+{
+    include: [
+        "//src/sys/test_runners/rust/default.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        binary: "bin/cf_probe_test",
+    },
+    children: [
+        {
+            name: "volume",
+            url: "#meta/cf_probe_volume.cm",
+        },
+    ],
+    collections: [
+        {
+            name: "user",
+            durability: "transient",
+            allowed_offers: "static_and_dynamic",
+        },
+    ],
+    use: [
+        {
+            protocol: "fuchsia.component.Realm",
+            from: "framework",
+        },
+
+        // The root inspects what the user layer left behind.
+        {
+            directory: "user_root",
+            from: "#volume",
+            rights: [ "rw*" ],
+            path: "/user_root",
+        },
+    ],
+    offer: [
+        {
+            storage: "tmp",
+            from: "parent",
+            to: "#volume",
+        },
+    ],
+}

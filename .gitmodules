@@ -1,0 +1,27 @@
+[submodule "third_party_patches/submodules/libcosmic"]
+	path = third_party_patches/submodules/libcosmic
+	url = https://github.com/pop-os/libcosmic.git
+[submodule "third_party_patches/submodules/winit_cosmic"]
+	path = third_party_patches/submodules/winit_cosmic
+	url = https://github.com/pop-os/winit.git
+[submodule "third_party_patches/submodules/softbuffer_cosmic"]
+	path = third_party_patches/submodules/softbuffer_cosmic
+	url = https://github.com/pop-os/softbuffer.git
+[submodule "third_party_patches/submodules/window_clipboard_cosmic"]
+	path = third_party_patches/submodules/window_clipboard_cosmic
+	url = https://github.com/pop-os/window_clipboard.git
+[submodule "third_party_patches/submodules/atomicwrites_cosmic"]
+	path = third_party_patches/submodules/atomicwrites_cosmic
+	url = https://github.com/jackpot51/rust-atomicwrites.git
+[submodule "third_party_patches/submodules/raw-window-handle"]
+	path = third_party_patches/submodules/raw-window-handle
+	url = https://github.com/rust-windowing/raw-window-handle.git
+[submodule "third_party_patches/submodules/softbuffer"]
+	path = third_party_patches/submodules/softbuffer
+	url = https://github.com/rust-windowing/softbuffer.git
+[submodule "third_party_patches/submodules/cosmic_files"]
+	path = third_party_patches/submodules/cosmic_files
+	url = https://github.com/pop-os/cosmic-files.git
+[submodule "third_party_patches/submodules/cosmic_edit"]
+	path = third_party_patches/submodules/cosmic_edit
+	url = https://github.com/pop-os/cosmic-edit.git
