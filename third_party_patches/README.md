@@ -1256,9 +1256,6 @@ src/camellia/third_party_patches/sync-submodules.sh
 
 # 3. Refresh the GN build plan and verify.
 fx set workbench_eng.x64 --balanced \
-  --with //src/lib/ui/carnelian:examples \
-  --with //examples \
-  --with //src/ui/examples \
   --with //src/camellia \
   --args=rust_cap_lints='"warn"' --cargo-toml-gen
 

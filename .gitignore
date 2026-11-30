@@ -3,6 +3,12 @@
 .idea/
 .zed
 .DS_Store
+# ...except inside the blessed forks: an upstream's own editor files are part
+# of the fork, and sync-submodules.sh's verify step reports DRIFT if a clone
+# lacks them (cosmic_files' .zed, cosmic_edit's .idea).
+!/third_party_patches/forks/*/.vscode/
+!/third_party_patches/forks/*/.idea/
+!/third_party_patches/forks/*/.zed
 
 # Local tool settings (coding agents and the like)
 .claude/

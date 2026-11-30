@@ -69,8 +69,7 @@ Blocked: the web view (the chromium prebuilt's V8-sandbox crash,
 
 ```
 fx set workbench_eng.x64 --balanced \
-  --with //src/lib/ui/carnelian:examples --with //examples \
-  --with //src/ui/examples --with //src/camellia --with //src/camellia:tests \
+  --with //src/camellia --with //src/camellia:tests \
   --assembly-override=//local:camellia_standalone \
   --args=rust_cap_lints='"warn"' --cargo-toml-gen
 ```

@@ -180,6 +180,9 @@ for p in cargo-toml cargo-config cargo-gnaw-cfg rust-crates-visibility \
          component-policy-package-cache pkg-cache-full-resolver \
          element-manager-dynamic-offers intel-display-nuc11 \
          assembly-setui-paths x64-board-no-fake-battery bazel-visibility; do
+  if patch -p1 -R --dry-run -s -f < $TP/$p.patch > /dev/null 2>&1; then
+    echo "already applied: $p"; continue
+  fi
   patch -p1 --forward < $TP/$p.patch || { echo "FAILED: $p"; break; }
 done
 mkdir -p local
@@ -221,8 +224,7 @@ build files. It ends with `=== Sync completed successfully ===`.
 ```bash
 cd $FUCHSIA_DIR
 fx set workbench_eng.x64 --balanced \
-  --with //src/lib/ui/carnelian:examples --with //examples \
-  --with //src/ui/examples --with //src/camellia --with //src/camellia:tests \
+  --with //src/camellia --with //src/camellia:tests \
   --assembly-override=//local:camellia_standalone \
   --args=rust_cap_lints='"warn"' --cargo-toml-gen
 ```

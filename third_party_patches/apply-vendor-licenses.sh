@@ -82,6 +82,9 @@ drop objc_id-0.1.1                     MIT
 
 # objc2 family — MIT.
 drop objc2-0.5.2                       MIT
+drop objc2-0.5.3                       MIT
+drop objc2-0.6.5                       MIT
+drop objc2-foundation-0.3.2            MIT
 drop objc2-app-kit-0.2.2               MIT
 drop objc2-core-data-0.2.2             MIT
 drop objc2-core-image-0.2.2            MIT

@@ -162,11 +162,21 @@ else
 fi
 
 echo "=== 5. Applying licence fixes and re-vendoring ==="
-bash "$SCRIPT_DIR/apply-vendor-licenses.sh"
 cd "$FUCHSIA_DIR"
 # --no-min-publish-age: cargo-gnaw's 14-day bake check runs a
 # `cargo update --dry-run` that fails on the release's own lock entries
 # (F33: clap_lex, notify-types), whatever Camellia adds.
-./scripts/fx update-rustc-third-party --no-min-publish-age
+#
+# The licence files can only be dropped into crates that are already
+# vendored, and on a fresh tree Camellia's crates are vendored by this very
+# command, whose licence gate then fails. So: licence what is there, vendor
+# (tolerating the gate), licence again, and vendor once more for real.
+bash "$SCRIPT_DIR/apply-vendor-licenses.sh"
+if ! ./scripts/fx update-rustc-third-party --no-min-publish-age; then
+    echo "  (first pass failed -- expected on a fresh tree; licensing the"
+    echo "   newly vendored crates and running again)"
+    bash "$SCRIPT_DIR/apply-vendor-licenses.sh"
+    ./scripts/fx update-rustc-third-party --no-min-publish-age
+fi
 
 echo "=== Sync completed successfully ==="
