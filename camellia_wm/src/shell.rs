@@ -360,6 +360,8 @@ impl CamelliaWm {
         // re-derived from the new config rather than from insertion history.
         self.shell.order = self.configured_shell_specs().iter().map(shell::child_name).collect();
         let _ = self.layout_tiles();
+        // G4b: a surface's `cursor` may have changed under the pointer.
+        self.update_cursor();
         self.queue_present();
     }
 
@@ -1390,7 +1392,7 @@ impl CamelliaWm {
     }
 
     /// The collection child name behind a shell id, if `id` is one.
-    fn shell_child_name_of<'a>(&self, id: &'a TileId) -> Option<&'a str> {
+    pub(crate) fn shell_child_name_of<'a>(&self, id: &'a TileId) -> Option<&'a str> {
         id.0.strip_prefix("shell:")
     }
 

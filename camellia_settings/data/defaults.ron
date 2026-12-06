@@ -53,9 +53,15 @@
         ring_focused_color: "#4fbf97",
         ring_muted_color: "#484848",
         floating_border: 2,
-        // C7.
-        grab_margin: 7,
+        // C7; G4b: thin inside (2 + 3 = 5), so a scrollbar at the window's
+        // edge stays usable; most of the band is outside, `grab_outset`.
+        grab_margin: 3,
         hover_hysteresis: 2,
+        // G4b: resize bands reach outside the window (into the shadow), the
+        // top band's depth inside it, and each corner's L along both edges.
+        grab_outset: 8,
+        grab_top_inset: 4,
+        corner_reach: 19,
         // C8: the hover chip, libcosmic's icon_button.hover; a theme
         // overrides both (Chrome.control_hover / control_radius).
         control_hover_color: "#63636333",
@@ -92,6 +98,10 @@
         mod_drag: true,
         mod_resize_button: 2,
         double_click_ms: 400,
+        // G4b: the pointer (GNOME's Adwaita cursors), times the display scale;
+        // and hiding it while typing until the mouse moves.
+        pointer_size: "regular",
+        hide_pointer_while_typing: true,
         double_click_slop_px: 6,
         drag_slop_px: 4,
         // A12: the installed keyboard layouts in cycle order, by xkb name

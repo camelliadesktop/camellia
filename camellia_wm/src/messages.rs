@@ -238,6 +238,18 @@ pub enum MessageInternal {
         view_ref_koid: u64,
         title: String,
     },
+    /// G4b: `WindowSelf.SetCursor`, the cursor a view wants over its own
+    /// content. One-way and soft state, like a title.
+    WindowSetCursor {
+        view_ref_koid: u64,
+        cursor: crate::render::hover::AppCursor,
+    },
+    /// G4b: a rebuild for a new pointer size ended: the atlas drawn, or
+    /// `None` if drawing it failed.
+    CursorAtlasReady {
+        size: crate::render::cursor_shapes::PointerSize,
+        image: Option<Box<crate::cursor::AtlasImage>>,
+    },
     /// E3: `WindowSelf.SetShellSize` — a shell surface reporting its content
     /// size, so the WM can centre a surface of exactly that size on its edge.
     ShellSetSize {
@@ -506,6 +518,8 @@ impl MessageInternal {
             MessageInternal::WindowRequestState { .. } => "WindowRequestState",
             MessageInternal::WindowWatchFocused { .. } => "WindowWatchFocused",
             MessageInternal::WindowSetTitle { .. } => "WindowSetTitle",
+            MessageInternal::WindowSetCursor { .. } => "WindowSetCursor",
+            MessageInternal::CursorAtlasReady { .. } => "CursorAtlasReady",
             MessageInternal::WindowSetDecorations { .. } => "WindowSetDecorations",
             MessageInternal::ShellSetSize { .. } => "ShellSetSize",
             MessageInternal::ShellSetProperties { .. } => "ShellSetProperties",
@@ -587,6 +601,9 @@ impl MessageInternal {
                 | MessageInternal::WindowActivateSelf { .. }
                 | MessageInternal::WindowRequestState { .. }
                 | MessageInternal::WindowSetTitle { .. }
+                // G4b: either may change the cursor on screen.
+                | MessageInternal::WindowSetCursor { .. }
+                | MessageInternal::CursorAtlasReady { .. }
                 | MessageInternal::WindowSetDecorations { .. }
                 | MessageInternal::ShellSetSize { .. }
                 | MessageInternal::ShellSetProperties { .. }

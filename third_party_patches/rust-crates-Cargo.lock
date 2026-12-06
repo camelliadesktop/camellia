@@ -2907,6 +2907,7 @@ dependencies = [
  "ref-cast",
  "regex",
  "regex-lite",
+ "resvg",
  "ring",
  "rkyv",
  "ron",

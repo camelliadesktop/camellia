@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="144 16 24 24">
+ <!--
+  Cursor artwork: GNOME Project, https://www.gnome.org
+  From the Adwaita cursor theme, adwaita-icon-theme-legacy
+  (https://gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy.git, commit 700a078648fca62ba2452c50429ff89723457235), src/cursors/adwaita.svg, slice "pointer".
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0),
+  https://creativecommons.org/licenses/by-sa/3.0/ (or GNU LGPL v3); see
+  LICENSE-adwaita-icon-theme in this directory.
+  Cut from the sheet by Camellia's third_party_patches/gen_camellia_cursors.py:
+  only the elements that reach this slice are kept; nothing is redrawn.
+-->
+ <defs>
+  <filter style="color-interpolation-filters:sRGB;" id="filter523" x="-0.13477576" y="-0.13333333" width="1.2695515" height="1.2666667">
+   <feGaussianBlur stdDeviation="1 1" result="blur" id="feGaussianBlur523" />
+  </filter>
+  <filter style="color-interpolation-filters:sRGB;" id="filter846" x="-0.08086546" y="-0.080000003" width="1.1617309" height="1.16">
+   <feGaussianBlur stdDeviation="0.6 0.6" result="blur" id="feGaussianBlur846" />
+  </filter>
+ </defs>
+ <g id="layer5" style="display:inline">
+  <path id="path497" style="color:#000000;display:inline;opacity:0.2;fill:#000000;stroke-linejoin:round;-inkscape-stroke:none;filter:url(#filter523)" d="m 153.00781,21 c -1.09707,0 -1.99548,0.89957 -1.99804,1.996094 -6.6e-4,6.49e-4 -0.001,0.0013 -0.002,0.002 V 23 l -0.0273,8.283203 -1.48242,-0.814453 c -0.001,-0.0013 -0.003,-0.0026 -0.004,-0.0039 -0.41559,-0.221995 -0.85772,-0.400297 -1.33203,-0.429688 -0.47432,-0.02939 -0.99002,0.128688 -1.37891,0.517578 -0.77688,0.776857 -0.77687,2.051245 0,2.828125 l 3.8711,3.873047 c 0.26681,0.316878 0.64949,0.723388 1.11914,1.072266 C 152.25888,38.68662 152.84115,39 153.50781,39 h 7.5 c 0.94724,0 1.74105,-0.435473 2.24805,-1.091797 0.507,-0.656324 0.75195,-1.512901 0.75195,-2.408203 V 29 c 0,-1.098618 -0.9013,-2 -2,-2 -0.47028,0 -0.86426,0.228806 -1.20703,0.503906 C 160.5576,26.673396 159.91344,26 159.00781,26 c -0.63225,0 -1.13261,0.33793 -1.5,0.800781 C 157.14042,26.338214 156.63988,26 156.00781,26 c -0.38941,0 -0.69151,0.220877 -1,0.416016 V 23 c 0,-1.098646 -0.90135,-2 -2,-2 z" />
+  <path id="path820" style="color:#000000;display:inline;opacity:0.3;fill:#000000;stroke-linejoin:round;-inkscape-stroke:none;filter:url(#filter846)" d="m 153.00781,21 c -1.09707,0 -1.99548,0.89957 -1.99804,1.996094 -6.6e-4,6.49e-4 -0.001,0.0013 -0.002,0.002 V 23 l -0.0273,8.283203 -1.48242,-0.814453 c -0.001,-0.0013 -0.003,-0.0026 -0.004,-0.0039 -0.41559,-0.221995 -0.85772,-0.400297 -1.33203,-0.429688 -0.47432,-0.02939 -0.99002,0.128688 -1.37891,0.517578 -0.77688,0.776857 -0.77687,2.051245 0,2.828125 l 3.8711,3.873047 c 0.26681,0.316878 0.64949,0.723388 1.11914,1.072266 C 152.25888,38.68662 152.84115,39 153.50781,39 h 7.5 c 0.94724,0 1.74105,-0.435473 2.24805,-1.091797 0.507,-0.656324 0.75195,-1.512901 0.75195,-2.408203 V 29 c 0,-1.098618 -0.9013,-2 -2,-2 -0.47028,0 -0.86426,0.228806 -1.20703,0.503906 C 160.5576,26.673396 159.91344,26 159.00781,26 c -0.63225,0 -1.13261,0.33793 -1.5,0.800781 C 157.14042,26.338214 156.63988,26 156.00781,26 c -0.38941,0 -0.69151,0.220877 -1,0.416016 V 23 c 0,-1.098646 -0.90135,-2 -2,-2 z" />
+ </g>
+ <g id="layer1" style="display:inline">
+  <g style="fill:none" id="g1" transform="translate(145.99712,20)">
+   <path d="M 5.51164,2 5.48232,11.128 3.26061,9.90633 C 2.49994,9.5 1.72508,9.32054 1.13929,9.90633 c -0.585786,0.58577 -0.585785,1.53557 0,2.12137 L 5.01166,15.9 c 0.5,0.6 1.5,1.6 2.49998,1.6 h 7.49996 c 1.6046,0 2.5,-1.3954 2.5,-3 V 8 c 0,-0.82843 -0.6715,-1.5 -1.5,-1.5 -0.8284,0 -1.5,0.67157 -1.5,1.5 V 7 c 0,-0.82843 -0.6715,-1.5 -1.5,-1.5 -0.8284,0 -1.5,0.67157 -1.5,1.5 0,-0.82843 -0.6715,-1.5 -1.5,-1.5 C 9.18322,5.5 8.51164,6.17157 8.51164,7 V 2 c 0,-0.82843 -0.67157,-1.5 -1.5,-1.5 -0.82842,0 -1.5,0.67157 -1.5,1.5 z" fill="#000000" stroke="#ffffff" stroke-linejoin="round" id="path1-3" style="fill:#000000;fill-opacity:1;stroke:#ffffff;stroke-opacity:1" />
+  </g>
+  <path style="fill:none;stroke:#ffffff;stroke-width:1px;stroke-linecap:round;stroke-linejoin:miter;stroke-opacity:1" d="m 154.50876,27 v 1.5" id="path38" />
+  <path style="fill:none;stroke:#ffffff;stroke-width:1px;stroke-linecap:round;stroke-linejoin:miter;stroke-opacity:1" d="M 157.50872,27 157.5,28.5" id="path39" />
+  <path style="fill:none;stroke:#ffffff;stroke-width:1px;stroke-linecap:round;stroke-linejoin:miter;stroke-opacity:1" d="m 160.50872,27.5 2.8e-4,1" id="path40" />
+ </g>
+</svg>

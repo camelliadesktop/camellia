@@ -247,6 +247,14 @@ pub struct ShellSurfaceSpec {
     /// today's rule (a `fill` surface, the wallpaper, takes none).
     #[serde(default)]
     pub pointer: Option<String>,
+    /// G4b: whose cursor shows over it -- `"arrow"` (the arrow, but for the
+    /// I-beam over text; the default) or `"app"` (whatever the surface's app
+    /// asks for, as over a window). Every shell surface is a libcosmic app
+    /// whose toolkit asks for a hand over each button and resize arrows at its
+    /// own edges; neither belongs on the panel, the dock, the launcher or the
+    /// greeter, and the I-beam in their text fields gets through either way.
+    #[serde(default)]
+    pub cursor: Option<String>,
     /// E6: shown at launch; absent is today's rule (a `toggle` surface
     /// starts hidden, any other shown).
     #[serde(default)]
@@ -467,7 +475,15 @@ pub fn apply(
 /// What a live reload can change without a relaunch (`geometry_key`).
 type GeometryKey = (
     (String, String, u32, Option<u32>, u32, String, String, bool),
-    (Grants, Option<String>, Option<String>, Option<bool>, Option<u32>, Option<u32>),
+    (
+        Grants,
+        Option<String>,
+        Option<String>,
+        Option<bool>,
+        Option<u32>,
+        Option<u32>,
+        Option<String>,
+    ),
 );
 
 fn default_autohide() -> String {
@@ -512,6 +528,15 @@ impl ShellSurfaceSpec {
     pub fn pointer_mode(&self) -> PointerMode {
         let rule = if self.fills_display() { PointerMode::None } else { PointerMode::Normal };
         self.pointer.as_deref().and_then(PointerMode::parse).unwrap_or(rule)
+    }
+
+    /// G4b: its cursor policy -- its own setting, else the rule above.
+    pub fn cursor_policy(&self) -> crate::render::hover::CursorPolicy {
+        use crate::render::hover::CursorPolicy;
+        match self.cursor.as_deref() {
+            Some("app") => CursorPolicy::App,
+            _ => CursorPolicy::Arrow,
+        }
     }
 
     /// E6: shown at launch -- its own setting, else today's rule.
@@ -619,6 +644,9 @@ impl ShellSurfaceSpec {
                 self.visible,
                 self.show_fade_ms,
                 self.hide_fade_ms,
+                // G4b: without it an edit to `cursor` emitted no action and
+                // the stored spec was never replaced (E2's `background` bug).
+                self.cursor.clone(),
             ),
         )
     }
@@ -901,11 +929,29 @@ mod tests {
             visible: None,
             show_fade_ms: None,
             hide_fade_ms: None,
+            cursor: None,
         }
     }
 
     fn place(display: Rect, specs: &[ShellSurfaceSpec]) -> Vec<Rect> {
         place_all(display, display, specs, &vec![None; specs.len()])
+    }
+
+    /// G4b: every shell surface shows the arrow (the I-beam passes) unless
+    /// its entry asks for the app's cursor; and an edit to `cursor` is a live
+    /// reconfiguration, not silently dropped.
+    #[test]
+    fn cursor_policy_is_the_arrow_unless_asked() {
+        use crate::render::hover::CursorPolicy;
+        let panel = spec("top", 36, None, 0);
+        assert_eq!(panel.cursor_policy(), CursorPolicy::Arrow);
+        let launcher = ShellSurfaceSpec { toggle: true, ..panel.clone() };
+        assert_eq!(launcher.cursor_policy(), CursorPolicy::Arrow);
+        let chosen = ShellSurfaceSpec { cursor: Some("app".into()), ..panel.clone() };
+        assert_eq!(chosen.cursor_policy(), CursorPolicy::App);
+        let actions = diff(&[panel], &[chosen]);
+        assert_eq!(actions.len(), 1);
+        assert!(matches!(actions[0], SurfaceAction::Reconfigure { .. }), "got {:?}", actions[0]);
     }
 
     #[test]

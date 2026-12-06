@@ -152,6 +152,7 @@ impl CamelliaWm {
         // G4a first, so the cursor and the window a grab is dragging are both
         // placed from one query of one history at one instant.
         self.apply_cursor_motion(present_time_ns)?;
+        self.tick_cursor_spinner(present_time_ns)?;
         self.apply_deferred_drag(present_time_ns)?;
         self.tick_animations(present_time_ns)?;
         // D2: last, so a transition that just completed normally is already
@@ -193,6 +194,27 @@ impl CamelliaWm {
             // the next `OnNextFrameBegin` and nothing more.
             self.queue_present();
         }
+        Ok(())
+    }
+
+    /// G4b: advance a showing spinner (`wait`, `progress`) to the frame for
+    /// this presentation time, and ask for the next frame. GNOME's timing: one
+    /// frame per 16 ms. Nothing runs while no spinner shows, so an idle
+    /// desktop still presents nothing.
+    fn tick_cursor_spinner(&mut self, present_time_ns: i64) -> Result<(), Error> {
+        let Some(since) = self.pointer.spinner_since_ns else { return Ok(()) };
+        // F3: nothing animates on a screen that is off. `set_screen_off(false)`
+        // asks for a frame, which resumes it.
+        if self.backdrop.screen_off {
+            return Ok(());
+        }
+        let elapsed_ms = (present_time_ns - since).max(0) as u64 / 1_000_000;
+        let frame = (elapsed_ms / crate::render::hover::SPINNER_FRAME_MS) as u32;
+        if let Some(cursor) = self.pointer.cursor.as_mut() {
+            cursor.set_frame(&self.flatland, frame)?;
+        }
+        // Frame-gated: inside this frame's present, this arms the next.
+        self.queue_present();
         Ok(())
     }
 

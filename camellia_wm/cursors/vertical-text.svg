@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="240 16 24 24">
+ <!--
+  Cursor artwork: GNOME Project, https://www.gnome.org
+  From the Adwaita cursor theme, adwaita-icon-theme-legacy
+  (https://gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy.git, commit 700a078648fca62ba2452c50429ff89723457235), src/cursors/adwaita.svg, slice "vertical-text".
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0),
+  https://creativecommons.org/licenses/by-sa/3.0/ (or GNU LGPL v3); see
+  LICENSE-adwaita-icon-theme in this directory.
+  Cut from the sheet by Camellia's third_party_patches/gen_camellia_cursors.py:
+  only the elements that reach this slice are kept; nothing is redrawn.
+-->
+ <defs>
+  <filter style="color-interpolation-filters:sRGB;" id="filter662" x="-0.12" y="-0.26666667" width="1.24" height="1.5333333">
+   <feGaussianBlur stdDeviation="1 1" result="blur" id="feGaussianBlur662" />
+  </filter>
+  <filter style="color-interpolation-filters:sRGB;" id="filter985" x="-0.072000003" y="-0.16000001" width="1.144" height="1.32">
+   <feGaussianBlur stdDeviation="0.6 0.6" result="blur" id="feGaussianBlur985" />
+  </filter>
+ </defs>
+ <g id="layer5" style="display:inline">
+  <path id="path358" style="color:#000000;display:inline;opacity:0.2;fill:#000000;-inkscape-stroke:none;filter:url(#filter662)" d="m 242,23 v 2.5 c 0,0.782663 0.32877,1.448746 0.74609,2 C 242.32877,28.051254 242,28.717337 242,29.5 V 32 h 3 v -2.5 c 0,-0.282064 0.21794,-0.5 0.5,-0.5 h 13 c 0.28206,0 0.5,0.217936 0.5,0.5 V 32 h 3 v -2.5 c 0,-0.782669 -0.32875,-1.448746 -0.74609,-2 C 261.67125,26.948746 262,26.282669 262,25.5 V 23 h -3 v 2.5 c 0,0.282064 -0.21794,0.5 -0.5,0.5 h -13 C 245.21794,26 245,25.782064 245,25.5 V 23 Z" />
+  <path id="path681" style="color:#000000;display:inline;opacity:0.3;fill:#000000;-inkscape-stroke:none;filter:url(#filter985)" d="m 242,23 v 2.5 c 0,0.782663 0.32877,1.448746 0.74609,2 C 242.32877,28.051254 242,28.717337 242,29.5 V 32 h 3 v -2.5 c 0,-0.282064 0.21794,-0.5 0.5,-0.5 h 13 c 0.28206,0 0.5,0.217936 0.5,0.5 V 32 h 3 v -2.5 c 0,-0.782669 -0.32875,-1.448746 -0.74609,-2 C 261.67125,26.948746 262,26.282669 262,25.5 V 23 h -3 v 2.5 c 0,0.282064 -0.21794,0.5 -0.5,0.5 h -13 C 245.21794,26 245,25.782064 245,25.5 V 23 Z" />
+ </g>
+ <g id="layer1" style="display:inline">
+  <g style="fill:none" id="g563" transform="rotate(90,120.01563,142.01563)">
+   <path d="m 0.5,2.5 h 2 a 1,1 45 0 1 1,1 v 13 a 1,1 135 0 1 -1,1 h -2 v 2 h 2 c 0.78237,0 1.48951,-0.3618 2,-0.8385 0.51049,0.4767 1.21763,0.8385 2,0.8385 h 2 v -2 h -2 a 1,1 45 0 1 -1,-1 v -13 a 1,1 135 0 1 1,-1 h 2 v -2 h -2 c -0.78237,4e-6 -1.48951,0.361823 -2,0.83855 C 3.98951,0.861823 3.28237,0.500004 2.5,0.5 h -2 z" fill="#000000" stroke="#ffffff" stroke-linejoin="round" id="path563" style="stroke-linejoin:miter" />
+  </g>
+ </g>
+</svg>

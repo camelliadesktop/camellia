@@ -689,6 +689,25 @@ closed protocol WindowSelf {
         edge ResizeEdge;
     });
 
+    /// G4b: the cursor to show while the pointer is over the caller's view,
+    /// or while a press that began on it is held
+    /// (documentation/g4b_app_cursor_shapes.md section 4).
+    ///
+    /// The model is Wayland's `cursor-shape-v1`: the caller names a shape and
+    /// the window manager draws it from its own theme. The value is kept until
+    /// the view sends another or goes away; it is not reset when the pointer
+    /// leaves, because a toolkit sends only when its choice changes. The
+    /// window manager's own interactions win over it: its window chrome, a
+    /// move or resize, and a drag-and-drop. A shape this window manager does
+    /// not know shows `DEFAULT`.
+    ///
+    /// One-way and unacknowledged, like `SetTitle`, and held the same way if
+    /// it arrives before the caller's `ViewRef` has resolved.
+    strict SetCursor(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        cursor Cursor;
+    });
+
     /// S6d: begins a drag from the caller's window
     /// (documentation/s6d_cross_app_dnd.md section 4.2). Refused unless the
     /// window has the pointer pressed now, so a drag always starts from a
@@ -911,6 +930,95 @@ closed protocol AppActivator {
     }) -> (struct {
         declined bool;
     });
+};
+
+// G4b: cursor shapes (documentation/g4b_app_cursor_shapes.md).
+
+/// A cursor shape. Names and values are Wayland's
+/// `wp_cursor_shape_device_v1.shape` (cursor-shape-v1, version 2), which are
+/// CSS's `cursor` keywords plus two (`DND_ASK`, `ALL_RESIZE`).
+type CursorShape = flexible enum : uint32 {
+    /// The arrow.
+    DEFAULT = 1;
+    /// A context menu is available for the object under the cursor.
+    CONTEXT_MENU = 2;
+    /// Help is available for the object under the cursor.
+    HELP = 3;
+    /// A link or another interactive element.
+    POINTER = 4;
+    /// Busy in the background; the user can still interact.
+    PROGRESS = 5;
+    /// Busy; the user should wait.
+    WAIT = 6;
+    /// A cell or a set of cells may be selected.
+    CELL = 7;
+    /// A simple crosshair.
+    CROSSHAIR = 8;
+    /// Text may be selected.
+    TEXT = 9;
+    /// Vertical text may be selected.
+    VERTICAL_TEXT = 10;
+    /// Drag-and-drop: an alias or shortcut is to be created.
+    ALIAS = 11;
+    /// Drag-and-drop: something is to be copied.
+    COPY = 12;
+    /// Drag-and-drop: something is to be moved.
+    MOVE = 13;
+    /// Drag-and-drop: the dragged item cannot be dropped here.
+    NO_DROP = 14;
+    /// The requested action will not be carried out.
+    NOT_ALLOWED = 15;
+    /// Something can be grabbed.
+    GRAB = 16;
+    /// Something is being grabbed.
+    GRABBING = 17;
+    /// Resizing: the east border is to be moved.
+    E_RESIZE = 18;
+    /// Resizing: the north border is to be moved.
+    N_RESIZE = 19;
+    /// Resizing: the north-east corner is to be moved.
+    NE_RESIZE = 20;
+    /// Resizing: the north-west corner is to be moved.
+    NW_RESIZE = 21;
+    /// Resizing: the south border is to be moved.
+    S_RESIZE = 22;
+    /// Resizing: the south-east corner is to be moved.
+    SE_RESIZE = 23;
+    /// Resizing: the south-west corner is to be moved.
+    SW_RESIZE = 24;
+    /// Resizing: the west border is to be moved.
+    W_RESIZE = 25;
+    /// Resizing: the east and west borders are to be moved.
+    EW_RESIZE = 26;
+    /// Resizing: the north and south borders are to be moved.
+    NS_RESIZE = 27;
+    /// Resizing: the north-east and south-west corners are to be moved.
+    NESW_RESIZE = 28;
+    /// Resizing: the north-west and south-east corners are to be moved.
+    NWSE_RESIZE = 29;
+    /// Resizing: the item or column can be resized horizontally.
+    COL_RESIZE = 30;
+    /// Resizing: the item or row can be resized vertically.
+    ROW_RESIZE = 31;
+    /// Something can be scrolled in any direction.
+    ALL_SCROLL = 32;
+    /// Something can be zoomed in.
+    ZOOM_IN = 33;
+    /// Something can be zoomed out.
+    ZOOM_OUT = 34;
+    /// Drag-and-drop: the user will choose the action.
+    DND_ASK = 35;
+    /// Something can be moved or resized in any direction.
+    ALL_RESIZE = 36;
+};
+
+/// What `WindowSelf.SetCursor` asks for.
+type Cursor = flexible union {
+    /// Show this shape.
+    1: shape CursorShape;
+    /// Show no cursor while the pointer is over the caller's view (Wayland's
+    /// `wl_pointer.set_cursor` with no surface; CSS `cursor: none`).
+    2: hidden struct {};
 };
 
 // S6d: drag-and-drop across apps (documentation/s6d_cross_app_dnd.md).

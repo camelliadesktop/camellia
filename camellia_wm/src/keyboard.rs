@@ -480,6 +480,10 @@ impl CamelliaWm {
         // is "no target", and a key held across its arrival is synced to it.
         let target =
             koid.filter(|k| self.kbd.client_listeners.contains_key(k)).map(|k| k.raw_koid());
+        // G4b: typing into an application hides the pointer until it moves.
+        if target.is_some() && events.iter().any(is_typing) {
+            self.hide_cursor_for_typing();
+        }
 
         // B25: route through the ledger, which prefixes a `CANCEL` to the
         // previous target and a `SYNC` to this one for every key still held
@@ -1049,7 +1053,51 @@ pub(crate) fn is_shortcut(event: &input3::KeyEvent) -> bool {
     m.intersects(M::CTRL | M::LEFT_CTRL | M::RIGHT_CTRL | M::META | M::LEFT_META | M::RIGHT_META)
 }
 
+/// G4b: whether `event` is typing, for hide-while-typing: a press, not a
+/// shortcut (`Ctrl`/`Meta` held), that types a character or is Enter, Tab or
+/// Backspace. Modifiers, arrows and function keys alone are not typing.
+pub(crate) fn is_typing(event: &input3::KeyEvent) -> bool {
+    if event.type_ != Some(input3::KeyEventType::Pressed) || is_shortcut(event) {
+        return false;
+    }
+    match event.key_meaning {
+        Some(input3::KeyMeaning::Codepoint(c)) => c >= 0x20 && c != 0x7f,
+        Some(input3::KeyMeaning::NonPrintableKey(k)) => matches!(
+            k,
+            input3::NonPrintableKey::Enter
+                | input3::NonPrintableKey::Tab
+                | input3::NonPrintableKey::Backspace
+        ),
+        _ => false,
+    }
+}
+
 fn with_codepoint(mut event: input3::KeyEvent, c: char) -> input3::KeyEvent {
     event.key_meaning = Some(input3::KeyMeaning::Codepoint(c as u32));
     event
+}
+
+#[cfg(test)]
+mod typing_tests {
+    use super::*;
+
+    fn key(type_: input3::KeyEventType, meaning: input3::KeyMeaning) -> input3::KeyEvent {
+        input3::KeyEvent { type_: Some(type_), key_meaning: Some(meaning), ..Default::default() }
+    }
+
+    /// G4b §14 test 3: what hides the pointer.
+    #[test]
+    fn typing_is_a_character_or_an_editing_key_without_a_shortcut_modifier() {
+        use input3::{KeyEventType as T, KeyMeaning as M, NonPrintableKey as N};
+        assert!(is_typing(&key(T::Pressed, M::Codepoint('a' as u32))));
+        assert!(is_typing(&key(T::Pressed, M::Codepoint(' ' as u32))));
+        assert!(is_typing(&key(T::Pressed, M::NonPrintableKey(N::Backspace))));
+        assert!(is_typing(&key(T::Pressed, M::NonPrintableKey(N::Enter))));
+        assert!(!is_typing(&key(T::Released, M::Codepoint('a' as u32))), "a release");
+        assert!(!is_typing(&key(T::Pressed, M::NonPrintableKey(N::Shift))), "a modifier");
+        assert!(!is_typing(&key(T::Pressed, M::NonPrintableKey(N::Up))), "an arrow");
+        let mut ctrl_c = key(T::Pressed, M::Codepoint('c' as u32));
+        ctrl_c.modifiers = Some(input3::Modifiers::CTRL);
+        assert!(!is_typing(&ctrl_c), "a shortcut");
+    }
 }

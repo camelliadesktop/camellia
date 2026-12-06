@@ -365,9 +365,11 @@ description = "T3: move a window by its WM drag band, and back."
 apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
 steps = [
   { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
-  { drag = [200, 5, 700, 305], at = "w" },
+  # y = 7: below G4b's 4-unit top resize band, inside C6's 9-unit CSD move
+  # band (scale 1.0). Every WM-band drag in this file uses it.
+  { drag = [200, 7, 700, 307], at = "w" },
   { window = { mark = "w", state = "normal", moved = [500, 300], resized = [0, 0] } },
-  { drag = [200, 5, -300, -295], at = "w" },
+  { drag = [200, 7, -300, -293], at = "w" },
   { window = { mark = "w", moved = [0, 0] } },
 ]
 
@@ -377,7 +379,7 @@ apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cos
 steps = [
   { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
   # To x = 0 (the offset clamps), mid-height.
-  { drag = [200, 5, -10000, 400], at = "w" },
+  { drag = [200, 7, -10000, 402], at = "w" },
   { window = { mark = "w", state = "snapped", rect = [0, 0, 960, 1080] } },
   { chord = "Mod+Shift+F" },
   # The size comes back; the position is where the drag left the window, not
@@ -1341,7 +1343,7 @@ apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cos
 notify = ['--summary "for the audit" --app audit --timeout 0']
 steps = [
   { mark = { as = "w", app = "org.camelliadesktop.CosmicHello" } },
-  { drag = [200, 5, 400, 105], at = "w" },
+  { drag = [200, 7, 400, 107], at = "w" },
   { settings = { set = "(layout: (inner_gap: 7))" } },
   # Held while logged in.
   { value = { component = "camellia_accounts", path = "session/volume_mounted", equals = 1 } },
@@ -1437,7 +1439,7 @@ apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cos
 steps = [
   { mark = { as = "first", app = "org.camelliadesktop.CosmicHello" } },
   # By the title area, 300 right and 200 down; remembered when it closes.
-  { drag = [200, 5, 500, 205], at = "first" },
+  { drag = [200, 7, 500, 207], at = "first" },
   { window = { app = "org.camelliadesktop.CosmicHello", placed = ["first", 300, 200] } },
   { theme = "mode light" },
   { value = { path = "theme/is_dark", equals = 0 } },
@@ -1577,9 +1579,9 @@ steps = [
   { window = { mark = "w", state = "maximized" } },
   { chord = "Mod+Shift+F" },
   { window = { mark = "w", state = "normal", moved = [0, 0], resized = [0, 0] } },
-  { drag = [200, 5, 600, 205], at = "w" },
+  { drag = [200, 7, 600, 207], at = "w" },
   { window = { mark = "w", moved = [400, 200] } },
-  { drag = [200, 5, -200, -195], at = "w" },
+  { drag = [200, 7, -200, -193], at = "w" },
   { window = { mark = "w", moved = [0, 0] } },
   { key = "Escape" },
 ]
@@ -3316,6 +3318,11 @@ steps = [
   # The hover label (a popup), and gone when the pointer leaves.
   { move = [59, 18] },
   { value = { path = "render/popups_open", equals = 1 } },
+  # G4b: the panel shows the arrow over its applets' buttons (libcosmic asks
+  # for the hand) and at its own edge (iced asks for resize arrows).
+  { value = { path = "input/cursor/shape", equals = "default" } },
+  { move = [400, 34] },
+  { value = { path = "input/cursor/shape", equals = "default" } },
   { move = [960, 600] },
   { value = { path = "render/popups_open", equals = 0 } },
   # Scroll wheel over the indicator does not switch workspaces (click-only).

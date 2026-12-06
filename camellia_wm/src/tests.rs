@@ -364,6 +364,26 @@ fn the_packaged_config_agrees_with_the_code_defaults() {
     assert_eq!(packaged.input.double_click_ms, defaults.input.double_click_ms);
     assert_eq!(packaged.input.double_click_slop_px, defaults.input.double_click_slop_px);
     assert_eq!(packaged.input.drag_slop_px, defaults.input.drag_slop_px);
+    // G4b: the pointer settings and the wider resize bands. The size is a
+    // string in the file (the Settings app writes strings), so pin that it
+    // names a real size rather than falling back.
+    assert_eq!(packaged.input.pointer_size, defaults.input.pointer_size);
+    assert!(
+        crate::render::cursor_shapes::PointerSize::from_name(&packaged.input.pointer_size)
+            .is_some(),
+        "packaged pointer_size {:?} is not a size",
+        packaged.input.pointer_size
+    );
+    assert_eq!(packaged.input.hide_pointer_while_typing, defaults.input.hide_pointer_while_typing);
+    assert_eq!(packaged.theme.grab_outset, defaults.theme.grab_outset);
+    assert_eq!(packaged.theme.grab_top_inset, defaults.theme.grab_top_inset);
+    assert_eq!(packaged.theme.corner_reach, defaults.theme.corner_reach);
+    // `grab_margin` deliberately differs: 3 packaged, so that with the
+    // packaged 2-unit border the band reaches only 5 inside and a scrollbar at
+    // the window's edge stays usable (G4b section 11.2); the code default
+    // stays C7's 7 over a 4-unit border.
+    assert_eq!(packaged.theme.grab_margin, 3);
+    assert_eq!(packaged.theme.grab_margin + packaged.theme.floating_border, 5);
     assert_eq!(packaged.animations.enabled, defaults.animations.enabled);
     // D6: `duration_scale` is the one value in this file that deliberately
     // *differs* from the Rust default. The packaged value is slowed down (an
@@ -1260,4 +1280,52 @@ fn the_theme_backdrop_keyword_resolves_to_the_header_colour() {
     assert_eq!(shell_backdrop("theme", &cfg.theme), parse_hex_color("#1e1e1e"));
     assert_eq!(shell_backdrop("#123456", &cfg.theme), parse_hex_color("#123456"));
     assert_eq!(shell_backdrop("", &cfg.theme), None);
+}
+
+/// G4b review finding 4: the band metrics are user-writable, so a hostile
+/// value is clamped before use, and the band geometry itself never overflows
+/// (a panic here, with debug assertions on, would take the desktop down).
+#[test]
+fn huge_band_metrics_are_clamped_and_cannot_overflow() {
+    use crate::render::hover::{self, MAX_BAND_METRIC};
+    let mut cfg = crate::wm::AppConfig::default();
+    cfg.theme.grab_outset = u32::MAX;
+    cfg.theme.grab_margin = 2_000_000_000;
+    cfg.theme.grab_top_inset = u32::MAX;
+    cfg.theme.corner_reach = u32::MAX;
+    cfg.theme.hover_hysteresis = u32::MAX;
+    crate::config::clamp_band_metrics(&mut cfg);
+    for v in [
+        cfg.theme.grab_outset,
+        cfg.theme.grab_margin,
+        cfg.theme.grab_top_inset,
+        cfg.theme.corner_reach,
+        cfg.theme.hover_hysteresis,
+    ] {
+        assert!(v <= MAX_BAND_METRIC, "{v}");
+    }
+    // And unclamped, the geometry saturates rather than panicking.
+    let m = hover::ChromeMetrics {
+        grab_outset: u32::MAX,
+        grab_margin: u32::MAX,
+        grab_top_inset: u32::MAX,
+        corner_reach: u32::MAX,
+        hover_hysteresis: u32::MAX,
+        ..Default::default()
+    };
+    // A window on the display (windows always are); the metrics and the
+    // pointer are the extreme inputs.
+    let cell = crate::layout::Rect { x: 100, y: 100, w: 400, h: 300 };
+    let _ = hover::grab_rect(cell, m);
+    let w = vec![hover::HitWindow::new(
+        crate::layout::TileId("w".into()),
+        cell,
+        crate::layout::WindowMode::Floating,
+        crate::render::decorations::DecorationMode::Ssd,
+    )];
+    let mut h = hover::HoverTracker::new();
+    let _ = h.update(&w, m, &crate::grabs::Grab::None, 0, 0);
+    let _ = h.update(&w, m, &crate::grabs::Grab::None, i32::MAX, i32::MIN);
+    let _ = h.update(&w, m, &crate::grabs::Grab::None, i32::MIN, i32::MAX);
+    let _ = h.update(&w, m, &crate::grabs::Grab::None, 101, 101);
 }

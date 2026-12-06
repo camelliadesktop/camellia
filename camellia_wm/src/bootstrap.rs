@@ -338,6 +338,9 @@ impl CamelliaWm {
                 cursor_motion_pending: false,
                 grab_armed: false,
                 pending_snap: None,
+                hidden_by_typing: false,
+                cursor_source: crate::render::hover::CursorSource::Default,
+                spinner_since_ns: None,
             },
             dnd: DragState {
                 drag: None,
@@ -446,6 +449,10 @@ impl CamelliaWm {
         }
         if let Some(theme_client) = theme_client {
             theme_client.start_pump(wm.internal_sender.clone());
+        }
+        // G4b: the bring-up atlas, before any size change replaces it.
+        if let Some(c) = wm.pointer.cursor.as_ref() {
+            wm.inspect.set_cursor_atlas(c.size().name(), c.cell_px(), c.raster_ns());
         }
 
         Ok(wm)
@@ -574,20 +581,24 @@ async fn init_shared_textures(
             }
         };
 
+    // G4b: drawn at the packaged default size; the configuration's
+    // `input.pointer_size` arrives with the first settings answer and redraws
+    // it then if it differs.
     let cursor = match crate::cursor::Cursor::new(
         flatland,
         allocator_proxy,
         id_generator,
-        crate::render::cursor_shapes::CursorStyle::default(),
+        crate::render::cursor_shapes::PointerSize::default(),
         ui_scale.get(),
     )
     .await
     {
         Ok(c) => {
             info!(
-                "G4: cursor atlas rasterized in {:.2} ms ({} shapes)",
-                c.raster_ns as f64 / 1.0e6,
-                crate::render::hover::CursorShape::ALL.len()
+                "G4b: cursor atlas drawn from SVG in {:.2} ms ({} cells of {} px)",
+                c.raster_ns() as f64 / 1.0e6,
+                crate::render::cursor_shapes::atlas_keys().len(),
+                c.cell_px()
             );
             flatland
                 .add_child(root_transform_id, &c.transform_id)

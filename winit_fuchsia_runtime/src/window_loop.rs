@@ -341,6 +341,8 @@ pub struct WindowRuntime {
 
     window_self: Option<fidl_camellia_window::WindowSelfProxy>,
     last_title: Option<String>,
+    /// G4b: the cursor this window asked the window manager for.
+    cursor: crate::cursor::CursorWanted,
     /// B30: what this view is; A17: only a `Window` has a preferred geometry.
     role: WindowRole,
     /// B30: this window's `windows/<koid>` Inspect node. Declared after every
@@ -425,6 +427,7 @@ impl WindowRuntime {
             release_deadline: None,
             window_self: None,
             last_title: None,
+            cursor: Default::default(),
             role,
             _inspect_node: inspect_node,
             #[cfg(feature = "fault_injector")]
@@ -580,6 +583,26 @@ impl WindowRuntime {
                     crate::wm_link::mark_gone("a WindowSelf call failed");
                 }
             }
+        }
+    }
+
+    /// G4b: send `WindowSelf.SetCursor` if the cursor changed. One-way; a
+    /// failure leaves it unsent, to go with the next change.
+    fn send_cursor(&mut self, send: Option<fidl_camellia_window::Cursor>) {
+        let Some(cursor) = send else { return };
+        let koid = self.koid;
+        let view_ref = crate::views::for_call(koid, "SetCursor");
+        let (Some(proxy), Some(view_ref)) = (self.window_self(), view_ref) else {
+            self.cursor.unsent();
+            return;
+        };
+        if let Err(e) = proxy.set_cursor(view_ref, &cursor) {
+            log::warn!("SetCursor failed: {e:?}");
+            crate::wm_link::note_error("SetCursor", &e);
+            if crate::wm_link::gone() {
+                self.window_self = None;
+            }
+            self.cursor.unsent();
         }
     }
 
@@ -824,6 +847,14 @@ impl WindowRuntime {
                         }
                     }
                 }
+            }
+            Message::SetCursorIcon(icon) => {
+                let send = self.cursor.set_icon(icon);
+                self.send_cursor(send);
+            }
+            Message::SetCursorVisible(visible) => {
+                let send = self.cursor.set_visible(visible);
+                self.send_cursor(send);
             }
             Message::StartGrab(edge) => {
                 // Reuses the `WindowSelf` connection the C6 decoration

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="144.00029 80 24 24">
+ <!--
+  Cursor artwork: GNOME Project, https://www.gnome.org
+  From the Adwaita cursor theme, adwaita-icon-theme-legacy
+  (https://gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy.git, commit 700a078648fca62ba2452c50429ff89723457235), src/cursors/adwaita.svg, slice "copy".
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0),
+  https://creativecommons.org/licenses/by-sa/3.0/ (or GNU LGPL v3); see
+  LICENSE-adwaita-icon-theme in this directory.
+  Cut from the sheet by Camellia's third_party_patches/gen_camellia_cursors.py:
+  only the elements that reach this slice are kept; nothing is redrawn.
+-->
+ <defs>
+  <filter style="color-interpolation-filters:sRGB;" id="filter520" x="-0.12652389" y="-0.12175979" width="1.2530478" height="1.2435196">
+   <feGaussianBlur stdDeviation="1 1" result="blur" id="feGaussianBlur520" />
+  </filter>
+  <filter style="color-interpolation-filters:sRGB;" id="filter843" x="-0.075914336" y="-0.073055879" width="1.1518287" height="1.1461118">
+   <feGaussianBlur stdDeviation="0.6 0.6" result="blur" id="feGaussianBlur843" />
+  </filter>
+ </defs>
+ <g id="layer5" style="display:inline">
+  <path id="path500" style="color:#000000;display:inline;opacity:0.2;fill:#000000;-inkscape-stroke:none;filter:url(#filter520)" d="m 147.03125,83.28906 v 18.51758 L 152.22461,96 h 1.86719 c -0.0585,0.33018 -0.0892,0.66469 -0.0918,1 0,3.31371 2.68629,6 6,6 3.31371,0 6,-2.68629 6,-6 0,-3.31371 -2.68629,-6 -6,-6 -1.40915,0.002 -2.77268,0.49976 -3.85156,1.40625 z" />
+  <path id="path823" style="color:#000000;display:inline;opacity:0.3;fill:#000000;-inkscape-stroke:none;filter:url(#filter843)" d="m 147.03125,83.28906 v 18.51758 L 152.22461,96 h 1.86719 c -0.0585,0.33018 -0.0892,0.66469 -0.0918,1 0,3.31371 2.68629,6 6,6 3.31371,0 6,-2.68629 6,-6 0,-3.31371 -2.68629,-6 -6,-6 -1.40915,0.002 -2.77268,0.49976 -3.85156,1.40625 z" />
+ </g>
+ <g id="layer1" style="display:inline">
+  <g style="display:inline;fill:none" id="g133" transform="translate(147.03086,81.997107)">
+   <path d="m 0.5,17.5 v -16 l 11,11 -6.53086,0.0029 z" fill="#000000" stroke="#ffffff" id="path133" />
+  </g>
+  <ellipse style="font-variation-settings:normal;opacity:1;vector-effect:none;fill:#ffffff;stroke:none;stroke-width:0.999992;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;-inkscape-stroke:none;marker:none;paint-order:normal;stop-color:#000000;stop-opacity:1" id="path134" cx="96" cy="-160" rx="6" ry="6.0000024" transform="rotate(90)" />
+  <rect style="font-variation-settings:normal;opacity:1;fill:#000000;fill-opacity:1;stroke:none;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;marker:none;paint-order:normal" id="rect136" width="1.9973907" height="7.9987259" x="159.00261" y="92.001274" ry="0.99869537" rx="0.99869537" />
+  <rect style="font-variation-settings:normal;opacity:1;fill:#000000;fill-opacity:1;stroke:none;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;marker:none;paint-order:normal" id="rect137" width="1.9999999" height="8" x="94.999992" y="-164.00002" transform="rotate(90)" ry="0.99999994" rx="0.99999994" />
+ </g>
+</svg>

@@ -52,6 +52,12 @@ pub struct ChromeConfig {
     /// logical grab target is larger than the visual ring. Loaded from
     /// `[theme] grab_margin`.
     pub grab_margin: u32,
+    /// G4b: the resize bands' reach outside the window, the top band's depth
+    /// inside it, and each corner's arm. `[theme] grab_outset`,
+    /// `grab_top_inset`, `corner_reach`.
+    pub grab_outset: u32,
+    pub grab_top_inset: u32,
+    pub corner_reach: u32,
     /// C7: pixels of travel past a hover region's edge before the hover
     /// tracker reports leaving it. Loaded from `[theme] hover_hysteresis`.
     pub hover_hysteresis: u32,
@@ -78,6 +84,9 @@ impl Default for ChromeConfig {
             ring_width: 4,
             floating_border: 4,
             grab_margin: hover::DEFAULT_GRAB_MARGIN,
+            grab_outset: hover::DEFAULT_GRAB_OUTSET,
+            grab_top_inset: hover::DEFAULT_GRAB_TOP_INSET,
+            corner_reach: hover::DEFAULT_CORNER_REACH,
             hover_hysteresis: hover::DEFAULT_HOVER_HYSTERESIS,
         }
     }
@@ -99,6 +108,9 @@ impl ChromeConfig {
             csd_drag_band: self.csd_drag_band,
             floating_border: self.floating_border,
             grab_margin: self.grab_margin,
+            grab_outset: self.grab_outset,
+            grab_top_inset: self.grab_top_inset,
+            corner_reach: self.corner_reach,
             hover_hysteresis: self.hover_hysteresis,
         }
     }
@@ -255,26 +267,40 @@ impl CamelliaWm {
     }
 
     /// The chrome regions of a floating window that must reach the WM as
-    /// pointer hit regions: the title strip plus the left/right/bottom grab
-    /// bands (the resize edges).
+    /// pointer hit regions: the move band plus the four resize bands, which
+    /// since G4b reach `grab_outset` outside the window (section 11).
     ///
-    /// These are measured with [`ChromeMetrics::grab_band`], the same depth
-    /// [`hover::resize_edge_at`] classifies against, so the WM actually
-    /// receives events in the C7-inflated band rather than classifying points
-    /// Scenic never delivers. (Under the G4 interposer the WM owns an infinite
-    /// hit region and these no longer gate delivery, but they remain correct
-    /// and are the fallback when the injector capability is absent.)
+    /// Measured with the same metrics [`hover::resize_edge_at`] classifies
+    /// against, so the WM actually receives events wherever it would classify
+    /// one. (Under the G4 interposer the WM owns an infinite hit region and
+    /// these no longer gate delivery, but they remain correct and are the
+    /// fallback when the injector capability is absent.) The corner arms lie
+    /// inside these strips.
     pub(crate) fn floating_hit_rects(&self, cell: Rect, d: DecorationMode) -> Vec<Rect> {
         let m = self.chrome.metrics();
-        let title_h = decorations::move_band(m, d).min(cell.h);
-        let b = m.grab_band().min(cell.w).min(cell.h);
-        let side_y = cell.y + title_h as i32;
-        let side_h = cell.h.saturating_sub(title_h);
+        let o = m.grab_outset;
+        let side = m.grab_band().min(cell.w / 2);
+        let bottom_depth = m.grab_band().min(cell.h / 2);
+        let top = m.grab_top_inset.min(cell.h / 2);
+        let grown = hover::grab_rect(cell, m);
+        let right = cell.x.saturating_add(cell.w as i32);
+        let bottom = cell.y.saturating_add(cell.h as i32);
         vec![
             hover::move_band_rect(cell, m, d),
-            Rect { x: cell.x, y: side_y, w: b, h: side_h },
-            Rect { x: cell.x + cell.w as i32 - b as i32, y: side_y, w: b, h: side_h },
-            Rect { x: cell.x, y: cell.y + cell.h as i32 - b as i32, w: cell.w, h: b },
+            Rect { x: grown.x, y: grown.y, w: grown.w, h: o.saturating_add(top) },
+            Rect { x: grown.x, y: grown.y, w: o.saturating_add(side), h: grown.h },
+            Rect {
+                x: right.saturating_sub(side as i32),
+                y: grown.y,
+                w: o.saturating_add(side),
+                h: grown.h,
+            },
+            Rect {
+                x: grown.x,
+                y: bottom.saturating_sub(bottom_depth as i32),
+                w: grown.w,
+                h: o.saturating_add(bottom_depth),
+            },
         ]
     }
 

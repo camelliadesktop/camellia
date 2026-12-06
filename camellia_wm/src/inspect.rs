@@ -33,6 +33,17 @@ pub struct WmInspect {
     /// Written only when the target changes (T2), for the same reason.
     hover_target: fuchsia_inspect::StringProperty,
     hover_shown: Option<crate::render::hover::HoverTarget>,
+    /// G4b: `root/input/cursor` -- the cursor on screen and who chose it,
+    /// written only when it changes.
+    _cursor_node: fuchsia_inspect::Node,
+    cursor_shape: fuchsia_inspect::StringProperty,
+    cursor_visible: fuchsia_inspect::UintProperty,
+    cursor_source: fuchsia_inspect::StringProperty,
+    cursor_hidden_by_typing: fuchsia_inspect::UintProperty,
+    cursor_size: fuchsia_inspect::StringProperty,
+    cursor_cell_px: fuchsia_inspect::UintProperty,
+    cursor_atlas_raster_ms: fuchsia_inspect::DoubleProperty,
+    cursor_shown: Option<(&'static str, bool, &'static str, bool)>,
     /// T2: key events the WM has finished handling (hotkey or forwarded),
     /// counted after the handler returns.
     keys_processed_total: fuchsia_inspect::UintProperty,
@@ -144,6 +155,7 @@ impl WmInspect {
         let windows = root.create_child("windows");
         let frame = root.create_child("frame_timing");
         let input = root.create_child("input");
+        let cursor = input.create_child("cursor");
         let theme = root.create_child("theme");
         let curtain = root.create_child("curtain");
         let shell = root.create_child("shell");
@@ -177,6 +189,15 @@ impl WmInspect {
             mouse_samples_total: input.create_uint("mouse_samples_total", 0),
             hover_target: input.create_string("hover_target", ""),
             hover_shown: None,
+            cursor_shape: cursor.create_string("shape", ""),
+            cursor_visible: cursor.create_uint("visible", 0),
+            cursor_source: cursor.create_string("source", ""),
+            cursor_hidden_by_typing: cursor.create_uint("hidden_by_typing", 0),
+            cursor_size: cursor.create_string("size", ""),
+            cursor_cell_px: cursor.create_uint("cell_px", 0),
+            cursor_atlas_raster_ms: cursor.create_double("atlas_raster_ms", 0.0),
+            cursor_shown: None,
+            _cursor_node: cursor,
             keys_processed_total: input.create_uint("keys_processed_total", 0),
             modal_presses_total: input.create_uint("modal_presses_total", 0),
             drags_dropped_total: input.create_uint("drags_dropped_total", 0),
@@ -334,6 +355,34 @@ impl WmInspect {
             self.hover_target.set(&format!("{target:?}"));
             self.hover_shown = Some(target.clone());
         }
+    }
+
+    /// G4b: the cursor decision just applied.
+    pub(crate) fn set_cursor(
+        &mut self,
+        shape: &'static str,
+        visible: bool,
+        source: &'static str,
+        hidden_by_typing: bool,
+    ) {
+        use fuchsia_inspect::Property;
+        let now = (shape, visible, source, hidden_by_typing);
+        if self.cursor_shown == Some(now) {
+            return;
+        }
+        self.cursor_shown = Some(now);
+        self.cursor_shape.set(shape);
+        self.cursor_visible.set(visible as u64);
+        self.cursor_source.set(source);
+        self.cursor_hidden_by_typing.set(hidden_by_typing as u64);
+    }
+
+    /// G4b: the atlas now on screen: its size setting, cell and raster time.
+    pub(crate) fn set_cursor_atlas(&self, size: &str, cell_px: u32, raster_ns: i64) {
+        use fuchsia_inspect::Property;
+        self.cursor_size.set(size);
+        self.cursor_cell_px.set(cell_px as u64);
+        self.cursor_atlas_raster_ms.set(raster_ns as f64 / 1.0e6);
     }
 
     /// T2: a key event the WM has finished handling.

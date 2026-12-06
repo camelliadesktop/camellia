@@ -328,7 +328,7 @@ impl CamelliaWm {
                 self.pointer.grab_button = None;
                 self.finish_swap_drag(&id, x, y)?;
                 self.reclassify_hover(x, y);
-                self.refresh_cursor_shape();
+                self.update_cursor();
                 return Ok(());
             }
             // Release: end any active grab and commit.
@@ -368,7 +368,7 @@ impl CamelliaWm {
                 // target gave the right answer by luck. `Grab::Resize` pins to
                 // an edge, which maps to a resize arrow, and the luck ran out.
                 self.reclassify_hover(x, y);
-                self.refresh_cursor_shape();
+                self.update_cursor();
             }
             return Ok(());
         }
@@ -495,8 +495,19 @@ impl CamelliaWm {
         //    per-event translation stands, so D7's A/B still works.
         let mut cursor_dirty = false;
         let resampling = self.pointer.resample_cfg.enabled;
+        // G4b: any motion, button or scroll brings back a cursor hidden by
+        // typing. Visibility itself is decided with the shape, in
+        // `update_cursor`, once this sample has been classified and routed.
+        let moved = self.pointer.last_mouse_sample.is_none_or(|p| {
+            p.x != sample.x || p.y != sample.y || p.pressed_mask != sample.pressed_mask
+        }) || sample.scroll_v.is_some()
+            || sample.scroll_h.is_some()
+            || sample.scroll_v_physical_pixel.is_some()
+            || sample.scroll_h_physical_pixel.is_some();
+        if moved {
+            self.pointer.hidden_by_typing = false;
+        }
         if let Some(cursor) = self.pointer.cursor.as_mut() {
-            cursor.set_visible(&self.flatland, true)?;
             if !resampling {
                 cursor.set_position(&self.flatland, xi, yi)?;
             }
@@ -520,6 +531,8 @@ impl CamelliaWm {
                 .router
                 .route(&crate::render::hover::HoverTarget::Desktop, sample.pressed_mask);
             self.drag_pointer(x, y, sample.pressed_mask)?;
+            // G4b: the drag's cursor: copy, move or no-drop.
+            self.update_cursor();
             if cursor_dirty {
                 self.queue_present();
             }
@@ -557,20 +570,6 @@ impl CamelliaWm {
                 }
             }
             self.metrics.chips_lit = self.visuals.chips.values().map(|c| c.lit_count()).sum();
-        }
-        let mut shape =
-            crate::render::hover::cursor_shape(self.pointer.hover.current(), &self.pointer.grab);
-        // C6b: while the mode is latched, a window body advertises what the
-        // next press will do. This is the mode's only affordance -- without it
-        // an armed mode is invisible, and the whole reason it exists is that
-        // the user cannot feel a held modifier either.
-        if self.pointer.grab_armed
-            && matches!(self.pointer.hover.current(), crate::render::hover::HoverTarget::Body(_))
-        {
-            shape = crate::render::hover::CursorShape::Move;
-        }
-        if let Some(cursor) = self.pointer.cursor.as_mut() {
-            cursor.set_shape(&self.flatland, shape)?;
         }
 
         // 3. Route. Note the hover target is read *after* the tracker update so
@@ -735,6 +734,9 @@ impl CamelliaWm {
             }
         }
 
+        // G4b: the cursor for what this sample landed on, now that the hover
+        // target and the press latch both reflect it.
+        self.update_cursor();
         if cursor_dirty {
             self.queue_present();
         }
@@ -794,6 +796,10 @@ impl CamelliaWm {
     /// Bound to `Mod+G`.
     pub(crate) fn arm_grab_mode(&mut self) {
         self.pointer.grab_armed = !self.pointer.grab_armed;
+        // G4b: the open hand is the mode's only sign; typing must not hide it.
+        if self.pointer.grab_armed {
+            self.pointer.hidden_by_typing = false;
+        }
         if self.pointer.grab_armed {
             info!(
                 "C6b: grab mode armed -- drag a window body to move it, \
@@ -810,7 +816,7 @@ impl CamelliaWm {
         // The cursor advertises the mode over a window body, so it has to be
         // recomputed now rather than on the next pointer motion -- a mode the
         // user cannot see is one they will forget they armed.
-        self.refresh_cursor_shape();
+        self.update_cursor();
     }
 
     /// C6b: clear the latch, if set. Called by the press that consumes it and
@@ -818,37 +824,174 @@ impl CamelliaWm {
     pub(crate) fn disarm_grab_mode(&mut self) {
         if self.pointer.grab_armed {
             self.pointer.grab_armed = false;
-            self.refresh_cursor_shape();
+            self.update_cursor();
         }
     }
 
     /// Re-run C7's hit classification at `(x, y)` against the *current* grab
     /// state. Used when something other than pointer motion invalidates the
     /// tracker's idea of what is under the pointer — today, a grab ending.
-    fn reclassify_hover(&mut self, x: f32, y: f32) {
+    pub(crate) fn reclassify_hover(&mut self, x: f32, y: f32) {
         let windows = self.hit_windows();
         let metrics = self.chrome.metrics();
         let _ =
             self.pointer.hover.update(&windows, metrics, &self.pointer.grab, x as i32, y as i32);
     }
 
-    /// Re-apply C7's cursor shape for the current hover target, plus C6b's
-    /// armed-mode override. Used when something *other* than pointer motion
-    /// changes what the cursor should say.
-    fn refresh_cursor_shape(&mut self) {
-        let mut shape =
-            crate::render::hover::cursor_shape(self.pointer.hover.current(), &self.pointer.grab);
-        if self.pointer.grab_armed
-            && matches!(self.pointer.hover.current(), crate::render::hover::HoverTarget::Body(_))
+    /// G4b: decide the cursor (`hover::cursor_for`, the one table) from what
+    /// the pointer is over, the grab, a drag, the request of the view under
+    /// the pointer and typing, and apply it: shape, visibility, and the
+    /// spinner's frame clock. Called after every mouse sample and whenever any
+    /// of those inputs changes off the pointer path (a `SetCursor`, a key, a
+    /// grab ending, `Mod+G`). Failures are logged: a cursor op failing must
+    /// not take input down with it.
+    pub(crate) fn update_cursor(&mut self) {
+        use crate::render::hover::{CursorInputs, DragCursor, cursor_for};
+        let drag = self
+            .dnd
+            .drag
+            .as_ref()
+            .map(|d| DragCursor { accepted: d.core.accepted(), copy: d.core.accepted_as_copy() });
+        let out = cursor_for(&CursorInputs {
+            target: self.pointer.hover.current(),
+            grab: &self.pointer.grab,
+            grab_armed: self.pointer.grab_armed,
+            drag,
+            app: self.app_cursor_under_pointer(),
+            latched_to_app: self.pointer.router.latched_tile().is_some(),
+            hidden_by_typing: self.pointer.hidden_by_typing,
+        });
+        self.pointer.cursor_source = out.source;
+        // Never shown before the first mouse sample: a touch-only device has
+        // no hover and no cursor (G4 §7.2).
+        let visible = out.visible && self.pointer.last_mouse_sample.is_some();
+        let Some(cursor) = self.pointer.cursor.as_mut() else { return };
+        let changed = cursor.shape() != out.shape || cursor.is_visible() != visible;
+        if let Err(e) = cursor
+            .set_shape(&self.flatland, out.shape)
+            .and_then(|()| cursor.set_visible(&self.flatland, visible))
         {
-            shape = crate::render::hover::CursorShape::Move;
+            warn!("G4b: applying the cursor {:?}: {e:?}", out.shape);
         }
-        if let Some(cursor) = self.pointer.cursor.as_mut() {
-            if let Err(e) = cursor.set_shape(&self.flatland, shape) {
-                warn!("C6b: failed to update cursor shape: {e:?}");
+        // The spinner's clock runs only while a spinner shows.
+        let spinning = visible && out.shape.frames() > 1;
+        match (spinning, self.pointer.spinner_since_ns) {
+            (true, None) => {
+                self.pointer.spinner_since_ns = Some(zx::MonotonicInstant::get().into_nanos());
+            }
+            (false, Some(_)) => self.pointer.spinner_since_ns = None,
+            _ => {}
+        }
+        self.inspect.set_cursor(
+            out.shape.name(),
+            visible,
+            out.source.name(),
+            self.pointer.hidden_by_typing,
+        );
+        if changed || spinning {
+            self.queue_present();
+        }
+    }
+
+    /// G4b: the cursor the application under the pointer asked for -- or,
+    /// while a press it took is held, the application holding it. Inside a
+    /// host (the panel), the hosted view under the pointer (an applet) speaks
+    /// for its own rect, and the host for the rest.
+    fn app_cursor_under_pointer(&self) -> Option<crate::render::hover::AppCursor> {
+        let (id, app) = self.app_request_under_pointer()?;
+        self.cursor_policy_of(&id).filter(app)
+    }
+
+    /// G4b: the surface whose cursor policy covers `id` -- a shell surface's
+    /// own, and for a popup the policy of what it hangs off (an applet's menu
+    /// is the panel's), so a menu opened from a bar behaves like the bar.
+    /// Windows honour everything.
+    fn cursor_policy_of(&self, id: &TileId) -> crate::render::hover::CursorPolicy {
+        use crate::render::hover::CursorPolicy;
+        let mut id = id.clone();
+        // A chain is a few menus deep; bounded, so a cycle cannot hang input.
+        for _ in 0..8 {
+            if let Some(popup) = self.popups.surfaces.get(&id) {
+                match self.resolve_parent(popup.anchor_koid) {
+                    Some((parent, _)) => {
+                        id = parent;
+                        continue;
+                    }
+                    None => return CursorPolicy::App,
+                }
+            }
+            return match self.shell_child_name_of(&id).and_then(|n| self.shell.surfaces.get(n)) {
+                Some(surface) => surface.spec.cursor_policy(),
+                None => CursorPolicy::App,
+            };
+        }
+        CursorPolicy::App
+    }
+
+    /// The tile the pointer is over (or the one holding a latched press) and
+    /// the cursor requested there, before any policy.
+    fn app_request_under_pointer(
+        &self,
+    ) -> Option<(TileId, Option<crate::render::hover::AppCursor>)> {
+        use crate::render::hover::HoverTarget;
+        let id = match self.pointer.router.latched_tile() {
+            Some(id) => id,
+            None => match self.pointer.hover.current() {
+                HoverTarget::Body(id) => id,
+                _ => return None,
+            },
+        }
+        .clone();
+        let id = &id;
+        if let Some(sample) = self.pointer.last_mouse_sample {
+            if let Some((ox, oy)) = self.surface_origin(id) {
+                let (x, y) = (sample.x as i32 - ox, sample.y as i32 - oy);
+                // Over an applet, only the applet's request counts: one that
+                // asked for nothing gets the arrow, never its host's cursor.
+                if let Some(koid) = self.popups.hosted.hosted_at(id, x, y) {
+                    return Some((id.clone(), self.views.cursor(koid)));
+                }
             }
         }
-        self.queue_present();
+        Some((id.clone(), self.view_koid_of_target(id).and_then(|koid| self.views.cursor(koid))))
+    }
+
+    /// The `ViewRef` koid of any surface the pointer can be over: a window, a
+    /// shell surface or a popup.
+    pub(crate) fn view_koid_of_target(&self, id: &TileId) -> Option<u64> {
+        if let Some(koid) = self.koid_of_tile(id) {
+            return Some(koid);
+        }
+        let koid = match self.popups.surfaces.get(id) {
+            Some(p) => p.view_ref.as_ref()?.reference.as_handle_ref().koid().ok()?,
+            None => self.shell_view_ref(id)?.reference.as_handle_ref().koid().ok()?,
+        };
+        Some(koid.raw_koid())
+    }
+
+    /// G4b: `WindowSelf.SetCursor`. Recorded on the view's registry record
+    /// whether or not it has resolved yet, and applied at once if the pointer
+    /// is over it.
+    pub(crate) fn handle_set_cursor(&mut self, koid: u64, cursor: crate::render::hover::AppCursor) {
+        if !self.views.set_cursor(koid, cursor) {
+            log::debug!("G4b: SetCursor for unknown koid {koid} dropped (parking is full)");
+            return;
+        }
+        self.update_cursor();
+    }
+
+    /// G4b: a key reached an application. Hide the cursor until the pointer
+    /// moves, if the setting is on.
+    pub(crate) fn hide_cursor_for_typing(&mut self) {
+        if !self.config.input.hide_pointer_while_typing
+            || self.pointer.hidden_by_typing
+            || self.pointer.grab.is_active()
+            || self.dnd.drag.is_some()
+        {
+            return;
+        }
+        self.pointer.hidden_by_typing = true;
+        self.update_cursor();
     }
 
     /// A6's Win11 gesture: dragging a maximized or snapped window off its
@@ -925,6 +1068,7 @@ impl CamelliaWm {
                 } else {
                     self.pointer.mouse_buttons.trailing_zeros() as u8
                 });
+                self.update_cursor();
                 return Ok(());
             }
             (StartGrabDecision::BeginSwapDrag, None) => return Ok(()),
@@ -968,6 +1112,8 @@ impl CamelliaWm {
         } else {
             self.pointer.mouse_buttons.trailing_zeros() as u8
         });
+        // G4b: the grab's cursor now, not on the next pointer sample.
+        self.update_cursor();
         self.layout_tiles()?;
         self.queue_present();
         Ok(())

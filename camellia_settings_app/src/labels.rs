@@ -40,6 +40,11 @@ const OPTIONS: &[(&str, &str)] = &[
     // `background.scaling`
     ("zoom", "Fill screen"),
     ("fit", "Fit to screen"),
+    // G4b: `input.pointer_size`
+    ("small", "Small"),
+    ("regular", "Regular"),
+    ("large", "Large"),
+    ("extra_large", "Extra large"),
 ];
 
 /// Title-case the words of an identifier: `my-theme_v2` -> `My Theme V2`.

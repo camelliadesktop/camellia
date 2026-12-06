@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use dpi::{PhysicalInsets, PhysicalPosition, PhysicalSize, Position, Size};
-use winit_core::cursor::Cursor;
+use winit_core::cursor::{Cursor, CursorIcon};
 use winit_core::error::{NotSupportedError, RequestError};
 use winit_core::monitor::{Fullscreen, MonitorHandle as CoreMonitorHandle};
 use winit_core::window::{self, Window as CoreWindow, WindowId};
@@ -29,6 +29,8 @@ pub struct Window {
     set_maximized: Arc<dyn Fn(WindowId, bool) + Send + Sync>,
     close_window: Arc<dyn Fn(WindowId) + Send + Sync>,
     request_size: Arc<dyn Fn(WindowId, dpi::LogicalSize<f32>) + Send + Sync>,
+    set_cursor_icon: Arc<dyn Fn(WindowId, CursorIcon) + Send + Sync>,
+    set_cursor_visible: Arc<dyn Fn(WindowId, bool) + Send + Sync>,
     /// Camellia C9: what the application asked for in
     /// `WindowAttributes::decorations`. Decorations are server-side here so
     /// the flag changes nothing on screen by itself, but it is the one signal
@@ -133,6 +135,8 @@ impl Window {
             set_maximized: callbacks.set_maximized,
             close_window: callbacks.close_window,
             request_size: callbacks.request_size,
+            set_cursor_icon: callbacks.set_cursor_icon,
+            set_cursor_visible: callbacks.set_cursor_visible,
             decorated: attrs.decorations,
         };
         // The preferred geometry the runtime registers is the *logical*
@@ -347,8 +351,15 @@ impl CoreWindow for Window {
     #[inline]
     fn request_user_attention(&self, _request_type: Option<window::UserAttentionType>) {}
 
+    /// Camellia G4b. A named shape is forwarded to the window manager, which
+    /// draws it from its own theme (Wayland's cursor-shape-v1 model); a
+    /// custom image is not supported and keeps the shape the window had.
     #[inline]
-    fn set_cursor(&self, _: Cursor) {}
+    fn set_cursor(&self, cursor: Cursor) {
+        if let Cursor::Icon(icon) = cursor {
+            (self.set_cursor_icon)(self.id(), icon);
+        }
+    }
 
     #[inline]
     fn set_cursor_position(&self, _: Position) -> Result<(), RequestError> {
@@ -360,8 +371,12 @@ impl CoreWindow for Window {
         Err(NotSupportedError::new("set_cursor_grab is not supported").into())
     }
 
+    /// Camellia G4b: hiding is `SetCursor(hidden)`; showing again restores
+    /// the icon the application last set.
     #[inline]
-    fn set_cursor_visible(&self, _visible: bool) {}
+    fn set_cursor_visible(&self, visible: bool) {
+        (self.set_cursor_visible)(self.id(), visible);
+    }
 
     /// Camellia C6a. The window manager runs the grab; this only asks for it,
     /// and the ask is honoured only while a press the window manager itself

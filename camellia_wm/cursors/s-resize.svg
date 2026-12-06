@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="48 48 24 24">
+ <!--
+  Cursor artwork: GNOME Project, https://www.gnome.org
+  From the Adwaita cursor theme, adwaita-icon-theme-legacy
+  (https://gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy.git, commit 700a078648fca62ba2452c50429ff89723457235), src/cursors/adwaita.svg, slice "s-resize".
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0),
+  https://creativecommons.org/licenses/by-sa/3.0/ (or GNU LGPL v3); see
+  LICENSE-adwaita-icon-theme in this directory.
+  Cut from the sheet by Camellia's third_party_patches/gen_camellia_cursors.py:
+  only the elements that reach this slice are kept; nothing is redrawn.
+-->
+ <defs>
+  <filter style="color-interpolation-filters:sRGB;" id="filter516" x="-0.14117647" y="-0.13333333" width="1.2823529" height="1.2666667">
+   <feGaussianBlur stdDeviation="1 1" result="blur" id="feGaussianBlur516" />
+  </filter>
+  <filter style="color-interpolation-filters:sRGB;" id="filter839" x="-0.084705886" y="-0.080000003" width="1.1694118" height="1.16">
+   <feGaussianBlur stdDeviation="0.6 0.6" result="blur" id="feGaussianBlur839" />
+  </filter>
+ </defs>
+ <g id="layer5" style="display:inline">
+  <path id="path504" style="display:inline;opacity:0.2;fill:#000000;stroke-linecap:round;stroke-linejoin:round;filter:url(#filter516)" d="M 59.5,51 C 58.677497,51 58,51.677497 58,52.5 V 59 h -5.121094 l 5.392578,6 H 53 c -0.553999,0 -1,0.446 -1,1 v 2 c 0,0.554 0.446001,1 1,1 h 15 c 0.553999,0 1,-0.446 1,-1 v -2 c 0,-0.554 -0.446001,-1 -1,-1 h -5.271484 l 5.392578,-6 H 63 V 52.5 C 63,51.677497 62.322503,51 61.5,51 Z" />
+  <path id="path827" style="display:inline;opacity:0.3;fill:#000000;stroke-linecap:round;stroke-linejoin:round;filter:url(#filter839)" d="M 59.5,51 C 58.677497,51 58,51.677497 58,52.5 V 59 h -5.121094 l 5.392578,6 H 53 c -0.553999,0 -1,0.446 -1,1 v 2 c 0,0.554 0.446001,1 1,1 h 15 c 0.553999,0 1,-0.446 1,-1 v -2 c 0,-0.554 -0.446001,-1 -1,-1 h -5.271484 l 5.392578,-6 H 63 V 52.5 C 63,51.677497 62.322503,51 61.5,51 Z" />
+ </g>
+ <g id="layer1" style="display:inline">
+  <rect style="fill:#ffffff;fill-opacity:1;stroke:none;stroke-width:1;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none;stroke-opacity:1" id="rect251" width="17" height="4" x="52" y="64" ry="1" rx="1" />
+  <path style="fill:#000000;fill-opacity:1;stroke:#ffffff;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1" d="M 55,55.5 61.5,62.732019 68,55.5 h -4.5 v -7 a 1,1 45 0 0 -1,-1 h -2 a 1,1 135 0 0 -1,1 v 7 z" id="path249" transform="translate(-1,3)" />
+  <rect style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:1;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none;stroke-opacity:1" id="rect250" width="15" height="2" x="53" y="65" />
+ </g>
+</svg>

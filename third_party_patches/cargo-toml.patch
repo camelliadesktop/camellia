@@ -1,5 +1,5 @@
 diff --git a/third_party/rust_crates/Cargo.toml b/third_party/rust_crates/Cargo.toml
-index e1f46af0654..48e37471ea7 100644
+index e1f46af0654..d15a48563ea 100644
 --- a/third_party/rust_crates/Cargo.toml
 +++ b/third_party/rust_crates/Cargo.toml
 @@ -35,6 +35,7 @@ arbitrary = { version = "1.4.2", features = ["derive"] }
@@ -10,7 +10,7 @@ index e1f46af0654..48e37471ea7 100644
  arrayref = "0.3.9"
  arrayvec = "0.7.8"
  ash = { version = "0.38.0", features = ["linked"], default-features = false }
-@@ -89,6 +90,51 @@ cipher = "0.5.2"
+@@ -89,6 +90,57 @@ cipher = "0.5.2"
  clap = { version = "4.6.7", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions", "derive"] }
  cmac = "0.8"
  cpio = "0.4.1"
@@ -59,10 +59,16 @@ index e1f46af0654..48e37471ea7 100644
 +# thumbnails); naming it here only promotes it to a direct dep so gnaw emits
 +# the public `group("image")` target.
 +image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
++# Camellia G4b: camellia_wm draws GNOME's Adwaita cursors from SVG at the
++# display scale and the chosen pointer size (render/cursor_shapes.rs). Already
++# vendored at this version, with these features, as the iced renderer's SVG
++# backend; naming it here only promotes it to a direct dep so gnaw emits the
++# public `group("resvg")` target (usvg comes re-exported as `resvg::usvg`).
++resvg = "0.45"
  crc = "3.4.0"
  crc32fast = "1.5.0"
  criterion = { version = "0.8.2", default-features = false, features = ["csv_output", "cargo_bench_support"] }
-@@ -144,6 +190,90 @@ humansize = "2.1.3"
+@@ -144,6 +196,90 @@ humansize = "2.1.3"
  # enable it.
  hyper = { version = "1", default-features = false, features = ["client", "http1", "server"] }
  hyper-util = { version = "0.1", default-features = false, features = ["client", "http1", "service", "server"] }
@@ -153,7 +159,7 @@ index e1f46af0654..48e37471ea7 100644
  indexmap = { version = "2.14.0", features = ["serde"] }
  iota = "0.2.3"
  itertools = "0.14"
-@@ -203,6 +333,7 @@ range-alloc = "0.1.5"
+@@ -203,6 +339,7 @@ range-alloc = "0.1.5"
  # NOTE: Use caution when updating to a new major version of `rapidhash` as this may cause hash
  # values to change. We rely on this crate for stable hashes.
  rapidhash = { version = "1.4.0", features = ["unsafe"] }
@@ -161,7 +167,7 @@ index e1f46af0654..48e37471ea7 100644
  rayon = "1.12.0"
  ref-cast = "1.0.26"
  regex = "1.13.1"
-@@ -237,6 +368,7 @@ serde_repr = "0.1.21"
+@@ -237,6 +374,7 @@ serde_repr = "0.1.21"
  sha1 = "0.11.0"
  sha1-0_10 = { package = "sha1", version = "0.10.7" }
  sha2 = "0.11.0"
@@ -169,7 +175,7 @@ index e1f46af0654..48e37471ea7 100644
  sha2-0_10 = { package = "sha2", version = "0.10.9" }
  # TODO(https://fxbug.dev/385403698): add a visibility allowlist to prevent unintended usage when
  # targetting fuchsia.
-@@ -256,6 +388,10 @@ termion = "4.0.6"
+@@ -256,6 +394,10 @@ termion = "4.0.6"
  test-case = "3.3.1"
  textwrap = { version = "0.16.2", default-features = false }
  thiserror = "2.0.21"
@@ -180,7 +186,7 @@ index e1f46af0654..48e37471ea7 100644
  tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
  toml = "1.1.6"
  toml_edit = "0.24.0"
-@@ -334,6 +470,22 @@ sec1-0_7_3 = { package = "sec1", version = "0.7.3", features = ["alloc", "der",
+@@ -334,6 +476,22 @@ sec1-0_7_3 = { package = "sec1", version = "0.7.3", features = ["alloc", "der",
  spki = { version = "0.8.0", features = ["alloc"] }
  spki-0_7_3 = { package = "spki", version = "0.7.3", features = ["alloc"] }
  tokio = { version = "=1.53.1", default-features = false }
@@ -203,7 +209,7 @@ index e1f46af0654..48e37471ea7 100644
  trust-dns-proto = { version = "0.22.0", default-features = false, features = ["testing"] }
  trust-dns-resolver = { version = "0.22.0", default-features = false, features = ["testing"] }
  ttf-parser = "0.25.1"
-@@ -387,7 +539,7 @@ term_grid = "0.2.0"
+@@ -387,7 +545,7 @@ term_grid = "0.2.0"
  tokio = { version = "=1.53.1", default-features = false }
  tokio-stream = "0.1.19"
  xattr = "1.6.1"
@@ -212,7 +218,7 @@ index e1f46af0654..48e37471ea7 100644
  # keep-sorted end
  
  # For crates we don't want to vendor, follow instructions at
-@@ -454,6 +606,8 @@ wasm-bindgen-125 = { package = "wasm-bindgen", path = "empty/wasm-bindgen-125" }
+@@ -454,6 +612,8 @@ wasm-bindgen-125 = { package = "wasm-bindgen", path = "empty/wasm-bindgen-125" }
  winapi = { path = "empty/winapi" }
  winapi-util = { path = "empty/winapi-util" }
  windows-0_61_3 = { package = "windows", path = "empty/windows-0.61.3" }
@@ -221,7 +227,7 @@ index e1f46af0654..48e37471ea7 100644
  windows-core-0_62_2 = { package = "windows-core", path = "empty/windows-core-0.62.2" }
  windows-link-0_2_1 = { package = "windows-link", path = "empty/windows-link-0.2.1" }
  windows-sys-0_52_0 = { package = "windows-sys", path = "empty/windows-sys-0.52.0" }
-@@ -488,6 +642,11 @@ prettytable-rs = { path = "forks/prettytable-rs" }
+@@ -488,6 +648,11 @@ prettytable-rs = { path = "forks/prettytable-rs" }
  #pulldown-cmark = { path = "forks/pulldown-cmark" }
  # Fork of `rapidhash` has quality benchmarks removed; see forks/rapidhash-1.4.0/README.fuchsia.
  rapidhash = { path = "forks/rapidhash-1.4.0" }
@@ -233,7 +239,7 @@ index e1f46af0654..48e37471ea7 100644
  semver = { path = "forks/semver-1.0.28" }
  tokio = { path = "forks/tokio-1.53.1" }
  tracing-core = { path = "forks/tracing-core" }
-@@ -499,12 +658,74 @@ valico = { path = "forks/valico-4.0.0" }
+@@ -499,12 +664,74 @@ valico = { path = "forks/valico-4.0.0" }
  vt100 = { path = "forks/vt100-0.16.2" }
  zeroize = { path = "forks/zeroize" }
  zstd-sys = { path = "forks/zstd-sys" }
@@ -308,7 +314,7 @@ index e1f46af0654..48e37471ea7 100644
  #################################################################################
  ###                            Cargo GNaw Configs                             ###
  ###                                                                           ###
-@@ -601,6 +822,221 @@ configs = [
+@@ -601,6 +828,221 @@ configs = [
    "//third_party/rust_crates/configs/balanced:optimize_moderate"
  ]
  
@@ -530,7 +536,7 @@ index e1f46af0654..48e37471ea7 100644
  [gn.package.basic-toml."0.1.10"]
  env_vars = [
    "CARGO_PKG_VERSION_MAJOR=0",
-@@ -627,8 +1063,13 @@ existing_gn_target = "//third_party/boringssl/rust:bssl-macros"
+@@ -627,8 +1069,13 @@ existing_gn_target = "//third_party/boringssl/rust:bssl-macros"
  existing_gn_target = "//third_party/boringssl/rust:bssl-sys"
  
  # The unicode feature is excluded so we don't need to spend time auditing it.
@@ -545,7 +551,7 @@ index e1f46af0654..48e37471ea7 100644
  
  [gn.package.camino."1.2.6"]
  rustflags = [
-@@ -784,6 +1225,36 @@ rustflags = [
+@@ -784,6 +1231,36 @@ rustflags = [
  
  [gn.package.icu_properties_data."2.3.0"]
  
@@ -582,7 +588,7 @@ index e1f46af0654..48e37471ea7 100644
  [gn.package.indexmap."1.9.2"]
  rustflags = ["--cfg=has_std"]
  
-@@ -1210,8 +1681,37 @@ visibility = [
+@@ -1210,8 +1687,37 @@ visibility = [
    ":loom-v0_7_2.aux.deps.deps",
    ":loom-v0_7_2.aux.deps.transdeps",
    ":loom-v0_7_2.actual.rust_compilation_deps",
@@ -621,7 +627,7 @@ index e1f46af0654..48e37471ea7 100644
  
  [gn.package.sec1."0.7.3"]
  groups = [
-@@ -1265,7 +1765,8 @@ groups = [
+@@ -1265,7 +1771,8 @@ groups = [
  group_visibility = { import = "//third_party/rust_crates/visibility.gni", variable = "sha1_visibility" }
  
  [gn.package.sha2."0.10.9"]
@@ -631,7 +637,7 @@ index e1f46af0654..48e37471ea7 100644
  
  [gn.package.signal-hook."0.3.18"]
  rustflags = []
-@@ -1396,6 +1897,15 @@ rustflags = [
+@@ -1396,6 +1903,15 @@ rustflags = [
    "--cfg=tokio_unstable",
  ]
  

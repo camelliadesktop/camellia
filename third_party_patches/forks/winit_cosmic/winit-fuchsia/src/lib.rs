@@ -98,6 +98,16 @@ pub struct FuchsiaCallbacks {
     /// size, the xdg configure round trip -- and the answer arrives back as
     /// an ordinary resize. Called on the winit thread.
     pub request_size: Arc<dyn Fn(WindowId, dpi::LogicalSize<f32>) + Send + Sync>,
+    /// Invoked from [`winit_core::window::Window::set_cursor`] with a named
+    /// shape (Camellia G4b). The window manager draws the cursor, so the
+    /// runtime forwards it as `camellia.window/WindowSelf.SetCursor` --
+    /// Wayland's cursor-shape-v1 model: a named shape, never an image. Called
+    /// on the winit thread.
+    pub set_cursor_icon: Arc<dyn Fn(WindowId, winit_core::cursor::CursorIcon) + Send + Sync>,
+    /// Invoked from [`winit_core::window::Window::set_cursor_visible`]
+    /// (Camellia G4b). The runtime keeps the icon and the visibility together
+    /// and sends what changed.
+    pub set_cursor_visible: Arc<dyn Fn(WindowId, bool) + Send + Sync>,
 }
 
 /// Per-window state shared between the runtime (which updates it via the

@@ -22,6 +22,7 @@ rustc_test("bin") {
   sources = [
     "../camellia_settings/src/store.rs",
     "src/chooser.rs",
+    "src/cursor.rs",
     "src/dialogs.rs",
     "src/helpers.rs",
     "src/main.rs",

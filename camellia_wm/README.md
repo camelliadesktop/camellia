@@ -103,8 +103,14 @@ Inspect: `root/input/keyboard_layout`.
 
 The window manager composites the cursor and receives the whole mouse
 stream, re-injecting into each application the events that belong to it.
-The cursor changes shape over resize edges and while dragging. Title-bar
-drag moves, edge and corner drag resizes, the three controls
+The cursor is GNOME's Adwaita set, drawn from SVG at the display scale and
+the chosen pointer size (Settings > Input). It changes shape over resize
+edges and during drags, and over an application's content shows what the
+application asks for (`WindowSelf.SetCursor`: an I-beam over text, a hand
+over a link); the panel, the dock, the launcher and the greeter show the
+arrow. Typing hides it until the mouse moves. Resize bands reach mostly
+outside a window's edge, into its shadow, and along the top edge too.
+Title-bar drag moves, edge and corner drag resizes, the three controls
 minimize / maximize / close, and a double-click on a title bar maximizes.
 Client-decorated windows (every libcosmic application) are moved by their
 own header bar and resized by their edges; a thin band along the top of such

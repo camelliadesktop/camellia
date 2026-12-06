@@ -211,6 +211,14 @@ impl crate::CamelliaWm {
         }
         self.sync_greeter()?;
         self.layout_tiles()?;
+        // G4b: no app's cursor (or typing-hide) carries across a lock or a
+        // login. What is under the pointer is decided afresh, so the greeter's
+        // own request -- or the arrow -- shows at once.
+        self.pointer.hidden_by_typing = false;
+        if let Some(sample) = self.pointer.last_mouse_sample {
+            self.reclassify_hover(sample.x, sample.y);
+        }
+        self.update_cursor();
         self.queue_present();
         Ok(())
     }

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="16 48 24 24">
+ <!--
+  Cursor artwork: GNOME Project, https://www.gnome.org
+  From the Adwaita cursor theme, adwaita-icon-theme-legacy
+  (https://gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy.git, commit 700a078648fca62ba2452c50429ff89723457235), src/cursors/adwaita.svg, slice "all-resize".
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0),
+  https://creativecommons.org/licenses/by-sa/3.0/ (or GNU LGPL v3); see
+  LICENSE-adwaita-icon-theme in this directory.
+  Cut from the sheet by Camellia's third_party_patches/gen_camellia_cursors.py:
+  only the elements that reach this slice are kept; nothing is redrawn.
+-->
+ <defs>
+  <filter style="color-interpolation-filters:sRGB;" id="filter526" x="-0.10901349" y="-0.1090135" width="1.218027" height="1.218027">
+   <feGaussianBlur stdDeviation="1 1" result="blur" id="feGaussianBlur526" />
+  </filter>
+  <filter style="color-interpolation-filters:sRGB;" id="filter849" x="-0.065408096" y="-0.065408102" width="1.1308162" height="1.1308162">
+   <feGaussianBlur stdDeviation="0.6 0.6" result="blur" id="feGaussianBlur849" />
+  </filter>
+ </defs>
+ <g id="layer5" style="display:inline">
+  <path id="path494" style="color:#000000;display:block;opacity:0.2;fill:#000000;stroke-miterlimit:10;-inkscape-stroke:none;filter:url(#filter526)" d="M 28,48.992188 16.992188,60 28,71.00781 39.007812,60 Z m -4.003906,7.003906 h 2.009765 L 26.011719,58 H 24 Z m 5.998047,0 h 2.009765 L 32,58 H 29.988281 Z M 23.998047,62 h 2.011719 l -0.0039,1.98828 h -2.011718 z m 5.992187,0 h 2.011719 l 0.0039,1.98828 h -2.011718 z" />
+  <path id="path817" style="color:#000000;display:block;opacity:0.3;fill:#000000;stroke-miterlimit:10;-inkscape-stroke:none;filter:url(#filter849)" d="M 28,48.992188 16.992188,60 28,71.00781 39.007812,60 Z m -4.003906,7.003906 h 2.009765 L 26.011719,58 H 24 Z m 5.998047,0 h 2.009765 L 32,58 H 29.988281 Z M 23.998047,62 h 2.011719 l -0.0039,1.98828 h -2.011718 z m 5.992187,0 h 2.011719 l 0.0039,1.98828 h -2.011718 z" />
+ </g>
+ <g id="layer1" style="display:inline">
+  <path style="color:#000000;display:block;overflow:visible;visibility:visible;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:#ffffff;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:10;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;marker:none;enable-background:accumulate" d="m 17.7,59 5.813672,5.738283 v -0.01953 L 28,69.3 38.3,59 28,48.7 Z m 5.8,-4.5 2.974609,-0.0039 -0.0059,3.0039 H 23.4941 Z m 5.994141,-0.0039 h 3.011718 L 32.5,57.5 H 29.488282 Z M 23.507813,60.5 h 2.960937 l 0.0059,2.988281 h -2.960937 z m 5.980469,0 H 32.5 l 0.0059,2.988281 h -3.011718 z" id="path13162" />
+ </g>
+</svg>

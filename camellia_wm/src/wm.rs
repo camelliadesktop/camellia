@@ -312,6 +312,15 @@ pub(crate) struct PointerState {
     pub(crate) grab_armed: bool,
     /// A6: the active drag-to-edge snap candidate during a move grab.
     pub(crate) pending_snap: Option<SnapZone>,
+    /// G4b: a key reached an application since the pointer last moved, and
+    /// `input.hide_pointer_while_typing` is on: the cursor is hidden.
+    pub(crate) hidden_by_typing: bool,
+    /// G4b: who chose the cursor on screen (Inspect).
+    pub(crate) cursor_source: crate::render::hover::CursorSource,
+    /// G4b: when the spinner now showing started, for its frame clock; `None`
+    /// when no spinner shows, which is what lets an idle desktop present
+    /// nothing.
+    pub(crate) spinner_since_ns: Option<i64>,
 }
 
 /// Cross-application drag-and-drop session state (S6d/S6e).
@@ -830,6 +839,8 @@ impl CamelliaWm {
             | MessageInternal::ShellSetSize { .. }
             | MessageInternal::ShellSetProperties { .. }
             | MessageInternal::WindowSetTitle { .. }
+            | MessageInternal::WindowSetCursor { .. }
+            | MessageInternal::CursorAtlasReady { .. }
             | MessageInternal::WindowStartMove { .. }
             | MessageInternal::WindowStartResize { .. }
             | MessageInternal::WindowWatchState { .. }

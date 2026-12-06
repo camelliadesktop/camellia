@@ -130,6 +130,21 @@ impl<Id: Clone + PartialEq> HostedSurfaces<Id> {
         Some((hosted.host.clone(), (hx + hosted.rect.x, hy + hosted.rect.y)))
     }
 
+    /// G4b: the view `host` hosts at `(x, y)`, in the host's own coordinates
+    /// -- the applet under the pointer inside the panel, whose cursor request
+    /// is the one that counts there.
+    pub fn hosted_at(&self, host: &Id, x: i32, y: i32) -> Option<u64> {
+        self.by_koid.iter().find_map(|(koid, h)| {
+            let r = h.rect;
+            (&h.host == host
+                && x >= r.x
+                && y >= r.y
+                && x < r.x + r.w as i32
+                && y < r.y + r.h as i32)
+                .then_some(*koid)
+        })
+    }
+
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.by_koid.len()
@@ -238,5 +253,14 @@ mod tests {
         gone.sort();
         assert_eq!(gone, vec![CLOCK, 300]);
         assert_eq!(h.len(), 1, "the dock's applet survives");
+    }
+
+    #[test]
+    fn hosted_at_finds_the_applet_under_a_point() {
+        let h = hosted();
+        assert_eq!(h.hosted_at(&"shell:panel", 800, 2), Some(CLOCK));
+        assert_eq!(h.hosted_at(&"shell:panel", 1039, 37), Some(CLOCK));
+        assert_eq!(h.hosted_at(&"shell:panel", 1040, 10), None, "right edge is exclusive");
+        assert_eq!(h.hosted_at(&"shell:dock", 800, 2), None, "another host");
     }
 }

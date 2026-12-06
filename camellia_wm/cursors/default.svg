@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="16 16 24 24">
+ <!--
+  Cursor artwork: GNOME Project, https://www.gnome.org
+  From the Adwaita cursor theme, adwaita-icon-theme-legacy
+  (https://gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy.git, commit 700a078648fca62ba2452c50429ff89723457235), src/cursors/adwaita.svg, slice "default".
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0),
+  https://creativecommons.org/licenses/by-sa/3.0/ (or GNU LGPL v3); see
+  LICENSE-adwaita-icon-theme in this directory.
+  Cut from the sheet by Camellia's third_party_patches/gen_camellia_cursors.py:
+  only the elements that reach this slice are kept; nothing is redrawn.
+-->
+ <defs>
+  <filter style="color-interpolation-filters:sRGB;" id="filter522" x="-0.18887181" y="-0.11535059" width="1.3777436" height="1.2307012">
+   <feGaussianBlur stdDeviation="1 1" result="blur" id="feGaussianBlur522" />
+  </filter>
+  <filter style="color-interpolation-filters:sRGB;" id="filter845" x="-0.11332309" y="-0.069210358" width="1.2266462" height="1.1384207">
+   <feGaussianBlur stdDeviation="0.6 0.6" result="blur" id="feGaussianBlur845" />
+  </filter>
+ </defs>
+ <g id="layer5" style="display:inline">
+  <path id="path498" style="color:#000000;display:inline;opacity:0.2;fill:#000000;-inkscape-stroke:none;filter:url(#filter522)" d="m 19,18.289062 v 18.416016 l 3.8125,-3.814453 2.277344,4.980469 c 0.479732,1.049461 1.733803,1.514762 2.783203,1.035156 1.048797,-0.479467 1.515427,-1.732253 1.037109,-2.78125 v -0.002 l -2.34375,-5.125 h 5.140625 z" />
+  <path id="path821" style="color:#000000;display:inline;opacity:0.3;fill:#000000;-inkscape-stroke:none;filter:url(#filter845)" d="m 19,18.289062 v 18.416016 l 3.8125,-3.814453 2.277344,4.980469 c 0.479732,1.049461 1.733803,1.514762 2.783203,1.035156 1.048797,-0.479467 1.515427,-1.732253 1.037109,-2.78125 v -0.002 l -2.34375,-5.125 h 5.140625 z" />
+ </g>
+ <g id="layer1" style="display:inline">
+  <g style="fill:none" id="g17" transform="translate(19,16.997107)">
+   <path d="m 0.5,17.5 v -16 l 11,11 H 6.78783 l 2.66733,5.8348 c 0.36739,0.8036 0.01372,1.753 -0.78994,2.1204 -0.80367,0.3673 -1.75299,0.0137 -2.12038,-0.79 l -2.5757,-5.6343 z" fill="#000000" stroke="#ffffff" id="path1-6" />
+  </g>
+ </g>
+</svg>

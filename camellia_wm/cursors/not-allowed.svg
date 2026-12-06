@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="48.00029 80 24 24">
+ <!--
+  Cursor artwork: GNOME Project, https://www.gnome.org
+  From the Adwaita cursor theme, adwaita-icon-theme-legacy
+  (https://gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy.git, commit 700a078648fca62ba2452c50429ff89723457235), src/cursors/adwaita.svg, slice "not-allowed".
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0),
+  https://creativecommons.org/licenses/by-sa/3.0/ (or GNU LGPL v3); see
+  LICENSE-adwaita-icon-theme in this directory.
+  Cut from the sheet by Camellia's third_party_patches/gen_camellia_cursors.py:
+  only the elements that reach this slice are kept; nothing is redrawn.
+-->
+ <defs>
+  <filter style="color-interpolation-filters:sRGB;" id="filter510" x="-0.13333333" y="-0.13333333" width="1.2666667" height="1.2666667">
+   <feGaussianBlur stdDeviation="1 1" result="blur" id="feGaussianBlur510" />
+  </filter>
+  <filter style="color-interpolation-filters:sRGB;" id="filter833" x="-0.080000003" y="-0.080000003" width="1.16" height="1.16">
+   <feGaussianBlur stdDeviation="0.6 0.6" result="blur" id="feGaussianBlur833" />
+  </filter>
+  <linearGradient id="linearGradient187">
+   <stop style="stop-color:#000000;stop-opacity:1;" offset="0" id="stop187" />
+   <stop style="stop-color:#4d4d4d;stop-opacity:1;" offset="1" id="stop188" />
+  </linearGradient>
+  <linearGradient xlink:href="#linearGradient187" id="linearGradient188" x1="60" y1="96.5" x2="60" y2="82" gradientUnits="userSpaceOnUse" />
+  <linearGradient xlink:href="#linearGradient187" id="linearGradient192" gradientUnits="userSpaceOnUse" x1="60" y1="96.5" x2="60" y2="82" gradientTransform="matrix(0.96428571,0,0,0.96428571,2.1428571,3.2857143)" />
+  <linearGradient xlink:href="#linearGradient187" id="linearGradient193" gradientUnits="userSpaceOnUse" x1="60" y1="96.5" x2="60" y2="82" gradientTransform="matrix(0.96428571,0,0,0.96428571,2.1428571,3.2857143)" />
+ </defs>
+ <g id="layer5" style="display:inline">
+  <path id="path510" style="display:inline;opacity:0.2;fill:#000000;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;filter:url(#filter510)" d="m 60,84 c -4.970563,0 -9,4.02944 -9,9 0,4.97056 4.029437,9 9,9 4.970563,0 9,-4.02944 9,-9 0,-4.97056 -4.029437,-9 -9,-9 z" />
+  <path id="path833" style="display:inline;opacity:0.3;fill:#000000;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;filter:url(#filter833)" d="m 60,84 c -4.970563,0 -9,4.02944 -9,9 0,4.97056 4.029437,9 9,9 4.970563,0 9,-4.02944 9,-9 0,-4.97056 -4.029437,-9 -9,-9 z" />
+ </g>
+ <g id="layer1" style="display:inline">
+  <circle style="opacity:1;fill:#ffffff;fill-opacity:1;stroke:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none;stroke-opacity:1" id="path559" cx="-92" cy="60" r="9" transform="rotate(-90)" />
+  <g id="g186" style="stroke:url(#linearGradient188)">
+   <circle style="font-variation-settings:normal;display:inline;fill:#ffffff;fill-opacity:1;stroke:url(#linearGradient192);stroke-width:2.5;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;marker:none;paint-order:normal;stop-color:#000000" id="circle137-6" cx="60" cy="92" r="6.75" />
+   <path style="display:inline;fill:#ffffff;fill-opacity:1;stroke:url(#linearGradient188);stroke-width:2;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1" d="M 65.117867,97.117864 54.886564,86.860976" id="path543-7" />
+   <path style="display:inline;fill:#ffffff;fill-opacity:1;stroke:url(#linearGradient193);stroke-width:2.6666;stroke-linecap:butt;stroke-linejoin:miter;stroke-dasharray:none;stroke-opacity:1" d="m 64.935086,96.935083 -9.8659,-9.890571" id="path191" />
+  </g>
+ </g>
+</svg>

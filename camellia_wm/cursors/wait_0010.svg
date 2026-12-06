@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24" height="24" viewBox="268 184 24 24">
+ <!--
+  Cursor artwork: GNOME Project, https://www.gnome.org
+  From the Adwaita cursor theme, adwaita-icon-theme-legacy
+  (https://gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy.git, commit 700a078648fca62ba2452c50429ff89723457235), src/cursors/adwaita.svg, slice "wait_0010".
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0),
+  https://creativecommons.org/licenses/by-sa/3.0/ (or GNU LGPL v3); see
+  LICENSE-adwaita-icon-theme in this directory.
+  Cut from the sheet by Camellia's third_party_patches/gen_camellia_cursors.py:
+  only the elements that reach this slice are kept; nothing is redrawn.
+-->
+ <defs>
+  <filter style="color-interpolation-filters:sRGB;" id="filter627" x="-0.13334148" y="-0.13334156" width="1.266683" height="1.2666831">
+   <feGaussianBlur stdDeviation="1 1" result="blur" id="feGaussianBlur627" />
+  </filter>
+  <filter style="color-interpolation-filters:sRGB;" id="filter950" x="-0.080004892" y="-0.080004937" width="1.1600098" height="1.1600099">
+   <feGaussianBlur stdDeviation="0.6 0.6" result="blur" id="feGaussianBlur950" />
+  </filter>
+  <g id="g3" transform="matrix(0.9661378,0,0,0.9661378,0.94809743,6.6367967)" style="stroke-width:1.03505;stroke-dasharray:none">
+   <g style="display:inline;fill:none;stroke:#ffffff;stroke-width:4.11489;stroke-dasharray:none;stroke-opacity:0.154003" id="g12246" transform="matrix(0.25175634,0,0,0.25131793,148.23784,-155.08947)">
+    <ellipse transform="matrix(-0.25894237,0.96589277,-0.96595887,-0.25869568,0,0)" id="path5779-0-1" style="font-variation-settings:normal;display:inline;opacity:1;fill:none;fill-opacity:1;stroke:#ffffff;stroke-width:8.22979439;stroke-linecap:round;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:0.50999999;stop-color:#000000;stop-opacity:1" cx="1472.9629" cy="99.578499" rx="19.76437" ry="19.762259" />
+   </g>
+   <g style="display:inline;fill:none;stroke:#ffffff;stroke-width:4.09282;stroke-dasharray:none;stroke-opacity:0.154003" id="g2" transform="matrix(0.25311418,0,0,0.25267341,148.88634,-156.98302)">
+    <path transform="matrix(-0.25894237,0.96589277,-0.96595887,-0.25869568,0,0)" id="ellipse1" style="display:inline;fill:none;stroke:#ffffff;stroke-width:8.18564529;stroke-linecap:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1" d="m 1490.0793,89.697369 a 19.76437,19.762259 0 0 1 1.9745,14.995981 19.76437,19.762259 0 0 1 -9.2087,11.99977" />
+   </g>
+  </g>
+  <g style="display:inline;stroke-width:0.957415;stroke-dasharray:none" id="use4973" transform="matrix(1.0444787,0,0,1.0444787,187.19799,136.48009)">
+   <circle id="circle556" style="color:#000000;display:block;overflow:visible;visibility:visible;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:#ffffff;stroke-width:0.957415;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:4;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;marker:none;enable-background:accumulate" cx="62.042439" cy="56.985283" r="8.138031" />
+  </g>
+ </defs>
+ <g id="layer5" style="display:inline">
+  <path style="color:#000000;display:block;opacity:0.2;fill:#000000;stroke-width:1;-inkscape-stroke:none;filter:url(#filter627)" d="m 280.00055,188.00063 c -4.96464,0 -9.00047,4.03379 -9.00047,8.99843 0,4.96463 4.03583,9.00046 9.00047,9.00046 4.96463,0 8.99843,-4.03583 8.99843,-9.00046 0,-4.96464 -4.0338,-8.99843 -8.99843,-8.99843 z" id="path393" />
+  <path style="color:#000000;display:block;opacity:0.3;fill:#000000;stroke-width:1;-inkscape-stroke:none;filter:url(#filter950)" d="m 280.00055,188.00063 c -4.96464,0 -9.00047,4.03379 -9.00047,8.99843 0,4.96463 4.03583,9.00046 9.00047,9.00046 4.96463,0 8.99843,-4.03583 8.99843,-9.00046 0,-4.96464 -4.0338,-8.99843 -8.99843,-8.99843 z" id="path716" />
+ </g>
+ <g id="layer1" style="display:inline">
+  <use x="0" y="0" xlink:href="#use4973" id="use33212" transform="translate(28.000004)" width="500" height="400" />
+ </g>
+ <g id="g12244" style="display:inline">
+  <use x="0" y="0" xlink:href="#g3" id="use386" transform="rotate(53.114752,153.99869,448.07698)" />
+ </g>
+</svg>

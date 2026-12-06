@@ -743,6 +743,36 @@ impl CamelliaWm {
             MessageInternal::WindowSetTitle { view_ref_koid, title } => {
                 self.handle_set_title(view_ref_koid, &title)
             }
+            MessageInternal::WindowSetCursor { view_ref_koid, cursor } => {
+                self.handle_set_cursor(view_ref_koid, cursor);
+                Ok(())
+            }
+            MessageInternal::CursorAtlasReady { size, image } => {
+                let Some(cursor) = self.pointer.cursor.as_mut() else { return Ok(()) };
+                let changed = cursor.finish_rebuild(
+                    size,
+                    image,
+                    &self.flatland,
+                    &self.allocator,
+                    &mut self.id_generator,
+                    self.internal_sender.clone(),
+                )?;
+                if changed {
+                    info!(
+                        "G4b: pointer size {} drawn in {:.2} ms ({} px cells)",
+                        cursor.size().name(),
+                        cursor.raster_ns() as f64 / 1.0e6,
+                        cursor.cell_px()
+                    );
+                    self.inspect.set_cursor_atlas(
+                        cursor.size().name(),
+                        cursor.cell_px(),
+                        cursor.raster_ns(),
+                    );
+                    self.queue_present();
+                }
+                Ok(())
+            }
             MessageInternal::WindowStartMove { view_ref_koid } => {
                 self.handle_start_grab(view_ref_koid, None).await
             }

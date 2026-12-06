@@ -49,6 +49,10 @@ impl Parked {
 struct Record {
     parked: Parked,
     scale_aware: bool,
+    /// G4b: the cursor the view asked for over its own content. Like
+    /// `scale_aware`, a standing fact that holds before and after the view
+    /// resolves, and goes with the record.
+    cursor: Option<crate::render::hover::AppCursor>,
     resolved: bool,
     /// First contact, for evicting the oldest unresolved record.
     seq: u64,
@@ -96,6 +100,7 @@ impl ViewRegistry {
         let record = self.records.entry(koid).or_insert_with(|| Record {
             parked: Parked::default(),
             scale_aware: false,
+            cursor: None,
             resolved: false,
             seq,
         });
@@ -132,6 +137,26 @@ impl ViewRegistry {
         let (record, evicted) = self.entry(koid);
         record.scale_aware = true;
         evicted
+    }
+
+    /// G4b: `koid` wants `cursor` over its content (`WindowSelf.SetCursor`).
+    /// Held whether or not the view has resolved. Unlike a parked fact, a
+    /// cursor never evicts another view's record: for a koid with no record
+    /// while the unresolved pool is full it is dropped (`false`), so a client
+    /// minting views cannot push a launching window's title out. A view that
+    /// has a record always updates.
+    pub fn set_cursor(&mut self, koid: u64, cursor: crate::render::hover::AppCursor) -> bool {
+        if !self.records.contains_key(&koid) && self.unresolved_len() >= MAX_UNRESOLVED {
+            return false;
+        }
+        let (record, _) = self.entry(koid);
+        record.cursor = Some(cursor);
+        true
+    }
+
+    /// G4b: the cursor `koid` asked for, if any.
+    pub fn cursor(&self, koid: u64) -> Option<crate::render::hover::AppCursor> {
+        self.records.get(&koid).and_then(|r| r.cursor)
     }
 
     pub fn is_scale_aware(&self, koid: u64) -> bool {
@@ -234,5 +259,33 @@ mod tests {
         r.park(5, |p| p.title = Some("b".into()));
         assert_eq!(r.len(), 1);
         assert_eq!(r.resolve(5).title.as_deref(), Some("b"), "the newest wins");
+    }
+
+    /// G4b: a view's cursor holds from before it resolves to after, survives
+    /// re-sending only as the newest value, and goes with the view; and a
+    /// flood of unresolved koids is bounded like any parked fact.
+    #[test]
+    fn a_cursor_lives_and_dies_with_the_view() {
+        use crate::render::hover::{AppCursor, CursorShape};
+        let mut r = ViewRegistry::new();
+        assert_eq!(r.cursor(9), None);
+        r.set_cursor(9, AppCursor::Shape(CursorShape::Text));
+        let _ = r.resolve(9);
+        assert_eq!(r.cursor(9), Some(AppCursor::Shape(CursorShape::Text)));
+        r.set_cursor(9, AppCursor::Hidden);
+        assert_eq!(r.cursor(9), Some(AppCursor::Hidden), "the newest wins");
+        r.forget(9);
+        assert_eq!(r.cursor(9), None);
+        // A flood of unknown koids fills the pool but never evicts: the
+        // first parked fact survives, and a known view still updates.
+        assert_eq!(r.park(7, |p| p.title = Some("Notes".into())), ParkOutcome::Parked);
+        for koid in 1000..(1000 + 2 * MAX_UNRESOLVED as u64) {
+            r.set_cursor(koid, AppCursor::Shape(CursorShape::Pointer));
+        }
+        assert_eq!(r.unresolved_len(), MAX_UNRESOLVED);
+        assert!(!r.set_cursor(5000, AppCursor::Hidden), "a new koid is dropped when full");
+        assert!(r.set_cursor(7, AppCursor::Hidden), "a known view always updates");
+        assert_eq!(r.cursor(7), Some(AppCursor::Hidden));
+        assert_eq!(r.resolve(7).title.as_deref(), Some("Notes"), "not evicted");
     }
 }

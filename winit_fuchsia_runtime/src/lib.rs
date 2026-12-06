@@ -16,6 +16,7 @@ pub mod acquire;
 pub mod applet_input;
 mod chooser;
 mod clipboard;
+pub mod cursor;
 pub mod damage;
 pub mod dnd;
 pub mod documents;
@@ -79,6 +80,11 @@ pub enum Message {
     /// `Core::set_header_title` here). Publish it to the WM, which owns the
     /// chrome and the shell-facing window list.
     SetTitle(String),
+    /// G4b: the toolkit set a cursor shape for this window
+    /// (`cursor.rs`; forwarded as `WindowSelf.SetCursor` when it changes).
+    SetCursorIcon(winit_core::cursor::CursorIcon),
+    /// G4b: the toolkit showed or hid the cursor over this window.
+    SetCursorVisible(bool),
     /// Autosize: the toolkit asked for a window of this **logical** size.
     RequestSize {
         width: f32,
@@ -1072,6 +1078,8 @@ pub(crate) fn callbacks_for(tx: crate::window_loop::WindowTx) -> winit_fuchsia::
     let tx_for_minimize = tx.clone();
     let tx_for_maximize = tx.clone();
     let tx_for_size = tx.clone();
+    let tx_for_cursor = tx.clone();
+    let tx_for_cursor_visible = tx.clone();
     let tx_for_close = tx;
     winit_fuchsia::FuchsiaCallbacks {
         request_redraw: Arc::new(move |_window_id| {
@@ -1126,6 +1134,12 @@ pub(crate) fn callbacks_for(tx: crate::window_loop::WindowTx) -> winit_fuchsia::
         }),
         request_size: Arc::new(move |_window_id, size| {
             tx_for_size.send(Message::RequestSize { width: size.width, height: size.height });
+        }),
+        set_cursor_icon: Arc::new(move |_window_id, icon| {
+            tx_for_cursor.send(Message::SetCursorIcon(icon));
+        }),
+        set_cursor_visible: Arc::new(move |_window_id, visible| {
+            tx_for_cursor_visible.send(Message::SetCursorVisible(visible));
         }),
     }
 }

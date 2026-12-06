@@ -72,6 +72,7 @@ template("winit_fuchsia_runtime_library") {
       "src/applet_input.rs",
       "src/chooser.rs",
       "src/clipboard.rs",
+      "src/cursor.rs",
       "src/damage.rs",
       "src/dnd.rs",
       "src/documents.rs",

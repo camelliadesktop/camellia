@@ -142,7 +142,7 @@ impl Application for AboutApp {
         let version = self.build.version.as_deref().unwrap_or("Alpha");
         let build_date = self.build.build_date.as_deref().unwrap_or("Unavailable");
 
-        let hero = column::with_capacity(4)
+        let hero = column::with_capacity(5)
             .align_x(Alignment::Center)
             .spacing(spacing.space_xxs)
             .width(Length::Fill)
@@ -150,14 +150,12 @@ impl Application for AboutApp {
             .push(text::title2("Camellia"))
             .push(text::caption("Alpha · Desktop Shell for Fuchsia"))
             .push(
-                container(
-                    text::body(
-                        "A floating-first window manager, compositor, and COSMIC-style desktop \
-                         for Fuchsia, written in Rust with libcosmic.",
-                    )
-                    .align_x(Alignment::Center),
-                )
-                .padding([spacing.space_xxs, spacing.space_s]),
+                container(text::body(INTRO).align_x(Alignment::Center))
+                    .padding([spacing.space_xxs, spacing.space_s]),
+            )
+            .push(
+                container(text::body(DESKTOP).align_x(Alignment::Center))
+                    .padding([0, spacing.space_s]),
             );
 
         let system = settings::section()
@@ -173,17 +171,40 @@ impl Application for AboutApp {
             .add(settings::item("Website", text::body("camelliadesktop.org")))
             .add(settings::item("Licence", text::body("BSD-style & open-source licences")));
 
-        let body = column::with_capacity(3)
+        // G4b: the credits live in NOTICE, which lists every open-source
+        // project Camellia relies on and its licence.
+        let open_source = settings::section()
+            .title("Open source")
+            .add(container(text::body(THANKS)).padding([spacing.space_xxs, spacing.space_xxs]));
+
+        let body = column::with_capacity(4)
             .spacing(spacing.space_m)
             .width(Length::Fill)
             .push(hero)
             .push(system)
-            .push(project);
+            .push(project)
+            .push(open_source);
 
         scrollable(container(body).padding([spacing.space_m, spacing.space_l]).width(Length::Fill))
             .into()
     }
 }
+
+/// The introduction, from the README's opening.
+const INTRO: &str = "Camellia is a desktop shell for Fuchsia: a floating-first window manager \
+                     and compositor, and a COSMIC-style desktop around it, written in Rust.";
+
+const DESKTOP: &str = "Windows that float or tile, a panel with applets, a dock, a launcher \
+                       and notifications, Settings, encrypted per-user accounts, Files, a Text \
+                       Editor and an app Store. Apps are libcosmic applications, so COSMIC apps \
+                       port with little change.";
+
+/// G4b: the thank-you, and where the credits are.
+const THANKS: &str = "Camellia relies on many open-source projects. Their licences and \
+                      credits are listed in the NOTICE file: \
+                      github.com/camelliadesktop/camellia/blob/main/NOTICE\n\n\
+                      Thank you to every contributor, and to all the open-source projects that \
+                      make Camellia a reality.";
 
 #[fuchsia::main(logging_tags = ["camellia", "camellia_about"])]
 async fn main() -> anyhow::Result<()> {

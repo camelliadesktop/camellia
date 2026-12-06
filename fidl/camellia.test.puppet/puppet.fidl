@@ -66,6 +66,11 @@ type Command = flexible union {
         save bool;
         name string:255;
     };
+    /// G4b: the cursor to ask for over the whole main window, the way an
+    /// app does -- an iced `mouse_area` with this interaction, which the
+    /// runtime forwards as `WindowSelf.SetCursor`. A CSS / Wayland shape
+    /// name (`text`, `wait`, `pointer`, ...), `hidden`, or `default`.
+    9: set_cursor string:64;
 };
 
 @discoverable

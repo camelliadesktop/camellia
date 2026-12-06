@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="112 112 24 24">
+ <!--
+  Cursor artwork: GNOME Project, https://www.gnome.org
+  From the Adwaita cursor theme, adwaita-icon-theme-legacy
+  (https://gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy.git, commit 700a078648fca62ba2452c50429ff89723457235), src/cursors/adwaita.svg, slice "ew-resize".
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0),
+  https://creativecommons.org/licenses/by-sa/3.0/ (or GNU LGPL v3); see
+  LICENSE-adwaita-icon-theme in this directory.
+  Cut from the sheet by Camellia's third_party_patches/gen_camellia_cursors.py:
+  only the elements that reach this slice are kept; nothing is redrawn.
+-->
+ <defs>
+  <filter style="color-interpolation-filters:sRGB;" id="filter659" x="-0.11756603" y="-0.16650409" width="1.2351321" height="1.3330082">
+   <feGaussianBlur stdDeviation="1 1" result="blur" id="feGaussianBlur659" />
+  </filter>
+  <filter style="color-interpolation-filters:sRGB;" id="filter982" x="-0.070539621" y="-0.09990246" width="1.1410792" height="1.1998049">
+   <feGaussianBlur stdDeviation="0.6 0.6" result="blur" id="feGaussianBlur982" />
+  </filter>
+ </defs>
+ <g id="layer5" style="display:inline">
+  <path id="path361" style="color:#000000;display:block;opacity:0.2;fill:#000000;stroke-miterlimit:10;-inkscape-stroke:none;filter:url(#filter659)" d="M 121,117.29297 113.79297,124.5 121,131.70703 V 127 h 6 v 4.70703 L 134.20703,124.5 127,117.29297 V 122 h -6 z" />
+  <path id="path684" style="color:#000000;display:block;opacity:0.3;fill:#000000;stroke-miterlimit:10;-inkscape-stroke:none;filter:url(#filter982)" d="M 121,117.29297 113.79297,124.5 121,131.70703 V 127 h 6 v 4.70703 L 134.20703,124.5 127,117.29297 V 122 h -6 z" />
+ </g>
+ <g id="layer1" style="display:inline">
+  <path style="color:#000000;display:block;overflow:visible;visibility:visible;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:#ffffff;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:10;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;marker:none;enable-background:accumulate" d="m 127.50034,117.5 -3.4e-4,4 h -7 l 3.4e-4,-4 -6.00034,6 6.00034,6 -3.4e-4,-4 h 7 l 3.4e-4,4 6,-6 z" id="path548" />
+ </g>
+</svg>

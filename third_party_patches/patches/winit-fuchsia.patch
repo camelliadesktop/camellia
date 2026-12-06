@@ -316,7 +316,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +winit = { path = "../winit" }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/Cargo.toml src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/Cargo.toml
 --- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/Cargo.toml	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/Cargo.toml	2026-09-26 09:25:05.143192495 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/Cargo.toml	2026-11-27 16:56:18.978524108 +0000
 @@ -0,0 +1,18 @@
 +# Copyright 2026 The Camellia Contributors. All rights reserved.
 +# Use of this source code is governed by a BSD-style license that can be
@@ -338,7 +338,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +winit-core = { version = "=0.31.0-beta.2", path = "../winit-core" }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/event_loop.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/event_loop.rs
 --- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/event_loop.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/event_loop.rs	2026-09-09 22:21:26.592469587 +0100
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/event_loop.rs	2026-11-27 16:56:18.978723899 +0000
 @@ -0,0 +1,236 @@
 +// Copyright 2026 The Camellia Contributors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
@@ -578,8 +578,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +pub struct PlatformSpecificEventLoopAttributes {}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/lib.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/lib.rs
 --- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/lib.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/lib.rs	2026-09-26 09:25:05.147236343 +0100
-@@ -0,0 +1,370 @@
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/lib.rs	2026-12-06 18:11:34.571432349 +0000
+@@ -0,0 +1,380 @@
 +// Copyright 2026 The Camellia Contributors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -680,6 +680,16 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    /// size, the xdg configure round trip -- and the answer arrives back as
 +    /// an ordinary resize. Called on the winit thread.
 +    pub request_size: Arc<dyn Fn(WindowId, dpi::LogicalSize<f32>) + Send + Sync>,
++    /// Invoked from [`winit_core::window::Window::set_cursor`] with a named
++    /// shape (Camellia G4b). The window manager draws the cursor, so the
++    /// runtime forwards it as `camellia.window/WindowSelf.SetCursor` --
++    /// Wayland's cursor-shape-v1 model: a named shape, never an image. Called
++    /// on the winit thread.
++    pub set_cursor_icon: Arc<dyn Fn(WindowId, winit_core::cursor::CursorIcon) + Send + Sync>,
++    /// Invoked from [`winit_core::window::Window::set_cursor_visible`]
++    /// (Camellia G4b). The runtime keeps the icon and the visibility together
++    /// and sends what changed.
++    pub set_cursor_visible: Arc<dyn Fn(WindowId, bool) + Send + Sync>,
 +}
 +
 +/// Per-window state shared between the runtime (which updates it via the
@@ -952,8 +962,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/window.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/window.rs
 --- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/window.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/window.rs	2026-09-26 09:25:05.147392482 +0100
-@@ -0,0 +1,439 @@
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/window.rs	2026-12-06 18:11:34.572432366 +0000
+@@ -0,0 +1,454 @@
 +// Copyright 2026 The Camellia Contributors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -963,7 +973,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +use std::sync::atomic::Ordering;
 +
 +use dpi::{PhysicalInsets, PhysicalPosition, PhysicalSize, Position, Size};
-+use winit_core::cursor::Cursor;
++use winit_core::cursor::{Cursor, CursorIcon};
 +use winit_core::error::{NotSupportedError, RequestError};
 +use winit_core::monitor::{Fullscreen, MonitorHandle as CoreMonitorHandle};
 +use winit_core::window::{self, Window as CoreWindow, WindowId};
@@ -985,6 +995,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    set_maximized: Arc<dyn Fn(WindowId, bool) + Send + Sync>,
 +    close_window: Arc<dyn Fn(WindowId) + Send + Sync>,
 +    request_size: Arc<dyn Fn(WindowId, dpi::LogicalSize<f32>) + Send + Sync>,
++    set_cursor_icon: Arc<dyn Fn(WindowId, CursorIcon) + Send + Sync>,
++    set_cursor_visible: Arc<dyn Fn(WindowId, bool) + Send + Sync>,
 +    /// Camellia C9: what the application asked for in
 +    /// `WindowAttributes::decorations`. Decorations are server-side here so
 +    /// the flag changes nothing on screen by itself, but it is the one signal
@@ -1089,6 +1101,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +            set_maximized: callbacks.set_maximized,
 +            close_window: callbacks.close_window,
 +            request_size: callbacks.request_size,
++            set_cursor_icon: callbacks.set_cursor_icon,
++            set_cursor_visible: callbacks.set_cursor_visible,
 +            decorated: attrs.decorations,
 +        };
 +        // The preferred geometry the runtime registers is the *logical*
@@ -1303,8 +1317,15 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    #[inline]
 +    fn request_user_attention(&self, _request_type: Option<window::UserAttentionType>) {}
 +
++    /// Camellia G4b. A named shape is forwarded to the window manager, which
++    /// draws it from its own theme (Wayland's cursor-shape-v1 model); a
++    /// custom image is not supported and keeps the shape the window had.
 +    #[inline]
-+    fn set_cursor(&self, _: Cursor) {}
++    fn set_cursor(&self, cursor: Cursor) {
++        if let Cursor::Icon(icon) = cursor {
++            (self.set_cursor_icon)(self.id(), icon);
++        }
++    }
 +
 +    #[inline]
 +    fn set_cursor_position(&self, _: Position) -> Result<(), RequestError> {
@@ -1316,8 +1337,12 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +        Err(NotSupportedError::new("set_cursor_grab is not supported").into())
 +    }
 +
++    /// Camellia G4b: hiding is `SetCursor(hidden)`; showing again restores
++    /// the icon the application last set.
 +    #[inline]
-+    fn set_cursor_visible(&self, _visible: bool) {}
++    fn set_cursor_visible(&self, visible: bool) {
++        (self.set_cursor_visible)(self.id(), visible);
++    }
 +
 +    /// Camellia C6a. The window manager runs the grab; this only asks for it,
 +    /// and the ask is honoured only while a press the window manager itself

@@ -242,6 +242,18 @@ pub struct ThemeConfig {
     /// pre-C7 behaviour (grab band == visual border).
     #[serde(default = "default_grab_margin")]
     pub grab_margin: u32,
+    /// G4b: how far a floating window's resize bands reach **outside** its
+    /// visible edge, into the shadow.
+    #[serde(default = "default_grab_outset")]
+    pub grab_outset: u32,
+    /// G4b: the depth of the top resize band inside the window; the title
+    /// bar below it moves the window.
+    #[serde(default = "default_grab_top_inset")]
+    pub grab_top_inset: u32,
+    /// G4b: each corner's resize arm along both edges, from the visible
+    /// corner.
+    #[serde(default = "default_corner_reach")]
+    pub corner_reach: u32,
     /// C7: travel past a hover region's edge before a leave is reported, in
     /// pixels. Stops the affordance highlight and the cursor shape flickering
     /// when the pointer rests on a boundary.
@@ -340,6 +352,15 @@ fn default_floating_border() -> u32 {
 fn default_grab_margin() -> u32 {
     crate::render::hover::DEFAULT_GRAB_MARGIN
 }
+fn default_grab_outset() -> u32 {
+    crate::render::hover::DEFAULT_GRAB_OUTSET
+}
+fn default_grab_top_inset() -> u32 {
+    crate::render::hover::DEFAULT_GRAB_TOP_INSET
+}
+fn default_corner_reach() -> u32 {
+    crate::render::hover::DEFAULT_CORNER_REACH
+}
 fn default_hover_hysteresis() -> u32 {
     crate::render::hover::DEFAULT_HOVER_HYSTERESIS
 }
@@ -396,6 +417,9 @@ impl Default for ThemeConfig {
             shadow_color: default_shadow_color(),
             floating_border: default_floating_border(),
             grab_margin: default_grab_margin(),
+            grab_outset: default_grab_outset(),
+            grab_top_inset: default_grab_top_inset(),
+            corner_reach: default_corner_reach(),
             hover_hysteresis: default_hover_hysteresis(),
             control_hover_color: default_control_hover_color(),
             control_radius: default_control_radius(),
@@ -482,6 +506,30 @@ pub struct InputConfig {
     /// sessions. Empty or all-unknown falls back to `us`.
     #[serde(default = "default_layouts")]
     pub layouts: Vec<String>,
+    /// G4b: hide the pointer when a key reaches an application, until the
+    /// mouse moves (g4b_app_cursor_shapes.md section 7).
+    #[serde(default = "default_hide_pointer_while_typing")]
+    pub hide_pointer_while_typing: bool,
+    /// G4b: the pointer's size, multiplied by the display scale (section 6):
+    /// `small`, `regular`, `large` or `extra_large`. A string, as the
+    /// Settings app writes it; an unknown one is `regular`.
+    #[serde(default = "default_pointer_size")]
+    pub pointer_size: String,
+}
+
+fn default_pointer_size() -> String {
+    crate::render::cursor_shapes::PointerSize::default().name().to_string()
+}
+
+impl InputConfig {
+    /// G4b: `pointer_size` as the cursor's size.
+    pub fn pointer_size(&self) -> crate::render::cursor_shapes::PointerSize {
+        crate::render::cursor_shapes::PointerSize::from_name(&self.pointer_size).unwrap_or_default()
+    }
+}
+
+fn default_hide_pointer_while_typing() -> bool {
+    true
 }
 
 fn default_layouts() -> Vec<String> {
@@ -558,6 +606,8 @@ impl Default for InputConfig {
             double_click_slop_px: default_double_click_slop_px(),
             drag_slop_px: default_drag_slop_px(),
             layouts: default_layouts(),
+            hide_pointer_while_typing: default_hide_pointer_while_typing(),
+            pointer_size: default_pointer_size(),
         }
     }
 }
@@ -698,6 +748,7 @@ impl DockConfig {
             visible: None,
             show_fade_ms: None,
             hide_fade_ms: None,
+            cursor: None,
         })
     }
 }
@@ -862,6 +913,7 @@ impl LauncherConfig {
             visible: None,
             show_fade_ms: None,
             hide_fade_ms: None,
+            cursor: None,
         })
     }
 }
@@ -917,6 +969,7 @@ impl GreeterConfig {
             visible: None,
             show_fade_ms: None,
             hide_fade_ms: None,
+            cursor: None,
         })
     }
 }
@@ -1176,6 +1229,25 @@ pub(crate) fn overlay_theme(cfg: &mut AppConfig, chrome: &fsettings::Chrome) {
 /// **What deliberately does not scale:** colours and opacities (dimensionless),
 /// `[animations]` (time), and `[input]`'s click and drag slop (pointer *feel*,
 /// measured in physical travel — a person's hand does not scale).
+/// G4b: hold the user-writable feel metrics of the resize bands to a sane
+/// range before anything does arithmetic with them (a huge value would
+/// overflow the band geometry). Called on every configuration, before
+/// [`scale_config_in_place`].
+pub(crate) fn clamp_band_metrics(cfg: &mut AppConfig) {
+    let max = crate::render::hover::MAX_BAND_METRIC;
+    let t = &mut cfg.theme;
+    for v in [
+        &mut t.grab_margin,
+        &mut t.grab_outset,
+        &mut t.grab_top_inset,
+        &mut t.corner_reach,
+        &mut t.hover_hysteresis,
+        &mut t.floating_border,
+    ] {
+        *v = (*v).min(max);
+    }
+}
+
 pub(crate) fn scale_config_in_place(cfg: &mut AppConfig, s: crate::render::scale::UiScale) {
     if s.is_unit() {
         return;
@@ -1203,6 +1275,9 @@ pub(crate) fn scale_config_in_place(cfg: &mut AppConfig, s: crate::render::scale
     t.ring_width = s.px(t.ring_width);
     t.floating_border = s.px(t.floating_border);
     t.grab_margin = s.px(t.grab_margin);
+    t.grab_outset = s.px(t.grab_outset);
+    t.grab_top_inset = s.px(t.grab_top_inset);
+    t.corner_reach = s.px(t.corner_reach);
     t.hover_hysteresis = s.px(t.hover_hysteresis);
     // Not rounded: cosmic-text takes an f32 and B6's cache is keyed on it, so
     // 14.0 at 1.2 is 16.8 px of type, not 17.

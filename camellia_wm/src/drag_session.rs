@@ -166,6 +166,7 @@ impl CamelliaWm {
         if let Some(sample) = self.pointer.last_mouse_sample {
             self.drag_pointer(sample.x, sample.y, sample.pressed_mask)?;
         }
+        self.update_cursor();
         Ok(())
     }
 
@@ -469,6 +470,8 @@ impl CamelliaWm {
                 self.queue_present();
             }
         }
+        // G4b: the cursor says what a drop would do, as the answer arrives.
+        self.update_cursor();
         Ok(())
     }
 
@@ -520,5 +523,7 @@ impl CamelliaWm {
         if let Some(responder) = drag.responder.take() {
             let _ = responder.send(&outcome);
         }
+        // G4b: the drag's cursor gives way to whatever is under the pointer.
+        self.update_cursor();
     }
 }

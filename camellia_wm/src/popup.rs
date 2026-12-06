@@ -189,7 +189,7 @@ impl CamelliaWm {
 
     /// A surface's resolved top-left in display coordinates -- what a popup's
     /// parent-relative `anchor_rect` is measured from.
-    fn surface_origin(&self, id: &TileId) -> Option<(i32, i32)> {
+    pub(crate) fn surface_origin(&self, id: &TileId) -> Option<(i32, i32)> {
         if let Some(p) = self.popups.surfaces.get(id) {
             return Some((p.rect.x, p.rect.y));
         }
@@ -214,7 +214,7 @@ impl CamelliaWm {
     /// *host's* chain and sits immediately above it, while the anchor is
     /// measured from the *hosted view's own* origin, because that is the
     /// coordinate space the client that asked measured its button in.
-    fn resolve_parent(&self, koid: u64) -> Option<(TileId, (i32, i32))> {
+    pub(crate) fn resolve_parent(&self, koid: u64) -> Option<(TileId, (i32, i32))> {
         if let Some(id) = self.surface_for_koid(koid) {
             let origin = self.surface_origin(&id)?;
             return Some((id, origin));

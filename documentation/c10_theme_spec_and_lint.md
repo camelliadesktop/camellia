@@ -158,7 +158,7 @@ logical values times the scale. A `-` means the other side has no such value.
 | control_spacing | 8 | theme space_xxs | 8 / 8 | 10 / 10 | 11 / 10.8 | 12 / 12 | 16 / 16 |
 | title_padding | 7 | - | 7 | 9 | 9 | 11 | 14 |
 | csd_drag_band | 9 | - | 9 | 11 | 12 | 14 | 18 |
-| grab_margin | 7 | - | 7 | 9 | 9 | 11 | 14 |
+| grab_margin | 3 | - | 3 | 4 | 4 | 5 | 6 |
 | ring_width = floating_border | 2 | theme active_hint | 2 | 3 | 3 | 3 | 4 |
 | corner_radius (window) | 10 | radius_s + 4 | 10 / 10 | 13 / 12.5 | 14 / 13.5 | 15 / 15 | 20 / 20 |
 | popup_corner_radius | 10 | radius_m | 10 / 10 | 13 / 12.5 | 14 / 13.5 | 15 / 15 | 20 / 20 |

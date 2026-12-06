@@ -40,7 +40,7 @@ code depends on. Task history lives in the per-task design docs.
 
 Epics A, B, C, D, E, K and T are complete, as is Epic F but F4b's
 Wi-Fi picker (F0-F8: applets, volume OSD, network, power, the workspace
-indicator, third-party applets), and G1/G3-G7,
+indicator, third-party applets), and G1/G3-G7 (G4b: app cursor shapes),
 accounts (U0-U2, U4-U8), storage and files (S0-S6e), P1a, H7 and app
 delivery P0-P7c, and GPU rendering W0-W5 (wgpu; apps cpu+gpu on a
 hardware GPU, the shell on the CPU). The desktop is feature-complete for a single display:
@@ -233,7 +233,10 @@ routed *from* a dynamic collection member, so anything others must reach
   parent's `ViewRef`, modelled in `layout/transients.rs` -- register
   preferred geometry, shell size/visibility; E6: `SetShellProperties`, a
   shell surface's own anchor, layer, margin, zone, keyboard, pointer and
-  visibility within its entry's `grants`),
+  visibility within its entry's `grants`; G4b: `SetCursor`, Wayland's
+  cursor-shape-v1 model -- a named `CursorShape` (Wayland's 36, its
+  numbering) or hidden, kept per view until the view changes it, never an
+  image),
   `WindowManager` (shell only: enumerate/control windows, workspaces, layouts,
   hosted surfaces, open Settings and the Store, toggle shell surfaces), `Popup` /
   `Positioner`, `WindowGeometryRegistry`, `AppActivator` (the app host
@@ -360,7 +363,10 @@ routed *from* a dynamic collection member, so anything others must reach
   today's rules (`toggle` takes the keyboard, `fill` is click-through), and
   may change its own properties within its machine entry's `grants`; the
   live `spec` is the `configured` one plus what it asked for; F5: an entry
-  may name its own `show_fade_ms` / `hide_fade_ms`, default 120), and **popups** (anchor x gravity
+  may name its own `show_fade_ms` / `hide_fade_ms`, default 120; G4b: its
+  `cursor` is `arrow` by default -- the toolkit's hand and resize arrows are
+  dropped, the I-beam kept -- or `app`, and covers what it hosts and opens),
+  and **popups** (anchor x gravity
   placement with flip → slide → resize, chains, dismissal, `sticky` toasts).
   A **hosted view** (an applet inside the panel) resolves to its host's id and
   its own origin for popup anchoring. Unresolved-koid facts are parked in one
@@ -407,7 +413,10 @@ routed *from* a dynamic collection member, so anything others must reach
 - **Input**: the WM holds Scenic focus permanently and runs the `input3`
   interposer (hotkeys, keyboard-layout translation with compose, shell
   keyboard grab, CANCEL/SYNC on target changes). It owns an **infinite hit
-  region**, composites the cursor, and re-injects mouse events into each
+  region**, composites the cursor (G4b: GNOME's Adwaita SVGs drawn with
+  resvg into one atlas at pointer size x scale; one decision,
+  `hover::cursor_for`: drag > grab > chrome > a held press > the app's
+  request > arrow; typing hides it), and re-injects mouse events into each
   child via `fuchsia.ui.pointerinjector` with `EXCLUSIVE_TARGET`; press-drag
   latching is WM-side. Clients learn focus via `WindowSelf.WatchFocused`.
   Touch is not interposed.
@@ -566,6 +575,9 @@ family only at an exact weight). The WM's text front door is `ChromeFonts`
 `camellia_icons` (COSMIC symbolic set, routed `/icons`, read by libcosmic at
 runtime; a missing icon name renders as nothing, unchecked),
 `camellia_wallpapers` (routed directory + index), font server above.
+Cursors: `camellia_wm/cursors/` (GNOME's Adwaita, CC BY-SA 3.0, cut from
+GNOME's sheet by `third_party_patches/gen_camellia_cursors.py`; regenerate,
+never hand-edit), packaged as the WM's `/pkg/data/cursors`.
 
 ## Design rules (distilled from the close-outs)
 
@@ -726,6 +738,9 @@ Evidence:
 - **A component that hands its `/svc` to another files the other's logs and
   Inspect under its own moniker** (Chromium under the browser's): read every
   tree `ffx inspect show` returns for a moniker (`waits.merge_roots`).
+- **A setting the Settings app edits is a string in `defaults.ron`.** A serde
+  enum on the WM side rejects the whole document (G4b: the WM then runs on its
+  compiled-in defaults); parse the string with a fallback.
 - `ffx component explore --tools` needs **`-l namespace`** for the tool to
   see the component's `/svc`; without it every call fails `NOT_FOUND`.
 - Never `git checkout`/`stash` in the Fuchsia tree (uncommitted blessed

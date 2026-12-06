@@ -41,6 +41,7 @@
 mod store;
 
 mod chooser;
+mod cursor;
 mod dialogs;
 mod helpers;
 mod popups;

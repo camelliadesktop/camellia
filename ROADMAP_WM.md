@@ -123,6 +123,19 @@ catalogue entry (F0), or an installed app's (F8). Copy
 ## Epic G — Platform polish
 
 - **G2 — Multi-display**: per-display work areas, struts, placement.
+- **G4c — A window that stops responding** (follow-on to G4b, done:
+  documentation/g4b_app_cursor_shapes.md; its own design doc first). **Why:** the WM cannot tell a hung app from an idle one: input
+  is injected without acknowledgement and an app's frames are its own
+  Flatland session. **Scope:** a ping on `WindowSelf` (a hanging get the
+  window answers with a pong), sent only when the user gives the window
+  input or asks it to close, never on a timer; no pong within a few seconds
+  shows the `wait` spinner over that window's content, and possibly a "not
+  responding: Wait / Force quit" dialog on close. Only windows that subscribe
+  are judged (Chromium and carnelian never are). The pong must be answered
+  from the iced event loop, not the runtime's FIDL worker thread, or a
+  frozen UI still answers. **Acceptance:** a puppet window that blocks its
+  UI thread gets the spinner after the timeout and loses it when it recovers;
+  an idle desktop sends no pings.
 - **G8 — System language and region (shell half of i18n).**
   **Why:** libcosmic asks `sys-locale`, which has no Fuchsia backend, so
   every app falls back to `en`. **Scope:** one authority for the ordered

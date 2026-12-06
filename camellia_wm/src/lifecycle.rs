@@ -800,6 +800,9 @@ impl CamelliaWm {
         let _ = self.pointer.hover.forget(id);
         let _ = self.pointer.router.forget(id);
         self.pointer.interposer.forget(id);
+        // G4b: the cursor that view asked for (a spinner, hidden) must not
+        // outlive it on screen.
+        self.update_cursor();
     }
 
     /// Release a tile's Flatland resources. Does **not** present — the

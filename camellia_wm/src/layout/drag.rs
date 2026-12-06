@@ -121,6 +121,14 @@ impl Drag {
         self.target.as_ref().is_some_and(|t| t.acceptance.accepted)
     }
 
+    /// G4b: whether that drop would be a copy (the target's answer has
+    /// `DragActions.COPY`), for the cursor: `copy` rather than `move`.
+    pub fn accepted_as_copy(&self) -> bool {
+        self.target
+            .as_ref()
+            .is_some_and(|t| t.acceptance.accepted && t.acceptance.action & COPY != 0)
+    }
+
     /// The pointer moved; `over` is the window under it (None: no window, or
     /// a surface that is not a drop target).
     pub fn moved(&mut self, over: Option<Over>) -> Vec<Call> {

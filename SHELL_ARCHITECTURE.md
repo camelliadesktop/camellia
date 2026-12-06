@@ -209,7 +209,9 @@ reports a stuck pipeline; watchdogs report, they never recover.
   the focused window. Apps learn their focus through
   `WindowSelf.WatchFocused`.
 - **Mouse.** It publishes an infinite hit region, receives every mouse
-  event, draws the cursor (changing shape over resize edges and controls)
+  event, draws the cursor (GNOME's Adwaita shapes, from SVG: the WM's own
+  over resize edges and during drags, an app's over its content through
+  `WindowSelf.SetCursor`, the arrow over shell surfaces)
   and re-injects each event into the right child through
   `fuchsia.ui.pointerinjector` with `EXCLUSIVE_TARGET`. Clicking anywhere in
   any window raises it, whatever drew it.
@@ -471,8 +473,6 @@ has to be rewritten for Fuchsia anyway. So:
   and blur;
 - multiple displays;
 - Wi-Fi;
-- apps asking for a cursor shape (there is no `camellia.window` verb for
-  it yet);
 - a second instance of one app;
 - a clipboard between web pages and the system (WebEngine has no clipboard API
   in this release);

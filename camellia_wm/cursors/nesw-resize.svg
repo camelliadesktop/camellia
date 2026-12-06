@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="16 112 24 24">
+ <!--
+  Cursor artwork: GNOME Project, https://www.gnome.org
+  From the Adwaita cursor theme, adwaita-icon-theme-legacy
+  (https://gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy.git, commit 700a078648fca62ba2452c50429ff89723457235), src/cursors/adwaita.svg, slice "nesw-resize".
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0),
+  https://creativecommons.org/licenses/by-sa/3.0/ (or GNU LGPL v3); see
+  LICENSE-adwaita-icon-theme in this directory.
+  Cut from the sheet by Camellia's third_party_patches/gen_camellia_cursors.py:
+  only the elements that reach this slice are kept; nothing is redrawn.
+-->
+ <defs>
+  <filter style="color-interpolation-filters:sRGB;" id="filter512" x="-0.16" y="-0.16" width="1.32" height="1.32">
+   <feGaussianBlur stdDeviation="1 1" result="blur" id="feGaussianBlur512" />
+  </filter>
+  <filter style="color-interpolation-filters:sRGB;" id="filter835" x="-0.096000004" y="-0.096000004" width="1.192" height="1.192">
+   <feGaussianBlur stdDeviation="0.6 0.6" result="blur" id="feGaussianBlur835" />
+  </filter>
+ </defs>
+ <g id="layer5" style="display:inline">
+  <path id="path508" style="color:#000000;display:inline;opacity:0.2;fill:#000000;-inkscape-stroke:none;filter:url(#filter512)" d="m 23.292969,116 0.853515,0.85352 2.732422,2.73242 -4.292968,4.29297 L 19,120.29297 V 131 h 10.707031 l -0.853515,-0.85352 -2.732422,-2.73242 4.292968,-4.29297 L 34,126.70703 V 116 Z" />
+  <path id="path831" style="color:#000000;display:inline;opacity:0.3;fill:#000000;-inkscape-stroke:none;filter:url(#filter835)" d="m 23.292969,116 0.853515,0.85352 2.732422,2.73242 -4.292968,4.29297 L 19,120.29297 V 131 h 10.707031 l -0.853515,-0.85352 -2.732422,-2.73242 4.292968,-4.29297 L 34,126.70703 V 116 Z" />
+ </g>
+ <g id="layer1" style="display:inline">
+  <path id="path544" style="fill:#000000;fill-opacity:1;stroke:#ffffff;stroke-width:1px;stroke-linecap:butt;stroke-linejoin:miter;stroke-opacity:1" d="m 24.5,115.5 3.085938,3.08594 -5,5 L 19.5,120.5 v 9 h 9 l -3.085938,-3.08594 5,-5 L 33.5,124.5 v -9 z" />
+ </g>
+</svg>

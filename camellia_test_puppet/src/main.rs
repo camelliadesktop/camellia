@@ -20,7 +20,7 @@ use std::collections::{HashSet, VecDeque};
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::keyboard::{self, Key};
 use cosmic::iced::{Event, Length, event, mouse, window};
-use cosmic::widget::{container, text};
+use cosmic::widget::{container, mouse_area, text};
 use cosmic::{Application, ApplicationExt as _, Element};
 use fidl_camellia_test_puppet as fpuppet;
 use fuchsia_inspect::{DoubleProperty, IntProperty, Node, Property, StringProperty, UintProperty};
@@ -276,6 +276,8 @@ struct Puppet {
     /// `popup_ids`).
     transient: Option<window::Id>,
     transient_ids: HashSet<window::Id>,
+    /// G4b: the cursor the main window asks for (`Command::SetCursor`).
+    cursor: mouse::Interaction,
 }
 
 #[derive(Clone, Debug)]
@@ -357,6 +359,13 @@ impl Puppet {
                 None => Task::none(),
             },
             fpuppet::Command::OpenChooser(c) => chooser::open(c.save, c.name),
+            fpuppet::Command::SetCursor(name) => {
+                match interaction(&name) {
+                    Some(i) => self.cursor = i,
+                    None => log::warn!("G4b: unknown cursor {name:?}"),
+                }
+                Task::none()
+            }
             fpuppet::Command::Exit(_) => {
                 log::info!("T5a: exiting without closing a window");
                 std::process::exit(0)
@@ -403,6 +412,7 @@ impl Application for Puppet {
                 popup_ids: HashSet::new(),
                 transient: None,
                 transient_ids: HashSet::new(),
+                cursor: mouse::Interaction::None,
             },
             Task::none(),
         )
@@ -454,12 +464,17 @@ impl Application for Puppet {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        container(text("puppet"))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
-            .into()
+        // G4b: the whole window asks for `cursor`, as a widget would over its
+        // own area; iced hands it to winit, the runtime to the WM.
+        mouse_area(
+            container(text("puppet"))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .center_x(Length::Fill)
+                .center_y(Length::Fill),
+        )
+        .interaction(self.cursor)
+        .into()
     }
 
     fn view_window(&self, id: window::Id) -> Element<'_, Message> {
@@ -480,6 +495,25 @@ impl Application for Puppet {
         }
         self.view()
     }
+}
+
+/// G4b: a cursor name (`Command::SetCursor`) as iced's interaction.
+fn interaction(name: &str) -> Option<mouse::Interaction> {
+    use mouse::Interaction as I;
+    Some(match name {
+        "default" => I::None,
+        "hidden" => I::Hidden,
+        "text" => I::Text,
+        "pointer" => I::Pointer,
+        "wait" => I::Wait,
+        "progress" => I::Progress,
+        "crosshair" => I::Crosshair,
+        "grab" => I::Grab,
+        "grabbing" => I::Grabbing,
+        "not-allowed" => I::NotAllowed,
+        "zoom-in" => I::ZoomIn,
+        _ => return None,
+    })
 }
 
 #[fuchsia::main(logging_tags = ["camellia", "camellia_test_puppet"])]

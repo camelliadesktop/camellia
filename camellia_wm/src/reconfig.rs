@@ -70,6 +70,7 @@ impl CamelliaWm {
         self.content_mode = parsed.scale.mode();
         // Design units -> device pixels, once, here. Everything below this
         // line reads `self.config` and is written as if G1 did not exist.
+        crate::config::clamp_band_metrics(&mut parsed);
         scale_config_in_place(&mut parsed, self.ui_scale);
         self.config = parsed;
         self.inspect.record_theme(
@@ -209,6 +210,9 @@ impl CamelliaWm {
         // reloadable like every other theme value, because both are feel
         // parameters people will want to tune without a rebuild (A4).
         self.chrome.grab_margin = self.config.theme.grab_margin;
+        self.chrome.grab_outset = self.config.theme.grab_outset;
+        self.chrome.grab_top_inset = self.config.theme.grab_top_inset;
+        self.chrome.corner_reach = self.config.theme.corner_reach;
         self.chrome.hover_hysteresis = self.config.theme.hover_hysteresis;
         // D1/D6: reduced motion. A scale *change* applies to tweens started
         // from here on -- in-flight motion finishes at its original speed, so
@@ -229,6 +233,22 @@ impl CamelliaWm {
         // D7: pointer resampling is a feel parameter, so it is live-tunable
         // (and live-disable-able) like the rest of A4's config.
         self.pointer.resample_cfg = self.config.input.resample_config();
+        // G4b: the pointer size redraws the atlas off the loop (the old one
+        // stays on screen until the new one is ready); turning hide-while-
+        // typing off shows a cursor it had hidden.
+        if let Some(cursor) = self.pointer.cursor.as_mut() {
+            cursor.begin_rebuild(
+                self.config.input.pointer_size(),
+                &self.flatland,
+                &self.allocator,
+                &mut self.id_generator,
+                self.internal_sender.clone(),
+            );
+        }
+        if !self.config.input.hide_pointer_while_typing && self.pointer.hidden_by_typing {
+            self.pointer.hidden_by_typing = false;
+            self.update_cursor();
+        }
 
         // Apply gaps to every workspace, then apply the configured workspace
         // count (A9); new workspaces inherit the gaps just set.

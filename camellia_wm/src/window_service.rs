@@ -479,6 +479,63 @@ pub(crate) fn to_window_info(row: &WindowRow) -> fwin::WindowInfo {
     }
 }
 
+/// G4b: `camellia.window.Cursor` in the WM's pure form. The wire enum is
+/// Wayland's numbering; an unknown shape (a newer client) is the arrow.
+pub(crate) fn app_cursor(c: fwin::Cursor) -> crate::render::hover::AppCursor {
+    use crate::render::hover::{AppCursor, CursorShape as S};
+    match c {
+        fwin::Cursor::Hidden(_) => AppCursor::Hidden,
+        fwin::Cursor::Shape(shape) => AppCursor::Shape(cursor_shape_from_fidl(shape)),
+        _ => AppCursor::Shape(S::Default),
+    }
+}
+
+pub(crate) fn cursor_shape_from_fidl(
+    shape: fwin::CursorShape,
+) -> crate::render::hover::CursorShape {
+    use crate::render::hover::CursorShape as S;
+    use fwin::CursorShape as F;
+    match shape {
+        F::Default => S::Default,
+        F::ContextMenu => S::ContextMenu,
+        F::Help => S::Help,
+        F::Pointer => S::Pointer,
+        F::Progress => S::Progress,
+        F::Wait => S::Wait,
+        F::Cell => S::Cell,
+        F::Crosshair => S::Crosshair,
+        F::Text => S::Text,
+        F::VerticalText => S::VerticalText,
+        F::Alias => S::Alias,
+        F::Copy => S::Copy,
+        F::Move => S::Move,
+        F::NoDrop => S::NoDrop,
+        F::NotAllowed => S::NotAllowed,
+        F::Grab => S::Grab,
+        F::Grabbing => S::Grabbing,
+        F::EResize => S::EResize,
+        F::NResize => S::NResize,
+        F::NeResize => S::NeResize,
+        F::NwResize => S::NwResize,
+        F::SResize => S::SResize,
+        F::SeResize => S::SeResize,
+        F::SwResize => S::SwResize,
+        F::WResize => S::WResize,
+        F::EwResize => S::EwResize,
+        F::NsResize => S::NsResize,
+        F::NeswResize => S::NeswResize,
+        F::NwseResize => S::NwseResize,
+        F::ColResize => S::ColResize,
+        F::RowResize => S::RowResize,
+        F::AllScroll => S::AllScroll,
+        F::ZoomIn => S::ZoomIn,
+        F::ZoomOut => S::ZoomOut,
+        F::DndAsk => S::DndAsk,
+        F::AllResize => S::AllResize,
+        _ => S::Default,
+    }
+}
+
 pub fn window_state_to_fidl(state: crate::layout::WindowState) -> fwin::WindowState {
     use crate::layout::WindowState as W;
     match state {
@@ -734,6 +791,10 @@ pub fn run_window_self_service(
                 fwin::WindowSelfRequest::SetTitle { view_ref, title, .. } => {
                     let view_ref_koid = koid!(view_ref);
                     MessageInternal::WindowSetTitle { view_ref_koid, title }
+                }
+                fwin::WindowSelfRequest::SetCursor { view_ref, cursor, .. } => {
+                    let view_ref_koid = koid!(view_ref);
+                    MessageInternal::WindowSetCursor { view_ref_koid, cursor: app_cursor(cursor) }
                 }
                 fwin::WindowSelfRequest::SetShellSize { view_ref, size, .. } => {
                     let view_ref_koid = koid!(view_ref);

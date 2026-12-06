@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="304 48 24 24">
+ <!--
+  Cursor artwork: GNOME Project, https://www.gnome.org
+  From the Adwaita cursor theme, adwaita-icon-theme-legacy
+  (https://gitlab.gnome.org/GNOME/adwaita-icon-theme-legacy.git, commit 700a078648fca62ba2452c50429ff89723457235), src/cursors/adwaita.svg, slice "all-scroll".
+  Licence: Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0),
+  https://creativecommons.org/licenses/by-sa/3.0/ (or GNU LGPL v3); see
+  LICENSE-adwaita-icon-theme in this directory.
+  Cut from the sheet by Camellia's third_party_patches/gen_camellia_cursors.py:
+  only the elements that reach this slice are kept; nothing is redrawn.
+-->
+ <defs>
+  <filter style="color-interpolation-filters:sRGB;" id="filter652" x="-0.119976" y="-0.11995315" width="1.239952" height="1.2399063">
+   <feGaussianBlur stdDeviation="1 1" result="blur" id="feGaussianBlur652" />
+  </filter>
+  <filter style="color-interpolation-filters:sRGB;" id="filter975" x="-0.071985606" y="-0.071971891" width="1.1439712" height="1.1439438">
+   <feGaussianBlur stdDeviation="0.6 0.6" result="blur" id="feGaussianBlur975" />
+  </filter>
+ </defs>
+ <g id="layer5" style="display:inline">
+  <path id="path368" style="color:#000000;display:block;opacity:0.2;fill:#000000;stroke-miterlimit:10;-inkscape-stroke:none;filter:url(#filter652)" d="M 314.99981,49.992188 304.996,59.996003 315,70 325,60 Z M 311,56 h 8 v 8 h -8 z m 4,1 c -1.65093,0 -3,1.349072 -3,3 0,1.65093 1.34907,3 3,3 1.65093,0 3,-1.34907 3,-3 0,-1.650928 -1.34907,-3 -3,-3 z" />
+  <path id="path691" style="color:#000000;display:block;opacity:0.3;fill:#000000;stroke-miterlimit:10;-inkscape-stroke:none;filter:url(#filter975)" d="M 314.99981,49.992188 304.996,59.996003 315,70 325,60 Z M 311,56 h 8 v 8 h -8 z m 4,1 c -1.65093,0 -3,1.349072 -3,3 0,1.65093 1.34907,3 3,3 1.65093,0 3,-1.34907 3,-3 0,-1.650928 -1.34907,-3 -3,-3 z" />
+ </g>
+ <g id="layer1" style="display:inline">
+  <path id="path272" style="color:#000000;display:block;overflow:visible;visibility:visible;fill:#000000;fill-opacity:1;fill-rule:nonzero;stroke:#ffffff;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter;stroke-miterlimit:10;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;marker:none;enable-background:accumulate" d="M 315,49.699219 305.69922,59 315,68.310546 324.30078,59 Z M 319.5,54.5 v 9 h -9 v -9 z" />
+  <circle style="opacity:1;fill:#000000;fill-opacity:1;stroke:#ffffff;stroke-width:1;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none;stroke-opacity:1" id="path273" cx="315" cy="59" r="2.5" />
+ </g>
+</svg>

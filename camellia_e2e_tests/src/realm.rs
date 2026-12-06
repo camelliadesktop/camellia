@@ -794,6 +794,30 @@ impl Desktop {
         }
         Ok(())
     }
+
+    /// G4b: press the primary button at `(x, y)`, move by `(dx, dy)` and
+    /// release, waiting for the WM to handle each step.
+    pub(crate) async fn drag(&mut self, x: i64, y: i64, dx: i64, dy: i64) -> Result<(), Error> {
+        self.move_to(x, y).await?;
+        self.buttons = vec![finput::MouseButton::First];
+        self.mouse_report(0, 0).await?;
+        self.wait_wm("the drag's press", |t| {
+            int_at(t, &["input", "mouse_buttons"]) == Some(1 << 1)
+        })
+        .await?;
+        self.mouse_report(dx, dy).await?;
+        let (tx, ty) = (x + dx, y + dy);
+        self.wait_wm("the drag's motion", |t| {
+            int_at(t, &["input", "mouse_x"]) == Some(tx)
+                && int_at(t, &["input", "mouse_y"]) == Some(ty)
+        })
+        .await?;
+        self.buttons = vec![];
+        self.mouse_report(0, 0).await?;
+        self.wait_wm("the drag's release", |t| int_at(t, &["input", "mouse_buttons"]) == Some(0))
+            .await?;
+        Ok(())
+    }
 }
 
 pub(crate) fn view_provider_name(puppet: &str) -> String {

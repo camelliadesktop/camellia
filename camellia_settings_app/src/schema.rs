@@ -151,6 +151,9 @@ macro_rules! row {
     };
 }
 
+/// G4b: `input.pointer_size`, smallest first (the WM's `PointerSize`).
+pub const POINTER_SIZES: &[&str] = &["small", "regular", "large", "extra_large"];
+
 pub const MOD_KEYS: &[&str] =
     &["LEFTALT", "RIGHTALT", "LEFTMETA", "RIGHTMETA", "LEFTCTRL", "CAPSLOCK"];
 pub const CONTENT_MODES: &[&str] = &["none", "flatland"];
@@ -342,6 +345,24 @@ pub const ROWS: &[Row] = &[
     ),
     // --- Input ---------------------------------------------------------
     row!(
+        "input.pointer_size",
+        "Pointer size",
+        "Scaled with the display.",
+        Kind::Enum(POINTER_SIZES),
+        "",
+        Input,
+        "Pointer"
+    ),
+    row!(
+        "input.hide_pointer_while_typing",
+        "Hide pointer while typing",
+        "Moving the mouse shows it again.",
+        Kind::Bool,
+        "",
+        Input,
+        "Pointer"
+    ),
+    row!(
         "input.double_click_ms",
         "Double-click speed",
         "",
@@ -481,6 +502,9 @@ pub const HIDDEN: &[&str] = &[
     "theme.title_font_px",
     "theme.csd_drag_band",
     "theme.grab_margin",
+    "theme.grab_outset",
+    "theme.grab_top_inset",
+    "theme.corner_reach",
     "theme.hover_hysteresis",
     "input.mod_resize_button",
     "input.double_click_slop_px",
