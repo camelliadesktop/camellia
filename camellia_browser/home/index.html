@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<!--
+Copyright 2026 The Camellia Contributors. All rights reserved.
+Use of this source code is governed by a BSD-style license that can be
+found in the LICENSE file.
+
+BR6: the browser's home page, bundled in its package and served to the
+engine as fuchsia-dir://camellia/ (documentation/br6_browser_review_fixes.md
+section 1). No script, and nothing fetched from the network.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome</title>
+<style>
+  /* Every colour is set explicitly for both schemes: WebEngine's canvas
+     stays white under `color-scheme: dark`, while the default text turns
+     white, so nothing may be left to the user-agent defaults. */
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff; --fg: #1b1b1f; --muted: #5c5c66; --card: #f2f2f5;
+    --border: #c9c9d1; --accent: #c8125f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1b1e; --fg: #e9e9ee; --muted: #a9a9b3; --card: #29292e;
+      --border: #55555e; --accent: #ff6fa8;
+    }
+  }
+  html { background: var(--bg); color: var(--fg); }
+  body { font-family: "IBM Plex Sans", sans-serif; margin: 0; line-height: 1.5; background: var(--bg); color: var(--fg); }
+  a { color: var(--accent); }
+  main { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1.5rem 3rem; }
+  header { display: flex; align-items: center; gap: 1.25rem; margin-bottom: 1.5rem; }
+  header img { width: 72px; height: 72px; }
+  h1 { font-size: 1.9rem; margin: 0; }
+  header p { margin: 0.2rem 0 0; color: var(--muted); }
+  h2 { font-size: 1.1rem; margin: 1.75rem 0 0.5rem; }
+  section { background: var(--card); border-radius: 12px; padding: 0.25rem 1.25rem 0.75rem; margin-top: 1rem; }
+  ul { padding-left: 1.2rem; margin: 0.25rem 0; }
+  li { margin: 0.2rem 0; }
+  kbd { font-family: "JetBrains Mono", monospace; font-size: 0.9em; padding: 0.05rem 0.35rem; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); }
+  .warn h2 { color: var(--accent); }
+  footer { margin-top: 2rem; color: var(--muted); font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="camellia-logo.svg" alt="Camellia">
+    <div>
+      <h1>Demo: Camellia Browser</h1>
+      <p>A small demonstration of web pages on Camellia, not a full-featured browser.</p>
+    </div>
+  </header>
+
+  <p>Type an address or a search into the bar above and press <kbd>Enter</kbd>.
+  Pages are drawn by Chromium's WebEngine, the engine Fuchsia ships.</p>
+
+  <section>
+    <h2>What it can do</h2>
+    <ul>
+      <li>Open one page at a time: back, forward, reload and stop.</li>
+      <li>Search with Google from the address bar.</li>
+      <li>Show whether a connection is secure: a padlock for HTTPS, &ldquo;Not secure&rdquo; for plain HTTP. Sites with an invalid certificate are refused.</li>
+      <li>Play VP8 and VP9 video and MP3, FLAC and Opus audio.</li>
+      <li>Keep what sites store (local storage, IndexedDB) and its caches between runs, until you choose <em>Clear browsing data and quit</em> in the menu.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>What it cannot do</h2>
+    <ul>
+      <li>No tabs, history, bookmarks or downloads. Sign-in pop-ups (&ldquo;Sign in with&hellip;&rdquo;) do not open.</li>
+      <li>Logins do not last: cookies are kept only until the browser closes, so most sites ask you to sign in again.</li>
+      <li>No copy and paste between a page and other apps (the page has its own clipboard; the address bar uses the system's).</li>
+      <li>No file uploads, and no pop-up dialogs from pages.</li>
+      <li>No touch input on the page, and the pointer keeps its shape over links and text.</li>
+      <li>No H.264, HEVC or AAC, and no protected (DRM) media.</li>
+      <li>If the web engine stops, close and reopen the browser.</li>
+    </ul>
+  </section>
+
+  <section class="warn">
+    <h2>Security</h2>
+    <ul>
+      <li>The engine is the version included with this Camellia release. It is updated only with Camellia itself, not every few weeks as a desktop browser is, so it may lack recent security fixes.</li>
+      <li>There are no warnings for phishing or harmful sites. Do not use it for banking or anything sensitive.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Keys</h2>
+    <ul>
+      <li><kbd>Ctrl</kbd>+<kbd>L</kbd> or <kbd>F6</kbd>: go to the address bar. <kbd>F5</kbd>: reload.</li>
+      <li>Click in the page to type into it.</li>
+    </ul>
+  </section>
+
+  <footer>There are two versions in the launcher: <em>Demo: Camellia Browser</em> draws pages on the processor, and <em>Demo: Camellia Browser (GPU)</em> on the graphics card. Each keeps its own data.</footer>
+</main>
+</body>
+</html>

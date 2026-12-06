@@ -7,7 +7,7 @@
 # //src/camellia/third_party_patches/local-BUILD.gn — re-copy it after
 # any operation that wipes /local/.
 #
-# Three override targets. `fx set --assembly-override` takes ONE per assembly,
+# Two override targets. `fx set --assembly-override` takes ONE per assembly,
 # so pick the one the build is for:
 #
 #   camellia_standalone  -- a device that boots into Camellia with every
@@ -24,13 +24,6 @@
 #     fx --dir out/camellia-live set workbench_eng.x64 --balanced \
 #         --with //src/camellia \
 #         --assembly-override=//local:camellia_live \
-#         --args=rust_cap_lints='"warn"' --cargo-toml-gen
-#
-#   camellia_web_view    -- the (blocked) Chromium web view experiment.
-#     fx set workbench_eng.x64 --balanced \
-#         --with //src/camellia \
-#         --with //src/chromium:web_engine \
-#         --assembly-override=//local:camellia_web_view \
 #         --args=rust_cap_lints='"warn"' --cargo-toml-gen
 
 import("//build/assembly/developer_overrides.gni")
@@ -54,50 +47,16 @@ _camellia_core_shards = [
           # P0 §4.5: pkg-cache's full resolver, for camellia_store.
           "//src/camellia/camellia_store/meta/camellia_store.core_shard.cml",
 
-          # Chromium WebEngine (`context_provider.cm`) + tzdata-icu offer.
+          # BR1: Chromium WebEngine (`context_provider.cm`, for Camellia
+          # Browser; the package is in base) + the tzdata-icu offer the
+          # platform shard omits.
           "//src/chromium/config/web_context_provider.core_shard.cml",
-          "//src/camellia/web_view_app/meta/camellia_chromium_extras.core_shard.cml",
+          "//src/camellia/camellia_browser/meta/camellia_chromium_extras.core_shard.cml",
         ]
       },
     ]
   },
 ]
-
-# Injects chromium's `context_provider.cm` into the `/core` realm so that
-# `fuchsia.web.ContextProvider` is sourceable from the routing chain
-# (core → session-manager → session → elements → camellia_web_view_app).
-assembly_developer_overrides("camellia_web_view") {
-  # `//src/chromium:web_engine_pkg` has a visibility restriction that
-  # forbids `//local/*` from depending on it. The package is added to
-  # the universe set instead via `fx set --with //src/chromium:web_engine`
-  # — see this directory's BUILD.gn header for the full `fx set`
-  # invocation. Universe is sufficient because the core_shard's
-  # `children` entry resolves via pkg-resolver at runtime.
-  compiled_packages = [
-    {
-      name = "core"
-      components = [
-        {
-          component_name = "core"
-          shards = [
-            # Adds:
-            #   children: [{ name: "context_provider", url: ... }]
-            #   plus offers for config-data, root-ssl-certificates, feedback
-            #   protocols to that child.
-            "//src/chromium/config/web_context_provider.core_shard.cml",
-
-            # Supplements the chromium core shard by offering `tzdata-icu`
-            # from `#tzdata-provider` to `#context_provider`. The chromium
-            # shard omits this even though `web_instance_with_svc_directory`
-            # requires it; without this offer the per-Context web_instance
-            # child crashes on start with a software breakpoint.
-            "//src/camellia/web_view_app/meta/camellia_chromium_extras.core_shard.cml",
-          ]
-        },
-      ]
-    },
-  ]
-}
 
 # A standalone Camellia device (the NUC, H0a): Camellia's session is the one
 # session_manager starts at boot, and every Camellia package is in **base**,
@@ -105,7 +64,6 @@ assembly_developer_overrides("camellia_web_view") {
 # universe set, which a device fetches from a package server on demand; this
 # checkout's `fx set` has no `--with-base`, so base comes from here. The
 # labels are package targets, not groups (assembly reads their manifests).
-# The web view is left out: it is blocked and needs Chromium from universe.
 #
 # T0 (2026-10-22): `with_synthetic_device_support` swaps the UI bundle for
 # the one that adds `core/ui/input-helper`, which exposes
@@ -117,6 +75,18 @@ assembly_developer_overrides("camellia_standalone") {
   platform = {
     ui = {
       with_synthetic_device_support = true
+
+      # G1 addendum: pin Scenic's device pixel ratio to 1.0 on every display.
+      # scene_manager computes it from these two (display_metrics.rs:
+      # pixels per pip at a 0.0255-degree visual angle), and only from these
+      # two, so 4.1725 px/mm seen from "near" (720 mm) is exactly 1.0
+      # whatever the panel; left unset it is guessed from the resolution
+      # (2.0 for 3840x2160). Camellia's scale is `scale.factor` alone: the
+      # WM cancels any other ratio, and an engine that follows Scenic's
+      # (Chromium) would otherwise render ratio^2 the pixels for nothing.
+      # See //src/camellia/documentation/g1_hidpi_scaling.md, addendum.
+      display_pixel_density = "4.1725"
+      viewing_distance = "near"
     }
 
     # F5: setui serves its defaults (Accessibility, Intl, Privacy, Setup)
@@ -163,6 +133,18 @@ assembly_developer_overrides("camellia_live") {
   platform = {
     ui = {
       with_synthetic_device_support = true
+
+      # G1 addendum: pin Scenic's device pixel ratio to 1.0 on every display.
+      # scene_manager computes it from these two (display_metrics.rs:
+      # pixels per pip at a 0.0255-degree visual angle), and only from these
+      # two, so 4.1725 px/mm seen from "near" (720 mm) is exactly 1.0
+      # whatever the panel; left unset it is guessed from the resolution
+      # (2.0 for 3840x2160). Camellia's scale is `scale.factor` alone: the
+      # WM cancels any other ratio, and an engine that follows Scenic's
+      # (Chromium) would otherwise render ratio^2 the pixels for nothing.
+      # See //src/camellia/documentation/g1_hidpi_scaling.md, addendum.
+      display_pixel_density = "4.1725"
+      viewing_distance = "near"
     }
 
     # F5: setui serves its defaults (Accessibility, Intl, Privacy, Setup)

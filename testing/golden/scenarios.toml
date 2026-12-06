@@ -1008,6 +1008,287 @@ steps = [
   { value = { component = "camellia_store", path = "updates/apps_updated", equals = 0 } },
 ]
 
+[scenario.browser]
+description = "T3: BR1 -- Camellia Browser, launched from the launcher (the app host's path, which routes `web.content` and `network`). Offline: `data:` URLs. Ctrl+L gives the address bar the keyboard; an address typed there loads and its script runs (V8 has executable memory: BR0's crash would fail here); a click in the page reaches it (pointer re-injection into the child viewport) and gives it the keyboard, and typing reaches its field (the app's Keyboard and the runtime's key sink); Ctrl+L takes the keyboard back. BR2: the address bar's context menu draws over the page (the page is under the window) and takes a click over it; BR5: its items run (Cut, Paste). BR5: the cpu build's page is not drawn with Vulkan. BR6: the bundled home page; an abandoned edit is dropped; a notice over the page holds its clicks; `l` reaches the page after Ctrl+L. Chromium takes typed text only after a click in the page (its view never holds Scenic focus, A15), so the field is clicked first."
+apps = []
+steps = [
+  { chord = "Mod+Enter" },
+  { type = "browser" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.Browser", count = 1, focused = true } },
+  # Maximized, so the page certainly covers the middle of the screen.
+  { chord = "Mod+Shift+F" },
+  { window = { app = "org.camelliadesktop.Browser", state = "maximized" } },
+  # BR6: the home page is the one bundled in the package (no network).
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/url", equals = "fuchsia-dir://camellia/index.html" } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "Welcome" } },
+  # The address bar, and a script.
+  { chord = "Ctrl+L" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_keyboard", equals = 0 } },
+  { type = "data:text/html,<title>static</title><script>document.title='scriptran'</script>" },
+  { key = "Enter" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "scriptran" } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_keyboard", equals = 1 } },
+  # HiDPI: the page is zoomed by the desktop scale (the harness pins 1.0),
+  # and Chromium's devicePixelRatio is that, not that times Scenic's.
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_scale", equals = 1.0 } },
+  { chord = "Ctrl+L" },
+  { type = "data:text/html,<body onload=document.title='dpr'+window.devicePixelRatio>" },
+  { key = "Enter" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "dpr1" } },
+  # The page takes the pointer once the window has seen the mouse (the
+  # injector declares the real device), signalled by the runtime.
+  { move = [960, 700] },
+  { value = { of = "org.camelliadesktop.Browser", path = "input/child_injectors_total", equals = 1 } },
+  # Clicking the page reaches it and gives it the keyboard.
+  { chord = "Ctrl+L" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_keyboard", equals = 0 } },
+  { type = "data:text/html,<body style=height:100vh onload=document.title='clickready' onclick=document.title='clicked'>" },
+  { key = "Enter" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "clickready" } },
+  { click = [960, 700] },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "clicked" } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_keyboard", equals = 1 } },
+  # BR9: while the address bar is not focused it shows the page's title
+  # (the window's); a click on it gives back the address, to edit.
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/address_shows_title", equals = 1 } },
+  { click = [400, 23] },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_keyboard", equals = 0 } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/address_shows_title", equals = 0 } },
+  # BR2: the page is under the window, so the address bar's context menu
+  # draws over it, and a click on a menu item over the page is the menu's.
+  # libcosmic's menu runs an item it has seen the pointer arrive on, so the
+  # pointer moves there before the press, as a mouse does. BR5 §4: the item
+  # runs (it acts on the release, which must stay with the window): Cut
+  # empties the field, Paste puts the address back (as shown: a long `data:`
+  # address is its first 64 characters and an ellipsis, `address::display`).
+  { chord = "Ctrl+L" },
+  { type = "data:text/html,<body style=height:100vh onload=document.title=event.type onclick=document.title=event.type>" },
+  { key = "Enter" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "load" } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/address_chars", equals = 65 } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/vulkan", equals = "off (cpu build)" } },
+  { chord = "Ctrl+L" },
+  { move = [400, 23] },
+  { rclick = [400, 23] },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_covered", equals = 1 } },
+  { move = [445, 61] },
+  { move = [445, 40] },
+  { input = "press left" },
+  { input = "release left" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_covered", equals = 0 } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/address_chars", equals = 0 } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "load" } },
+  { move = [400, 23] },
+  { rclick = [400, 23] },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_covered", equals = 1 } },
+  { move = [445, 91] },
+  { move = [445, 113] },
+  { input = "press left" },
+  { input = "release left" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_covered", equals = 0 } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/address_chars", equals = 65 } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "load" } },
+  # BR6 (#3): text typed and abandoned (a click in the page) is dropped, and
+  # the page's address comes back.
+  { chord = "Ctrl+L" },
+  { type = "abandoned" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/address_chars", equals = 9 } },
+  # And with the menu closed, the page has its clicks back.
+  { click = [960, 700] },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "click" } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/address_chars", equals = 65 } },
+  # BR6 (#4): a notice is opaque, so the page under it takes no clicks.
+  { chord = "Ctrl+L" },
+  { type = "data:text/html,<body style=height:100vh onload=document.title='under' onclick=document.title='leaked'>" },
+  { key = "Enter" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "under" } },
+  { chord = "Ctrl+L" },
+  { type = "http://" },
+  { key = "Enter" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/notice", contains = "valid address" } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_covered", equals = 1 } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_keyboard", equals = 0 } },
+  { click = [960, 700] },
+  { input = "wait 1000" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "under" } },
+  # BR3: a page with no network origin gets no connection badge; a page the
+  # engine cannot load says so over its blank error page.
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/security", equals = "neutral" } },
+  { chord = "Ctrl+L" },
+  { type = "http://localhost:1/" },
+  { key = "Enter" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/notice", contains = "could not be loaded" } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/security", equals = "neutral" } },
+  # Typing into the page: a field larger than any page slot (sized by
+  # attributes: `type` cannot send the `;` CSS would need), clicked, then
+  # typed into.
+  { chord = "Ctrl+L" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_keyboard", equals = 0 } },
+  { type = "data:text/html,<body onload=document.title='typeready'><textarea rows=40 cols=200 onfocus=document.title='focused' oninput=document.title=this.value></textarea>" },
+  { key = "Enter" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "typeready" } },
+  # The keys go straight to the page's listener and the click through Scenic,
+  # so typing waits for the field to say it has focus.
+  { click = [400, 300] },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "focused" } },
+  # BR6 (#2): `l` is typing, though Ctrl+L was used before (its Ctrl
+  # release went to the toolbar).
+  { type = "lollipop" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "lollipop" } },
+  # Ctrl+L still reaches the toolbar.
+  { chord = "Ctrl+L" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_keyboard", equals = 0 } },
+]
+teardown = [{ close = "org.camelliadesktop.Browser" }]
+
+[scenario.browser_clear_data]
+description = "T3: BR3 -- Camellia Browser keeps a web profile in its own storage, and its menu's 'Clear browsing data and quit' (drawn over the page, which it covers) removes it before the next start."
+apps = []
+steps = [
+  { chord = "Mod+Enter" },
+  { type = "browser" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.Browser", count = 1, focused = true } },
+  { chord = "Mod+Shift+F" },
+  { window = { app = "org.camelliadesktop.Browser", state = "maximized" } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/profile", equals = "kept" } },
+  # The menu button, then its one item, which lies over the page.
+  { move = [1777, 23] },
+  { click = [1777, 23] },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/page_covered", equals = 1 } },
+  { move = [1760, 56] },
+  { move = [1780, 64] },
+  { input = "press left" },
+  { input = "release left" },
+  { window = { app = "org.camelliadesktop.Browser", count = 0 } },
+  { chord = "Mod+Enter" },
+  { type = "browser" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.Browser", count = 1 } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/profile", equals = "cleared" } },
+]
+teardown = [{ close = "org.camelliadesktop.Browser" }]
+
+[scenario.browser_clear_data_gpu]
+# BR6: the engine draws on FEMU's software Vulkan; opt-in (`run_all.py --only gpu`).
+gpu = true
+description = "T3: BR6 (GPU build) / BR3 -- Camellia Browser keeps a web profile in its own storage, and its menu's 'Clear browsing data and quit' (drawn over the page, which it covers) removes it before the next start."
+apps = []
+steps = [
+  { chord = "Mod+Enter" },
+  { type = "browser (gpu)" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.BrowserGpu", count = 1, focused = true } },
+  { chord = "Mod+Shift+F" },
+  { window = { app = "org.camelliadesktop.BrowserGpu", state = "maximized" } },
+  { value = { of = "org.camelliadesktop.BrowserGpu", path = "browser/profile", equals = "kept" } },
+  # The menu button, then its one item, which lies over the page.
+  { move = [1777, 23] },
+  { click = [1777, 23] },
+  { value = { of = "org.camelliadesktop.BrowserGpu", path = "browser/page_covered", equals = 1 } },
+  { move = [1760, 56] },
+  { move = [1780, 64] },
+  { input = "press left" },
+  { input = "release left" },
+  { window = { app = "org.camelliadesktop.BrowserGpu", count = 0 } },
+  { chord = "Mod+Enter" },
+  { type = "browser (gpu)" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.BrowserGpu", count = 1 } },
+  { value = { of = "org.camelliadesktop.BrowserGpu", path = "browser/profile", equals = "cleared" } },
+]
+teardown = [{ close = "org.camelliadesktop.BrowserGpu" }]
+
+[scenario.browser_gpu]
+# BR5: the page draws on FEMU's software Vulkan; opt-in (`run_all.py --only gpu`).
+gpu = true
+description = "T3: BR5 -- \"Demo: Camellia Browser (GPU)\" (cpu+gpu), launched from the launcher (the app host's path, which routes the Vulkan loader for app.ron's `render`, and `web.content`, its own app id in the security policy): the engine is asked for Vulkan, a page's script runs and the page has WebGL, which the cpu build has not (BR1 §10)."
+apps = []
+steps = [
+  { chord = "Mod+Enter" },
+  { type = "browser (gpu)" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.BrowserGpu", count = 1, focused = true } },
+  { value = { of = "org.camelliadesktop.BrowserGpu", path = "browser/vulkan", equals = "on" } },
+  { chord = "Ctrl+L" },
+  { type = "data:text/html,<body onload=document.title='webgl'+!!document.createElement('canvas').getContext('webgl')>" },
+  { key = "Enter" },
+  { value = { of = "org.camelliadesktop.BrowserGpu", path = "browser/title", equals = "webgltrue" } },
+]
+teardown = [{ close = "org.camelliadesktop.BrowserGpu" }]
+
+[scenario.browser_revoked]
+description = "T3: BR1 -- with `web.content` revoked (Settings > Apps' switch, here store-ctl), the browser starts no engine and says why, rather than losing every renderer to BR0's V8 'process OOM'. Allowed again in teardown."
+apps = []
+steps = [
+  { store = { run = "deny org.camelliadesktop.Browser web.content", contains = "denied" } },
+  { chord = "Mod+Enter" },
+  { type = "browser" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.Browser", count = 1 } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/notice", contains = "turned off" } },
+]
+teardown = [
+  { close = "org.camelliadesktop.Browser" },
+  { store = { run = "allow org.camelliadesktop.Browser web.content", contains = "allowed" } },
+]
+
+[scenario.browser_revoked_gpu]
+description = "T3: BR6 (GPU build; no engine starts, so not opt-in) / BR1 -- with `web.content` revoked (Settings > Apps' switch, here store-ctl), the browser starts no engine and says why, rather than losing every renderer to BR0's V8 'process OOM'. Allowed again in teardown."
+apps = []
+steps = [
+  { store = { run = "deny org.camelliadesktop.BrowserGpu web.content", contains = "denied" } },
+  { chord = "Mod+Enter" },
+  { type = "browser (gpu)" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.BrowserGpu", count = 1 } },
+  { value = { of = "org.camelliadesktop.BrowserGpu", path = "browser/notice", contains = "turned off" } },
+]
+teardown = [
+  { close = "org.camelliadesktop.BrowserGpu" },
+  { store = { run = "allow org.camelliadesktop.BrowserGpu web.content", contains = "allowed" } },
+]
+
+[scenario.browser_network_revoked]
+description = "T3: BR8 -- with `network` revoked (here store-ctl), the browser starts no engine and says which permission is off, rather than \"The web engine stopped.\": measured, WebEngine aborts without the network's interfaces watcher even for its bundled pages. The check is a real call on the socket provider (/svc lists a used protocol whether or not it is routed). Allowed again in teardown."
+apps = []
+steps = [
+  { store = { run = "deny org.camelliadesktop.Browser network", contains = "denied" } },
+  { chord = "Mod+Enter" },
+  { type = "browser" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.Browser", count = 1 } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/notice", contains = "Internet access is turned off" } },
+]
+teardown = [
+  { close = "org.camelliadesktop.Browser" },
+  { store = { run = "allow org.camelliadesktop.Browser network", contains = "allowed" } },
+]
+
+[scenario.browser_follows_mode_switch]
+description = "T3: BR8 -- the page's `prefers-color-scheme` follows Camellia's mode: dark at start (the harness pins cosmic-dark), light after a switch while the browser runs (libcosmic's `system_theme_update`, which Camellia's theme feed drives). The page reports the media query as its title."
+apps = []
+steps = [
+  { chord = "Mod+Enter" },
+  { type = "browser" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.Browser", count = 1, focused = true } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "Welcome" } },
+  { chord = "Ctrl+L" },
+  # Commas, not semicolons: wm-ctl's `;` separates its steps.
+  { type = "data:text/html,<script>m=matchMedia('(prefers-color-scheme:dark)'),u=()=>document.title=m.matches?'dark':'light',u(),m.onchange=u</script>" },
+  { key = "Enter" },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "dark" } },
+  { theme = "mode light" },
+  { value = { path = "theme/is_dark", equals = 0 } },
+  { value = { of = "org.camelliadesktop.Browser", path = "browser/title", equals = "light" } },
+]
+teardown = [
+  { theme = "mode dark" },
+  { close = "org.camelliadesktop.Browser" },
+]
+
 [scenario.grants]
 description = "T3: P7 -- an app reads only the folders it is granted. Play, launched from the launcher (the app host's path, which routes grants), sees Videos and Music, which its image version declares, and not Pictures, and (P7b) has the network; Hello, which declares nothing, has none of them."
 apps = []
@@ -1652,6 +1933,12 @@ steps = [
 description = "S3.2b: in Application Data the shortcuts the greyed entries name do nothing: with an app folder selected, F2 opens no rename dialog and Delete deletes nothing; and Ctrl+Shift+N makes no folder in Application Data itself."
 apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
 steps = [
+  # Application Data lists every app that has run in the account, and the
+  # account's volume outlives a run: the Text Editor's (empty) folder, left
+  # by the `edit_*` scenarios of an earlier run, would push a row (with its
+  # clock) into `no_dialog`. Start from the state this scenario was written
+  # for: Hello's folder alone.
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
   { accounts = "put files/AppData/org.camelliadesktop.CosmicHello/notes.txt hello" },
   { mark = { as = "w", app = "org.camelliadesktop.Files" } },
   { click = [106, 268], at = "w" },

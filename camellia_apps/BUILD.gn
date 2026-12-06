@@ -41,6 +41,8 @@ template("camellia_apps_library") {
       "testdata/apps_before_p1.ron",
       "../camellia_files_service/meta/media_read.shard.cml",
       "../camellia_files_service/meta/media_write.shard.cml",
+      "../camellia_browser/meta/camellia_browser.shard.cml",
+      "../camellia_browser/meta/camellia_browser_gpu.cml",
       "../camellia_edit/meta/camellia_edit.cml",
       "../camellia_files/meta/camellia_files.cml",
       "../camellia_play/meta/camellia_play.cml",
@@ -52,6 +54,8 @@ template("camellia_apps_library") {
       "../hello_world_app/meta/hello_world_app.cml",
 
       # P1: every bundled application's metadata.
+      "../camellia_browser/app.ron",
+      "../camellia_browser/gpu_app.ron",
       "../camellia_edit/app.ron",
       "../camellia_files/app.ron",
       "../camellia_play/app.ron",

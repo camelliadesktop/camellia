@@ -687,3 +687,67 @@ the cursor at scale, pointer hit accuracy, the live-reload refusal — are
 exactly the three things that need a real mouse and keyboard, which this FEMU
 cannot synthesise. An operator sitting in front of it is the only instrument
 available for them until H0.
+
+## 14. Addendum: Scenic's ratio pinned to 1.0 (2026-12-04)
+
+**Decision (operator, 2026-12-04):** Camellia's images pin Scenic's device
+pixel ratio to 1.0 on every display. `scale.factor` is the only scale in the
+system; §4.3's compensation stays, as insurance.
+
+**How Scenic's ratio is made** (re-verified on F33). `scene_manager` computes
+it once at boot and hands it to `FlatlandDisplay.SetDevicePixelRatio`
+(`src/ui/lib/scene_management/src/scene_manager.rs:568`). The number is
+`DisplayMetrics::pixels_per_pip()` (`display_metrics.rs`): a "pip" sized to a
+0.0255-degree visual angle at the viewing distance, with an empirical
+adaptation factor, quantized to 8 bits. Its inputs are two structured-config
+values, assembly's `platform.ui.display_pixel_density` (px/mm) and
+`platform.ui.viewing_distance` (`top.rs`); workbench sets neither, so both
+are guessed from the resolution: 1920x1080 is taken for a Pixelbook Go 2K
+(4.1725 px/mm, "near"), 3840x2160 for a Pixelbook Go 4K (8.345 px/mm,
+"near"). Evaluated:
+
+| Display | Density | Distance | Ratio |
+|---|---|---|---|
+| FEMU 1920x1080 (guessed) | 4.1725 | near (720 mm) | 1.0 (Scenic logs `Device Pixel Ratio: 1x1`) |
+| NUC 3840x2160 (guessed) | 8.345 | near | **2.0** |
+| NUC 3840x2160 (guessed) | 8.345 | midrange (1200 mm) | 2.89 |
+
+**Why pin it.** The ratio is a density heuristic, fixed at boot and global
+(§0), so it can carry neither the user's choice nor a fractional scale
+without the compositor resampling everything. G1 already made the WM cancel
+it; what the pin adds:
+
+1. **No wasted work in foreign engines.** A client that follows Scenic's
+   ratio renders `ratio` times larger in each direction for the WM's root to
+   scale back down. Chromium does (BR1 §9): at the NUC's guessed 2.0 it
+   would draw four times the pixels of every page, invisibly, on a 4K
+   panel where GPU and CPU time are what H0 is measuring. Camellia's own
+   clients ignore the ratio, so nothing of ours depends on it.
+2. **One scale everywhere.** With the ratio at 1.0 the WM's root carries no
+   scale, `LayoutInfo.logical_size` is the display's pixel grid on every
+   machine, and an engine given `scale.factor` through its own knob
+   (Chromium's `page_scale`) needs no correction for the display.
+3. **Deterministic across machines.** The same image behaves the same on
+   FEMU, the NUC and the VIM3; a guess keyed on exact resolutions (a 4K panel
+   that is not 3840x2160 would get 5.24 px/mm) no longer decides anything.
+
+**How.** Because the ratio depends only on density and distance (the
+resolution enters only through the guesses), one pair pins 1.0 on any
+display: `display_pixel_density = "4.1725"` with `viewing_distance =
+"near"`, which is exactly 1.0 after quantization. Both overrides in
+`//local/BUILD.gn` (`camellia_standalone`, `camellia_live`) set it under
+`platform.ui`; blessed as `third_party_patches/local-BUILD.gn`.
+
+**What it changes.** Nothing on FEMU, which was already at 1.0 (Scenic's boot
+log reads `1x1` before and after). On the NUC, the WM's compensation becomes
+a no-op instead of a `SetScale(0.5)`. scene_manager's own pip conversions
+(`graphics_utils.rs`, its screen coordinates and sizes) then count one pip
+per pixel; Camellia's WM does its own geometry in device pixels and does
+not use them.
+
+**Measured (2026-12-04).** FEMU at 1920x1080: `Device Pixel Ratio: 1x1`
+(as before the pin). FEMU booted with a 3840x2160 display (a scratch copy of
+`camellia_emu_large.json` with that `window_size`): Scenic initializes
+`3840x2160px` and logs `Device Pixel Ratio: 1x1`, where the unpinned guess
+is 2.0; the screenshot is 3840x2160 and the WM logs no compensation.
+**Still to see on H0:** the same line on the NUC's real panel.

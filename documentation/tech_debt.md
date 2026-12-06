@@ -32,8 +32,8 @@ and open-source repo hygiene (no esoteric nitpicks; `userdebug` tooling and
   `NOTICE`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`;
   updated stale asset/shortcut/crate references across `LICENSE`, `NOTICE`,
   root `README.md`, and per-crate READMEs; added `camellia_about/README.md`;
-  explicitly labelled experimental/probe crates (`web_view_app`,
-  `u0_volume_probe`, `shell_probe`, `shell_stub`).
+  explicitly labelled experimental/probe crates (`web_view_app`, since
+  BR1 Camellia Browser, `u0_volume_probe`, `shell_probe`, `shell_stub`).
 
 ## Open
 

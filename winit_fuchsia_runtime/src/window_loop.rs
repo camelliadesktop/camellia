@@ -73,8 +73,37 @@ pub enum RuntimeMessage {
     /// Attach an externally-created child view (e.g. `camellia-media-player`'s
     /// video view) as a Flatland child viewport inside the main window.
     EmbedChildViewport {
+        /// BR8: target window koid, or `None` for the process's main window.
+        host_koid: Option<u64>,
         name: String,
         token: fidl_fuchsia_ui_views::ViewportCreationToken,
+        /// BR1: pointer samples inside it are passed to the child.
+        interactive: bool,
+        /// BR2: drawn under the window's picture, on this backdrop (linear).
+        under: Option<fidl_fuchsia_ui_composition::ColorRgba>,
+    },
+    /// BR8: serialize child viewport placement onto the worker loop alongside
+    /// `Present()`, keyed by host window koid.
+    PlaceChildViewport {
+        host_koid: Option<u64>,
+        name: String,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+    },
+    /// BR9: recolour the backdrop under a child viewport embedded under the
+    /// window (linear), on the worker loop like its placement.
+    SetChildViewportBackdrop {
+        host_koid: Option<u64>,
+        name: String,
+        color: fidl_fuchsia_ui_composition::ColorRgba,
+    },
+    /// BR8: serialize child viewport removal onto the worker loop alongside
+    /// `Present()`, keyed by host window koid.
+    RemoveChildViewport {
+        host_koid: Option<u64>,
+        name: String,
     },
 }
 
@@ -99,9 +128,30 @@ impl std::fmt::Debug for RuntimeMessage {
                 f.debug_struct("CloseWindow").field("koid", koid).finish()
             }
             Self::DialogParent { .. } => f.write_str("DialogParent"),
-            Self::EmbedChildViewport { name, .. } => {
-                f.debug_struct("EmbedChildViewport").field("name", name).finish_non_exhaustive()
-            }
+            Self::EmbedChildViewport { host_koid, name, .. } => f
+                .debug_struct("EmbedChildViewport")
+                .field("host_koid", host_koid)
+                .field("name", name)
+                .finish_non_exhaustive(),
+            Self::PlaceChildViewport { host_koid, name, x, y, w, h } => f
+                .debug_struct("PlaceChildViewport")
+                .field("host_koid", host_koid)
+                .field("name", name)
+                .field("x", x)
+                .field("y", y)
+                .field("w", w)
+                .field("h", h)
+                .finish(),
+            Self::SetChildViewportBackdrop { host_koid, name, .. } => f
+                .debug_struct("SetChildViewportBackdrop")
+                .field("host_koid", host_koid)
+                .field("name", name)
+                .finish_non_exhaustive(),
+            Self::RemoveChildViewport { host_koid, name } => f
+                .debug_struct("RemoveChildViewport")
+                .field("host_koid", host_koid)
+                .field("name", name)
+                .finish(),
         }
     }
 }
@@ -741,7 +791,12 @@ impl WindowRuntime {
                     self.present_metrics.frames_superseded_total.add(1);
                 }
             }
-            Message::SetTitle(title) => {
+            Message::SetTitle(raw_title) => {
+                // BR8: strip dangerous bidi/control characters and truncate to
+                // FIDL's `MAX_TITLE_LENGTH` (512 bytes) on a UTF-8 char
+                // boundary so a long title never fails FIDL encoding.
+                let title =
+                    sanitize_title(&raw_title, fidl_camellia_window::MAX_TITLE_LENGTH as usize);
                 if self.last_title.as_deref() != Some(title.as_str()) {
                     // Read the koid before the `&mut self` borrow the
                     // reconnect helper takes.
@@ -750,18 +805,21 @@ impl WindowRuntime {
                     if let (Some(proxy), Some(view_ref)) = (self.window_self(), view_ref) {
                         match proxy.set_title(view_ref, &title) {
                             Ok(()) => {
-                                log::info!("Published window title: {:?}", title);
+                                // BR6 (#6) / BR8: never log the title text
+                                // itself (may carry a browser page title or
+                                // user document name).
+                                log::debug!("Published window title ({} bytes)", title.len());
                                 self.last_title = Some(title);
                             }
                             Err(e) => {
-                                // A failed send means the WM went away.
-                                // H7: never reconnect (wm_link.rs): a WM
-                                // that restarts relaunches its shell, and
-                                // an application's windows do not outlive
-                                // it.
+                                // Only a closed channel means the WM went
+                                // away (H7, wm_link.rs); a client-side error
+                                // must never sever the process from the WM.
                                 log::warn!("SetTitle failed: {:?}", e);
-                                self.window_self = None;
-                                crate::wm_link::mark_gone("a WindowSelf call failed");
+                                crate::wm_link::note_error("SetTitle", &e);
+                                if crate::wm_link::gone() {
+                                    self.window_self = None;
+                                }
                             }
                         }
                     }
@@ -952,7 +1010,7 @@ impl WindowRuntime {
                     surf.envelope_width,
                     surf.envelope_height
                 );
-                surf.release_buffers(&self.window.flatland);
+                surf.release_buffers(&self.window.flatland, &self.window.picture);
                 // B28: nothing fits a released pool, so a waiting render
                 // should give up now rather than at its timeout.
                 self.buffer_freed.notify_all();
@@ -1685,4 +1743,67 @@ pub async fn spawn_toplevel(
     );
     log::info!("A8: spawned toplevel koid {koid} ({}x{})", initial.width, initial.height);
     Ok(runtime)
+}
+
+/// BR8: sanitize a window title before displaying or sending it over
+/// `camellia.window.WindowSelf.SetTitle`: strip control characters,
+/// line/paragraph separators, invisible padding (`U+200B` zero-width space,
+/// `U+2060` word joiner, `U+FEFF`), and bidi overrides/embeddings, then
+/// truncate to `max_bytes` UTF-8 bytes on a char boundary. Kept: LRM/RLM and
+/// the bidi isolates (right-to-left titles), and ZWNJ/ZWJ (`U+200C`,
+/// `U+200D`), which Persian and Indic text and emoji sequences need.
+pub fn sanitize_title(raw: &str, max_bytes: usize) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|&c| {
+            !c.is_control()
+                && !matches!(
+                    c,
+                    '\u{2028}' | '\u{2029}' | '\u{200B}' | '\u{2060}' | '\u{FEFF}' | '\u{202A}'
+                        ..='\u{202E}'
+                )
+        })
+        .collect();
+    if cleaned.len() <= max_bytes {
+        return cleaned;
+    }
+    let mut end = max_bytes;
+    while !cleaned.is_char_boundary(end) {
+        end -= 1;
+    }
+    cleaned[..end].to_string()
+}
+
+#[cfg(test)]
+mod title_tests {
+    use super::*;
+
+    #[test]
+    fn strips_bidi_overrides_and_control_and_truncates_on_char_boundary() {
+        // Strips bidi overrides, control chars, line/paragraph separators, and zero-width chars.
+        assert_eq!(
+            sanitize_title("Hello\u{202E}World\u{2028}\u{200B}\u{FEFF}\n\x00", 512),
+            "HelloWorld"
+        );
+        // Preserves LRM/RLM and bidi isolates for legitimate RTL titles.
+        assert_eq!(
+            sanitize_title("\u{2068}مرحبا\u{2069}\u{200F}", 512),
+            "\u{2068}مرحبا\u{2069}\u{200F}"
+        );
+        let max = fidl_camellia_window::MAX_TITLE_LENGTH as usize;
+        let long_ascii = "x".repeat(max + 100);
+        let out = sanitize_title(&long_ascii, max);
+        assert_eq!(out.len(), max);
+        // ZWNJ and ZWJ are kept: Persian text and emoji sequences need them.
+        assert_eq!(sanitize_title("\u{0645}\u{200C}\u{0627}", 512), "\u{0645}\u{200C}\u{0627}");
+        assert_eq!(
+            sanitize_title("\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}", 512),
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
+        );
+        // 4-byte emoji: 200 * 4 = 800 bytes > 512; must truncate on a char boundary.
+        let long_emoji = "😀".repeat(200);
+        let out = sanitize_title(&long_emoji, max);
+        assert!(out.len() <= max);
+        assert_eq!(out.len() % 4, 0);
+    }
 }

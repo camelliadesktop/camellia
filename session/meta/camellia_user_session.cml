@@ -372,23 +372,19 @@
         // used (a third-party app could have rewritten the system
         // partitions). The network (sockets, name lookup, root certificates)
         // is the `network` permission: a dynamic offer from this layer's
-        // parent to an app granted it (p7b_apps_and_grants.md).
+        // parent to an app granted it (p7b_apps_and_grants.md). BR1/BR8:
+        // Chromium WebEngine (`ContextProvider`, `process.Launcher`,
+        // `VmexResource`, `pointerinjector.Registry`, and its remaining
+        // platform dependencies) is the `web.content` permission, the same way.
         {
             protocol: [
                 "fuchsia.audio.device.ControlCreator",
                 "fuchsia.audio.device.Provider",
                 "fuchsia.audio.device.Registry",
-                "fuchsia.buildinfo.Provider",
-                "fuchsia.device.NameProvider",
-                "fuchsia.kernel.VmexResource",
                 "fuchsia.media.AudioCore",
                 "fuchsia.media.AudioDeviceEnumerator",
                 "fuchsia.media.ProfileProvider",
                 "fuchsia.mediacodec.CodecFactory",
-                "fuchsia.memorypressure.Provider",
-                "fuchsia.process.Launcher",
-                "fuchsia.scheduler.RoleManager",
-                "fuchsia.web.ContextProvider",
             ],
             from: "parent",
             to: "#elements",

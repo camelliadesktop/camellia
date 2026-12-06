@@ -1,0 +1,16 @@
+diff --git a/src/chromium/generate_chromium_targets.gni b/src/chromium/generate_chromium_targets.gni
+index 5cd26fcbad6..a4b170ed1b6 100644
+--- a/src/chromium/generate_chromium_targets.gni
++++ b/src/chromium/generate_chromium_targets.gni
+@@ -75,6 +75,11 @@ template("generate_fuchsia_web_targets") {
+     visibility += [
+       ":web_engine",
+       "//products/*",
++
++      # Camellia (BR1): the standalone image's developer overrides carry
++      # WebEngine in base for Camellia Browser. Blessed in
++      # //src/camellia/third_party_patches.
++      "//local/*",
+     ]
+ 
+     prebuilt_archive_base_path = "${prebuilt_archive_root_path}/${target_name}${invoker.archive_path_suffix}"

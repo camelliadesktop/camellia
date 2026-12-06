@@ -49,7 +49,8 @@ notifications, clock applet, Settings, wallpapers, keyboard layouts, HiDPI
 scale, a curated font collection, encrypted per-user accounts with a greeter
 and lock, the Files app, the system file chooser, the Text Editor, file
 associations, the Store with automatic app and system updates, per-app
-permissions with consent, and a one-command test suite.
+permissions with consent, Camellia Browser (Chromium's WebEngine, BR1; a demo, also built for the GPU, BR5), and
+a one-command test suite.
 
 The tree is **Fuchsia F33** (`releases/f33`, fuchsia `08effcaa`, integration
 `e469c5671bf5`). A new tree is set up by README sections 3-4; moving to a
@@ -62,8 +63,6 @@ Intel Vulkan driver), then F4b (Wi-Fi, on the NUC), G8 +
 Epic N (i18n), and before real devices P0d/P0c (a release image and hosting
 on R2). P8 (channels) is deferred while there is one alpha channel.
 Publishing today: `camellia_store/README.md`.
-Blocked: the web view (the chromium prebuilt's V8-sandbox crash,
-`web_view_app/README.md`).
 
 ## Build, deploy, test
 
@@ -173,7 +172,11 @@ storage's backing directories; P7: Music, Pictures and Videos only by a
 per-app grant, a dynamic offer the app host adds at launch through
 Camellia's `element_manager` patch -- `ffx session add` grants nothing;
 P7b: the network too, and apps get no other platform capability than
-audio and codecs),
+audio and codecs; BR1/BR8: `web.content` -- `fuchsia.web.ContextProvider`,
+executable memory (`fuchsia.kernel.VmexResource`, also named per app id by
+the security policy, `component-policy-browser.patch`), pointer injection
+into the app's own child views, `fuchsia.process.Launcher`, and WebEngine's
+remaining platform dependencies -- the browser's),
 the `#files_app`
 collection (S3.2: the Files app, cosmic-files, GPL; the only app offered the
 whole of `files/` read/write; Camellia's own `element_manager` config sends
@@ -433,7 +436,11 @@ routed *from* a dynamic collection member, so anything others must reach
 - **HiDPI**: one `scale.factor` multiplied into the config exactly once
   (`scale_config_in_place`); the WM cancels Scenic's global DPR with
   `SetScale(1/dpr)` and works in device pixels. Scale-aware clients ask via
-  `WatchScale`; others get `content_mode` `none` or `flatland`.
+  `WatchScale`; others get `content_mode` `none` or `flatland`. A foreign
+  engine that knows only Scenic's ratio is given the desktop scale through
+  its own knob (BR1 §9: Chromium's `page_scale`); never fold Scenic's ratio
+  in. Scenic's ratio is `scene_manager`'s guess from the display (1.0 on
+  FEMU, 2.0 for a 3840x2160 panel unless assembly pins it).
 - **Hanging gets** (every Camellia `Watch*`): `camellia_hanging_get` --
   the one state machine, and `Watchers` for a generation-numbered value. Do
   not hand-roll another.
@@ -457,6 +464,18 @@ New work targets the libcosmic path. `winit_fuchsia_runtime`:
   FIDL lives on a fasync **worker** thread while iced runs on **tokio** —
   `shell::run_on_worker` is the bridge (tokio can await a channel, not a
   Zircon handle). `SurfaceRole` distinguishes window / shell surface / popup.
+  A view an app embeds is a child viewport (`shell::embed_child_viewport`);
+  BR1: an *interactive* one gets the pointer re-injected (the applet path),
+  and `key_sink` hands it the window's keys -- the WM routes keys and
+  pointer only to the window's own view. BR2: one embedded *under* the
+  window (`embed_interactive_child_viewport_under`) moves the window's
+  picture onto a child transform drawn over it (`flatland::Picture`), so the
+  app's in-window overlays show over the view; the app leaves the slot
+  transparent and calls `set_child_viewport_covered` while an overlay that
+  takes clicks is over it. BR8: child viewports, pointer routing, and the key
+  sink are keyed per window `koid` (`*_for` variants; main-window helpers
+  default to `views::main_koid()`), and `PlaceChildViewport` /
+  `RemoveChildViewport` serialize onto the worker loop.
 - **Present pipeline**: three-buffer sysmem pool, credit-gated, vsync-paced;
   renders straight into the VMO at the sysmem stride width (B10.1); damage +
   buffer age so only changed pixels are rasterized (B17); a grow-only
@@ -701,6 +720,12 @@ Evidence:
   its stored value -- the defaults, in an empty `/data` -- on start. A
   libcosmic feed Camellia replaces (theme, mode, toolkit) is switched off
   while the runtime's is installed, not assumed dead (G3a).
+- **A pointer re-injector declares the real mouse** (`buttons` in priority
+  order, ranges, from `MouseEvent.device_info`): Chromium aborts on a device
+  with no `buttons`, where Camellia's own runtime never noticed (BR1 §8).
+- **A component that hands its `/svc` to another files the other's logs and
+  Inspect under its own moniker** (Chromium under the browser's): read every
+  tree `ffx inspect show` returns for a moniker (`waits.merge_roots`).
 - `ffx component explore --tools` needs **`-l namespace`** for the tool to
   see the component's `/svc`; without it every call fails `NOT_FOUND`.
 - Never `git checkout`/`stash` in the Fuchsia tree (uncommitted blessed

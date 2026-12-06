@@ -134,6 +134,13 @@ impl Router {
             _ => self.hit(x, y, live),
         };
         if !pressed {
+            if self.was_pressed && self.latch.is_none() {
+                // The release ends a press the surface took, so it is the
+                // surface's too, even over an applet: a widget that acts on
+                // release (a menu item drawn over an embedded view, BR2)
+                // must see it, and the applet never saw the press.
+                target_name = None;
+            }
             self.latch = None;
         } else if !self.was_pressed {
             // The press edge is what latches, and it latches to whatever the
@@ -163,6 +170,19 @@ impl Router {
     /// The applet the pointer is currently over, if any.
     pub fn current(&self) -> Option<&str> {
         self.current.as_deref()
+    }
+
+    /// BR8: a child viewport became covered (a menu or notice opened over it).
+    /// If the pointer is currently hovering it (not latched to it), clear
+    /// `current` and return `true` so the caller can emit `REMOVE` immediately
+    /// instead of leaving hover state stuck until the next mouse move.
+    pub fn leave_if_hovered(&mut self, name: &str) -> bool {
+        if self.current.as_deref() == Some(name) && self.latch.as_deref() != Some(name) {
+            self.current = None;
+            true
+        } else {
+            false
+        }
     }
 }
 
@@ -240,6 +260,39 @@ mod tests {
         let step = r.route(150.0, 10.0, true, &l);
         assert_eq!(step.target, Target::Surface, "the surface owns this drag");
         assert_eq!(step.entered, None);
+    }
+
+    #[test]
+    fn a_press_that_started_on_the_surface_is_released_on_the_surface() {
+        let mut r = router();
+        let l = live(&["clock"]);
+        r.route(150.0, 10.0, false, &l);
+        // The applet is covered (not live) when the press lands, as under
+        // an open menu (BR2), and uncovered before the release.
+        let step = r.route(150.0, 10.0, true, &live(&[]));
+        assert_eq!(step.target, Target::Surface);
+        let step = r.route(150.0, 10.0, false, &l);
+        assert_eq!(step.target, Target::Surface, "the release ends the surface's press");
+        assert_eq!(step.entered, None);
+        // The next sample is routed by position again.
+        let step = r.route(150.0, 10.0, false, &l);
+        assert_eq!(step.target, Target::Applet("clock".into()));
+        assert_eq!(step.entered.as_deref(), Some("clock"));
+    }
+
+    #[test]
+    fn leave_if_hovered_clears_hover_but_not_an_active_latch() {
+        let mut r = router();
+        let l = live(&["clock"]);
+        r.route(150.0, 10.0, false, &l);
+        assert!(r.leave_if_hovered("clock"));
+        assert_eq!(r.current(), None);
+        assert!(!r.leave_if_hovered("clock"));
+
+        // Press latches to clock: covering while latched must not drop it.
+        r.route(150.0, 10.0, true, &l);
+        assert!(!r.leave_if_hovered("clock"));
+        assert_eq!(r.current(), Some("clock"));
     }
 
     #[test]

@@ -51,11 +51,28 @@ def tree_of(moniker):
     selector = f"{moniker.replace(':', chr(92) + ':')}:root"
     proc = device._ffx(["--machine", "json", "inspect", "show", selector])
     try:
-        return json.loads(proc.stdout)[0]["payload"]["root"]
+        return merge_roots(json.loads(proc.stdout))
     except (json.JSONDecodeError, KeyError, IndexError, TypeError) as exc:
         raise device.DeviceError(
             f"could not read {moniker}'s Inspect tree: {exc}"
         ) from exc
+
+
+def merge_roots(entries):
+    """Every `root` `ffx inspect show` returned for one moniker, as one tree.
+
+    A component can publish more than one tree: BR1's browser hands Chromium
+    its own `/svc`, so Chromium's tree (`fuchsia.inspect.InspectSink`) is
+    filed under the browser's moniker too, in no fixed order. The first
+    tree's keys win a clash. An empty answer is an error, as before."""
+    if not entries:
+        raise IndexError("no Inspect tree")
+    merged = {}
+    for entry in entries:
+        root = (entry.get("payload") or {}).get("root") or {}
+        for key, value in root.items():
+            merged.setdefault(key, value)
+    return merged
 
 
 def wm_tree():

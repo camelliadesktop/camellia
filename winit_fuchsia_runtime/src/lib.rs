@@ -25,6 +25,7 @@ pub mod fonts;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 pub mod input;
+pub mod key_sink;
 pub mod keys;
 pub mod metrics;
 pub mod popup;
@@ -40,6 +41,9 @@ pub mod visibility;
 pub mod watchdog;
 pub mod window_loop;
 pub mod wm_link;
+
+/// BR8: the one window-title filter, for apps that compose their own title.
+pub use window_loop::sanitize_title;
 
 use crate::damage::{DamageRect, DamageSet, RenderTarget};
 use crate::flatland::FuchsiaWindow;
@@ -723,11 +727,56 @@ async fn run_runtime(
                 crate::scope::jobs().spawn_local(job());
             }
             Wake::Message(crate::window_loop::RuntimeMessage::EmbedChildViewport {
+                host_koid,
                 name,
                 token,
+                interactive,
+                under,
             }) => {
-                let flatland = windows.get(&koid).map(|w| w.window.flatland.clone());
-                crate::shell::attach_child_viewport(name, token, flatland, koid);
+                let target_koid = host_koid.unwrap_or(koid);
+                let flatland = windows.get(&target_koid).map(|w| w.window.flatland.clone());
+                let picture = windows.get(&target_koid).map(|w| w.window.picture.clone());
+                // BR1: an interactive child's injector needs this window's
+                // own `ViewRef` as its context (an ancestor of the target).
+                let host = windows
+                    .get(&target_koid)
+                    .and_then(|w| fuchsia_scenic::duplicate_view_ref(&w.window.view_ref).ok());
+                crate::shell::attach_child_viewport(
+                    name,
+                    token,
+                    flatland,
+                    target_koid,
+                    interactive,
+                    host,
+                    under,
+                    picture,
+                );
+            }
+            Wake::Message(crate::window_loop::RuntimeMessage::PlaceChildViewport {
+                host_koid,
+                name,
+                x,
+                y,
+                w,
+                h,
+            }) => {
+                let target_koid = host_koid.unwrap_or(koid);
+                crate::shell::place_child_viewport_on_worker(target_koid, &name, x, y, w, h);
+            }
+            Wake::Message(crate::window_loop::RuntimeMessage::SetChildViewportBackdrop {
+                host_koid,
+                name,
+                color,
+            }) => {
+                let target_koid = host_koid.unwrap_or(koid);
+                crate::shell::set_child_viewport_backdrop_on_worker(target_koid, &name, color);
+            }
+            Wake::Message(crate::window_loop::RuntimeMessage::RemoveChildViewport {
+                host_koid,
+                name,
+            }) => {
+                let target_koid = host_koid.unwrap_or(koid);
+                crate::shell::remove_child_viewport_on_worker(target_koid, &name);
             }
             Wake::Message(crate::window_loop::RuntimeMessage::CreatePopup {
                 parent_koid,
@@ -862,6 +911,7 @@ async fn run_runtime(
                     crate::closing_end();
                 }
                 crate::popup::forget_popup(gone);
+                crate::shell::forget_window(gone);
                 crate::views::forget(gone);
                 if windows.remove(&gone).is_some() {
                     softbuffer::unregister_view(gone);
@@ -995,6 +1045,7 @@ fn fail_window(
     }
     crate::popup::forget_proxy(koid);
     crate::popup::forget_popup(koid);
+    crate::shell::forget_window(koid);
     crate::views::forget(koid);
     if windows.remove(&koid).is_some() {
         softbuffer::unregister_view(koid);

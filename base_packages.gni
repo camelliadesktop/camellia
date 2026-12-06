@@ -27,6 +27,13 @@ camellia_base_packages = [
   "//src/camellia/camellia_notifications:camellia_notifications_pkg",
   "//src/camellia/camellia_font_server:camellia_font_server_pkg",
 
+  # BR1: Chromium's WebEngine, which Camellia Browser runs pages in. core
+  # starts `fuchsia-pkg://fuchsia.com/web_engine#meta/context_provider.cm`
+  # by URL (the platform's web_context_provider core shard). Visible to
+  # //local only by Camellia's patch
+  # (third_party_patches/chromium-web-engine-visibility.patch).
+  "//src/chromium:web_engine_pkg",
+
   # The shell fleet, launched by the WM.
   "//src/camellia/camellia_bg:camellia_bg_pkg",
   "//src/camellia/camellia_panel:camellia_panel",
@@ -76,7 +83,10 @@ camellia_cache_packages = [
   "//src/camellia/camellia_files",
   "//src/camellia/camellia_edit",
   "//src/camellia/camellia_play:camellia_play_pkg",
-  "//src/camellia/web_view_app:camellia_web_view_app_pkg",
+  "//src/camellia/camellia_browser:camellia_browser_pkg",
+
+  # BR5: "Demo: Camellia Browser (GPU)": the page drawn with Vulkan.
+  "//src/camellia/camellia_browser:camellia_browser_gpu_pkg",
   "//src/camellia/cosmic_gallery_app:cosmic_gallery_app_pkg",
 
   # W3a/W5: "Gallery (GPU)", cpu+gpu.

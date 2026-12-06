@@ -50,6 +50,13 @@ pub const NETWORK: &str = "network";
 /// capability: the app host refuses `EmbedApplet` without it.
 pub const PANEL_APPLET: &str = "panel.applet";
 
+/// BR1: running web pages in an embedded web engine
+/// (documentation/br1_camellia_browser.md §4). Executable memory for the
+/// engine's JavaScript (the security policy also names the one app it may
+/// reach), and pointer injection into the page the app embeds (only into
+/// views below its own).
+pub const WEB_CONTENT: &str = "web.content";
+
 const fn folder(subdir: &'static str, target: &'static str, writable: bool) -> [Grant; 1] {
     [Grant::Folder { subdir, target, writable }]
 }
@@ -60,6 +67,16 @@ const PICTURES: [Grant; 1] = folder("files/Pictures", "media_pictures", false);
 const PICTURES_RW: [Grant; 1] = folder("files/Pictures", "media_pictures", true);
 const VIDEOS: [Grant; 1] = folder("files/Videos", "media_videos", false);
 const VIDEOS_RW: [Grant; 1] = folder("files/Videos", "media_videos", true);
+const WEB: [Grant; 8] = [
+    Grant::Protocol("fuchsia.buildinfo.Provider"),
+    Grant::Protocol("fuchsia.device.NameProvider"),
+    Grant::Protocol("fuchsia.kernel.VmexResource"),
+    Grant::Protocol("fuchsia.memorypressure.Provider"),
+    Grant::Protocol("fuchsia.process.Launcher"),
+    Grant::Protocol("fuchsia.scheduler.RoleManager"),
+    Grant::Protocol("fuchsia.ui.pointerinjector.Registry"),
+    Grant::Protocol("fuchsia.web.ContextProvider"),
+];
 const NET: [Grant; 4] = [
     Grant::Protocol("fuchsia.posix.socket.Provider"),
     Grant::Protocol("fuchsia.net.name.Lookup"),
@@ -90,6 +107,7 @@ pub const ALL: &[Permission] = &[
     },
     Permission { name: NETWORK, title: "Connect to the internet", grants: &NET },
     Permission { name: PANEL_APPLET, title: "Show an applet in the panel", grants: &[] },
+    Permission { name: WEB_CONTENT, title: "Show web pages and run their code", grants: &WEB },
 ];
 
 /// The permission called `name`.
@@ -178,6 +196,30 @@ mod tests {
     }
 
     #[test]
+    fn web_content_grants_web_engine_and_page_input_only() {
+        let web_grants = grants_of(&names(&[WEB_CONTENT]));
+        assert_eq!(
+            web_grants,
+            vec![
+                &Grant::Protocol("fuchsia.buildinfo.Provider"),
+                &Grant::Protocol("fuchsia.device.NameProvider"),
+                &Grant::Protocol("fuchsia.kernel.VmexResource"),
+                &Grant::Protocol("fuchsia.memorypressure.Provider"),
+                &Grant::Protocol("fuchsia.process.Launcher"),
+                &Grant::Protocol("fuchsia.scheduler.RoleManager"),
+                &Grant::Protocol("fuchsia.ui.pointerinjector.Registry"),
+                &Grant::Protocol("fuchsia.web.ContextProvider"),
+            ]
+        );
+        // Nothing else routes any web.content capability.
+        for p in ALL.iter().filter(|p| p.name != WEB_CONTENT) {
+            for g in p.grants {
+                assert!(!web_grants.contains(&g), "{} grants {:?}", p.name, g);
+            }
+        }
+    }
+
+    #[test]
     fn write_wins_over_read_and_nothing_is_offered_twice() {
         let g = grants_of(&names(&[
             "files.music",
@@ -206,6 +248,14 @@ mod tests {
     #[test]
     fn every_bundled_app_uses_its_folders_as_it_declares_them() {
         let apps = [
+            (
+                include_str!("../../camellia_browser/app.ron"),
+                include_str!("../../camellia_browser/meta/camellia_browser.shard.cml"),
+            ),
+            (
+                include_str!("../../camellia_browser/gpu_app.ron"),
+                include_str!("../../camellia_browser/meta/camellia_browser_gpu.cml"),
+            ),
             (
                 include_str!("../../camellia_edit/app.ron"),
                 include_str!("../../camellia_edit/meta/camellia_edit.cml"),
@@ -247,12 +297,9 @@ mod tests {
             let m = crate::metadata::parse_metadata(app_ron).unwrap();
             // W3a: an app uses the Vulkan loader exactly when it declares a
             // GPU render backend, which is what routes it the loader.
-            assert_eq!(
-                cml.contains("vulkan/client.shard.cml"),
-                m.uses_gpu(),
-                "{}: render vs Vulkan use",
-                m.id
-            );
+            let uses_vulkan_shard = cml.contains("vulkan/client.shard.cml")
+                || cml.contains("context_provider_create_with_vulkan.shard.cml");
+            assert_eq!(uses_vulkan_shard, m.uses_gpu(), "{}: render vs Vulkan use", m.id);
             let writes = m
                 .permissions
                 .iter()

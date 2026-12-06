@@ -548,6 +548,24 @@ class WaitsTest(unittest.TestCase):
         )
         self.assertEqual(waits.lookup_all(tree, "windows/*/nothing"), [])
 
+    def test_merge_roots_reads_every_tree_of_a_moniker(self):
+        # BR1: the browser's tree and Chromium's, filed under one moniker in
+        # either order; the first tree wins a clash.
+        browser = {
+            "payload": {"root": {"browser": {"title": "t"}, "input": {}}}
+        }
+        chromium = {"payload": {"root": {"version": 1, "input": {"x": 1}}}}
+        for entries in ([browser, chromium], [chromium, browser]):
+            got = self.waits.merge_roots(entries)
+            self.assertEqual(got["browser"], {"title": "t"})
+            self.assertEqual(got["version"], 1)
+        self.assertEqual(
+            self.waits.merge_roots([browser, chromium])["input"], {}
+        )
+        self.assertEqual(self.waits.merge_roots([{"payload": None}]), {})
+        with self.assertRaises(IndexError):
+            self.waits.merge_roots([])
+
 
 class MatrixTest(unittest.TestCase):
     """C12: anchored coordinates and the scale matrix, host-only."""

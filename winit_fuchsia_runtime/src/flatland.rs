@@ -9,8 +9,69 @@ use fidl_fuchsia_ui_pointer::{MouseSourceProxy, TouchSourceProxy};
 use fidl_fuchsia_ui_views::{ViewRef, ViewRefFocusedProxy};
 use fuchsia_component::client::connect_to_protocol;
 use fuchsia_scenic::ViewRefPair;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 pub(crate) const ROOT_TRANSFORM_ID: flatland::TransformId = flatland::TransformId { value: 1 };
+
+/// BR2: the transform that carries the window's picture once a child view is
+/// embedded *under* it (`shell::embed_interactive_child_viewport_under`).
+///
+/// Flatland draws a transform's own content before its children, so a child
+/// view of the root always covers the picture while the picture is the root's
+/// content. Moved onto this child of the root, kept last, the picture covers
+/// the views beneath it, and the app's own overlays (menus, tooltips) draw
+/// over them; the app leaves the view's slot transparent.
+pub(crate) const PICTURE_TRANSFORM_ID: flatland::TransformId = flatland::TransformId { value: 2 };
+
+/// Where the window's picture is, [`Picture`]'s state.
+const PICTURE_ON_ROOT: u8 = 0;
+/// Lifted: [`PICTURE_TRANSFORM_ID`] exists and is the root's last child, but
+/// the root still shows the previous frame until the next present moves it.
+const PICTURE_LIFTING: u8 = 1;
+const PICTURE_LIFTED: u8 = 2;
+
+/// BR2: which transform shows this window's picture. Shared between the
+/// render thread (every present) and the worker (embedding a child view).
+#[derive(Clone, Default)]
+pub struct Picture(Arc<AtomicU8>);
+
+impl Picture {
+    /// Show `content` as the window's picture (`ContentId { value: 0 }`
+    /// shows none, before its images are released).
+    pub(crate) fn show(
+        &self,
+        flatland: &flatland::FlatlandProxy,
+        content: &flatland::ContentId,
+    ) -> Result<(), fidl::Error> {
+        match self.0.load(Ordering::Acquire) {
+            PICTURE_ON_ROOT => flatland.set_content(&ROOT_TRANSFORM_ID, content),
+            PICTURE_LIFTING => {
+                // In one batch: the picture appears above the children as it
+                // leaves the root, so no frame shows neither.
+                flatland.set_content(&PICTURE_TRANSFORM_ID, content)?;
+                flatland.set_content(&ROOT_TRANSFORM_ID, &flatland::ContentId { value: 0 })?;
+                self.0.store(PICTURE_LIFTED, Ordering::Release);
+                Ok(())
+            }
+            _ => flatland.set_content(&PICTURE_TRANSFORM_ID, content),
+        }
+    }
+
+    /// Put the picture above every child of the root added so far. The first
+    /// call creates its transform; a later one moves it back to the top,
+    /// after another child view was added.
+    pub(crate) fn lift(&self, flatland: &flatland::FlatlandProxy) {
+        if self.0.load(Ordering::Acquire) == PICTURE_ON_ROOT {
+            let _ = flatland.create_transform(&PICTURE_TRANSFORM_ID);
+            let _ = flatland.add_child(&ROOT_TRANSFORM_ID, &PICTURE_TRANSFORM_ID);
+            self.0.store(PICTURE_LIFTING, Ordering::Release);
+        } else {
+            let _ = flatland.remove_child(&ROOT_TRANSFORM_ID, &PICTURE_TRANSFORM_ID);
+            let _ = flatland.add_child(&ROOT_TRANSFORM_ID, &PICTURE_TRANSFORM_ID);
+        }
+    }
+}
 
 pub struct FuchsiaWindow {
     pub flatland: flatland::FlatlandProxy,
@@ -22,6 +83,8 @@ pub struct FuchsiaWindow {
     pub view_ref: ViewRef,
     pub width: u32,
     pub height: u32,
+    /// BR2: which transform shows the window's picture.
+    pub picture: Picture,
 }
 
 impl FuchsiaWindow {
@@ -93,6 +156,7 @@ impl FuchsiaWindow {
             view_ref,
             width,
             height,
+            picture: Picture::default(),
         })
     }
 }

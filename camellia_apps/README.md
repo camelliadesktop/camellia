@@ -47,6 +47,7 @@ point; `app.ron` validation refuses any other):
 | `files.music`, `files.pictures`, `files.videos` | that folder, read-only, at `/media/<Folder>` |
 | `files.<folder>.write` | that folder, read-write (include `media_write.shard.cml` with `user_files_core.shard.cml` instead of `user_files.shard.cml`; a test holds bundled apps to it) |
 | `network` | sockets, name lookup and root certificates; `privacy.network` must be `true` exactly when it is declared |
+| `web.content` | `fuchsia.web.ContextProvider`, `fuchsia.kernel.VmexResource` (executable memory, also allowed per app id by the security policy, `component-policy-browser.patch`), `fuchsia.ui.pointerinjector.Registry` (input into the app's own embedded views), `fuchsia.process.Launcher`, `fuchsia.buildinfo.Provider`, `fuchsia.device.NameProvider`, `fuchsia.memorypressure.Provider`, `fuchsia.scheduler.RoleManager`: Camellia Browser's |
 | `panel.applet` | nothing routed: the consent to show the app's applet in the panel (F8); declared exactly when `applet` is |
 
 **F8: an applet.** An app may ship a panel applet, another component in its

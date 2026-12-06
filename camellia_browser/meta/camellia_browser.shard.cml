@@ -1,0 +1,97 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// BR1: Camellia Browser (documentation/br1_camellia_browser.md), shared by
+// its two components (BR5: camellia_browser.cml, the page on the CPU, and
+// camellia_browser_gpu.cml, with Vulkan); each adds only its program. A
+// libcosmic toolbar over Chromium's WebEngine. The web context is given a
+// filtered service directory served by `engine.rs` (BR6 #5: only the
+// protocols named in WebEngine's shards below, plus `input3.Keyboard` served
+// by the app; never `camellia.*`, the pointer injector, or `ContextProvider`).
+//
+// `web.content` (BR1/BR8) is routed by the app host's dynamic offer only when
+// granted: `fuchsia.web.ContextProvider`, `fuchsia.kernel.VmexResource` (also
+// gated by the security policy for each app id), `fuchsia.ui.pointerinjector.Registry`,
+// `fuchsia.process.Launcher`, and WebEngine's remaining platform dependencies.
+// The network is the `network` permission.
+{
+    include: [
+        "//src/chromium/web_engine/meta/shards/context_provider_create_base.shard.cml",
+        "//src/chromium/web_engine/meta/shards/context_provider_create_with_audio.shard.cml",
+        "//src/chromium/web_engine/meta/shards/context_provider_create_with_keyboard.shard.cml",
+        "//src/chromium/web_engine/meta/shards/context_provider_create_with_network.shard.cml",
+        "//src/chromium/web_engine/meta/shards/context_provider_create_with_view.shard.cml",
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        {
+            protocol: [
+                // The toolbar's window (winit_fuchsia_runtime).
+                "camellia.settings.Theme",
+                "camellia.window.WindowGeometryRegistry",
+                "camellia.window.WindowSelf",
+
+                // `web.content`: the page's pointer input.
+                "fuchsia.ui.pointerinjector.Registry",
+
+                // The engine.
+                "fuchsia.web.ContextProvider",
+            ],
+        },
+        {
+            // B36: the address bar's cut, copy and paste (BR5 §4: missing
+            // until 2026-12-05, so the menu's items had nothing to reach).
+            // Optional, as for every app (user_files_core.shard.cml).
+            protocol: [ "camellia.clipboard.Clipboard" ],
+            availability: "optional",
+        },
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.tracing.provider.Registry",
+            ],
+            availability: "optional",
+        },
+        {
+            // BR3: the web profile (`/data/web`: site storage and cache;
+            // cookies are in-memory only in WebEngine 158), the app's own
+            // storage on the account's encrypted volume.
+            storage: "data",
+            path: "/data",
+        },
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.component.Binder",
+            from: "framework",
+        },
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+    config: {
+        // The page loaded at start. An address or search text, as typed
+        // into the address bar.
+        home_url: {
+            type: "string",
+            max_size: 2048,
+        },
+
+        // A search: `%s` is replaced by the escaped query.
+        search_url: {
+            type: "string",
+            max_size: 2048,
+        },
+    },
+}

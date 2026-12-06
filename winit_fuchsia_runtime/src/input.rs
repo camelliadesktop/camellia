@@ -107,6 +107,12 @@ impl MouseDecoder {
         if let Some(vp) = ev.view_parameters.as_ref() {
             self.viewport_to_view = vp.viewport_to_view_transform;
         }
+        // BR1: the mouse's buttons and ranges, which a re-injector into a
+        // child view must declare as the device does (a client may rely on
+        // them: Chromium aborts on a mouse with no `buttons`).
+        if let Some(info) = ev.device_info.as_ref() {
+            crate::shell::note_mouse_device(info);
+        }
         // E3: the stream's own leave. The window manager's router emits a
         // farewell `Remove` when the pointer moves off this view (G4), which
         // Scenic delivers as `EXITED` here -- and it is the only way a client
@@ -163,20 +169,23 @@ impl MouseDecoder {
         // panel is the only thing that can pass a press one hop further down.
         // A delivered sample must not also become a toolkit event: a press
         // cannot belong to two views at once.
-        if crate::shell::route_mouse(&crate::shell::MouseSample {
-            timestamp: ev.timestamp.unwrap_or(0),
-            x: sx,
-            y: sy,
-            pressed_mask,
-            pressed: pressed_mask != 0,
-            scroll: crate::shell::Scroll {
-                v: sample.scroll_v,
-                h: sample.scroll_h,
-                v_physical_pixel: sample.scroll_v_physical_pixel,
-                h_physical_pixel: sample.scroll_h_physical_pixel,
-                is_precision: sample.is_precision_scroll,
+        if crate::shell::route_mouse(
+            koid,
+            &crate::shell::MouseSample {
+                timestamp: ev.timestamp.unwrap_or(0),
+                x: sx,
+                y: sy,
+                pressed_mask,
+                pressed: pressed_mask != 0,
+                scroll: crate::shell::Scroll {
+                    v: sample.scroll_v,
+                    h: sample.scroll_h,
+                    v_physical_pixel: sample.scroll_v_physical_pixel,
+                    h_physical_pixel: sample.scroll_h_physical_pixel,
+                    is_precision: sample.is_precision_scroll,
+                },
             },
-        }) {
+        ) {
             self.last_x = sx;
             self.last_y = sy;
             // The toolkit is told the pointer left, so it drops any hover it
@@ -1135,9 +1144,22 @@ fn release_held_keys(koid: u64, keys: &SharedKeys) {
 static KEYS_RECEIVED: std::sync::OnceLock<fuchsia_inspect::UintProperty> =
     std::sync::OnceLock::new();
 
+/// BR1: interactive child viewports whose pointer injector is registered
+/// (`input/child_injectors_total`): a press there now reaches the child.
+static CHILD_INJECTORS: std::sync::OnceLock<fuchsia_inspect::UintProperty> =
+    std::sync::OnceLock::new();
+
+pub(crate) fn child_injector_registered() {
+    if let Some(count) = CHILD_INJECTORS.get() {
+        use fuchsia_inspect::NumericProperty;
+        count.add(1);
+    }
+}
+
 pub(crate) fn publish_input_metrics(root: &fuchsia_inspect::Node) {
     let node = root.create_child("input");
     let _ = KEYS_RECEIVED.set(node.create_uint("keys_received_total", 0));
+    let _ = CHILD_INJECTORS.set(node.create_uint("child_injectors_total", 0));
     root.record(node);
 }
 
@@ -1157,6 +1179,7 @@ fn spawn_keyboard_listener(
             log::warn!("Keyboard.add_listener failed: {:?}", e);
             return;
         }
+        let mut sink_generation = crate::key_sink::generation(koid);
         while let Ok(Some(req)) = listener_stream.try_next().await {
             match req {
                 fidl_fuchsia_ui_input3::KeyboardListenerRequest::OnKeyEvent {
@@ -1167,6 +1190,21 @@ fn spawn_keyboard_listener(
                     if let Some(count) = KEYS_RECEIVED.get() {
                         use fuchsia_inspect::NumericProperty;
                         count.add(1);
+                    }
+                    // BR6 (#8): a sink installed since the last event takes
+                    // the releases of keys the toolkit holds, so release
+                    // them here first (B25's synthetic releases).
+                    let generation = crate::key_sink::generation(koid);
+                    if generation != sink_generation {
+                        sink_generation = generation;
+                        if crate::key_sink::has_key_sink_for(koid) {
+                            release_held_keys(koid, &keys);
+                        }
+                    }
+                    // BR1: an embedded view that has the keyboard takes the
+                    // event before the toolkit sees it (`key_sink.rs`).
+                    if crate::key_sink::offer(koid, &event) {
+                        continue;
                     }
 
                     let key = match event.key {

@@ -1,0 +1,28 @@
+<svg version="1.0" viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+  <!-- The card's thickness, peeking out below the face. -->
+  <rect x="20" y="38" width="216" height="198" rx="14" fill="#5e6b78"/>
+  <!-- The face: a window, the editor's page colour. -->
+  <rect x="20" y="38" width="216" height="192" rx="14" fill="#ececec"/>
+  <!-- The title bar, the folder tab's teal, and its shade. -->
+  <path d="M34 38h188a14 14 0 0 1 14 14v30H20V52a14 14 0 0 1 14-14z" fill="#3a9fac"/>
+  <path d="M34 38h188a14 14 0 0 1 14 14v28H20V52a14 14 0 0 1 14-14z" fill="#48b9c7"/>
+  <!-- The address bar. -->
+  <rect x="62" y="50" width="160" height="18" rx="9" fill="#000" fill-opacity=".196" transform="translate(0 1)"/>
+  <rect x="62" y="50" width="160" height="18" rx="9" fill="#fff" fill-opacity=".94"/>
+  <circle cx="42" cy="59" r="8" fill="#fff" fill-opacity=".94"/>
+  <!-- The globe: a blue disc with white meridians and parallels. -->
+  <circle cx="128" cy="157" r="56" fill="#1f4f99"/>
+  <circle cx="128" cy="155" r="56" fill="#3b78d8"/>
+  <g fill="none" stroke-width="7" stroke-linecap="round">
+    <g stroke="#000" stroke-opacity=".196" transform="translate(0 1)">
+      <circle cx="128" cy="155" r="44"/>
+      <ellipse cx="128" cy="155" rx="20" ry="44"/>
+      <path d="M128 111v88M84 155h88M92 133h72M92 177h72"/>
+    </g>
+    <g stroke="#fff" stroke-opacity=".94">
+      <circle cx="128" cy="155" r="44"/>
+      <ellipse cx="128" cy="155" rx="20" ry="44"/>
+      <path d="M128 111v88M84 155h88M92 133h72M92 177h72"/>
+    </g>
+  </g>
+</svg>

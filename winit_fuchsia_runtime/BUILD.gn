@@ -80,6 +80,7 @@ template("winit_fuchsia_runtime_library") {
       "src/fonts.rs",
       "src/gpu.rs",
       "src/input.rs",
+      "src/key_sink.rs",
       "src/keys.rs",
       "src/lib.rs",
       "src/metrics.rs",

@@ -1081,6 +1081,8 @@ impl Application for Panel {
                     }
                     // F7: an app declined to close: ask, under the
                     // button, whether to go ahead anyway.
+                    // BR1: the panel embeds no interactive child viewport.
+                    ShellEvent::ChildViewportPressed { .. } => {}
                     ShellEvent::SessionRefused { verb, why } => {
                         let page = match why {
                             winit_fuchsia_runtime::shell::SessionRefusal::AppsStillOpen => {

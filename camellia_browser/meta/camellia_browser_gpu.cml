@@ -1,0 +1,21 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// BR5 (documentation/br5_browser_gpu.md): Camellia Browser with the page
+// drawn by Vulkan (`ContextFeatureFlags::VULKAN`) and the toolbar with wgpu
+// on a hardware GPU. The Vulkan loader reaches it only through the app
+// host, for app.ron's `render`.
+{
+    include: [
+        "//src/camellia/camellia_browser/meta/camellia_browser.shard.cml",
+
+        // The Vulkan loader and sysmem, for the page (WebEngine's shard
+        // for VULKAN, which is vulkan/client.shard.cml) and the toolbar.
+        "//src/chromium/web_engine/meta/shards/context_provider_create_with_vulkan.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_browser_gpu",
+    },
+}

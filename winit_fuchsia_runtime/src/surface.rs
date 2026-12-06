@@ -663,12 +663,15 @@ impl FuchsiaSurface {
     /// no buffers it reports `pool_size = 0`, so `has_free_buffer`,
     /// `envelope_fits` and `acquire_next` all answer correctly and every
     /// existing consumer behaves without a call-site change.
-    pub fn release_buffers(&mut self, flatland: &flatland::FlatlandProxy) {
+    pub fn release_buffers(
+        &mut self,
+        flatland: &flatland::FlatlandProxy,
+        picture: &crate::flatland::Picture,
+    ) {
         if self.buffers.is_empty() {
             return;
         }
-        let _ = flatland
-            .set_content(&crate::flatland::ROOT_TRANSFORM_ID, &flatland::ContentId { value: 0 });
+        let _ = picture.show(flatland, &flatland::ContentId { value: 0 });
         self.release_images(flatland);
         self.accounting.flush_on_rebuild();
         self.accounting.pool_size = 0;
@@ -1157,7 +1160,7 @@ impl FuchsiaCompositor {
             },
         )?;
         window.flatland.set_image_destination_size(&buf.content_id, &SizeU { width, height })?;
-        window.flatland.set_content(&crate::flatland::ROOT_TRANSFORM_ID, &buf.content_id)?;
+        window.picture.show(&window.flatland, &buf.content_id)?;
 
         let buffer_content_id = buf.content_id.value;
         // W3: a GPU frame carries the event its submit signals; Flatland

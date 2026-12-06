@@ -48,8 +48,9 @@ to everything else over FIDL (SHELL_ARCHITECTURE.md §8).
   location as an argument; then both apps' new-window actions call it.
   Design first: it touches app identity and storage.
 - **The Text Editor's off features** (cosmic-edit, S3.6):
-  - **Links** (`open::that_detached`): through the app host by URL, once
-    something serves URLs (the web view is blocked: `web_view_app/README.md`).
+  - **Links** (`open::that_detached`): through the app host by URL, now
+    that Demo: Camellia Browser can show one (BR1; it takes no URL at
+    launch yet).
   - **New window**: hidden; it waits on a second instance (above).
   - **Git** (the git pane runs the `git` program): needs a Rust git library
     (gitoxide) or nothing; no demand yet.

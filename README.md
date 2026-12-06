@@ -64,11 +64,11 @@ Camellia runs as a complete desktop on the Fuchsia emulator (FEMU).
 | Window manager | Floating-first with opt-in tiling; maximize, snap, fullscreen and minimize; workspaces; popups and modal dialogs; drag-and-drop across apps; HiDPI scaling; keyboard layouts; restarted by a supervisor without losing apps |
 | Shell | Panel with clock, volume, network, power, notifications and workspace applets; dock; launcher; notifications; on-screen volume display; wallpapers |
 | Accounts | Encrypted per-user Fxfs volumes, setup, login, lock and idle lock, restart and shut down |
-| Apps | Files (cosmic-files), Text Editor (cosmic-edit), system file chooser, Settings, Application Store, Camellia Play (local files & URLs), About Camellia; copy and paste; file associations; Trash and Recents |
+| Apps | Files (cosmic-files), Text Editor (cosmic-edit), system file chooser, Settings, Application Store, Camellia Play (local files & URLs), Demo: Camellia Browser (Chromium's WebEngine; a demonstration, also built to draw pages on the GPU), About Camellia; copy and paste; file associations; Trash and Recents |
 | App delivery | One signed package repository for the system and the apps; automatic app and system updates; per-app permissions with consent |
-| Rendering | Apps draw on the CPU or, on a hardware GPU, through wgpu (Vulkan); the shell draws on the CPU |
+| Rendering | Apps draw on the CPU or, on a hardware GPU, through wgpu (Vulkan); the shell draws on the CPU; the browser's GPU build hands its pages to Vulkan |
 | Tests | Unit tests, on-device end-to-end tests, screenshot goldens and scripted scenarios, in one command |
-| Not yet | Real hardware bring-up and 4K performance on the Intel NUC, Wi-Fi, multiple displays, translations, a hosted release image. **Web View (`Demo: Web View (not working)`) is NOT WORKING** — blocked by an upstream Chromium `158.0.8112.0` V8 Sandbox OOM crash (`SegmentedTableBase::Initialize`) in the renderer subprocess. |
+| Not yet | Real hardware bring-up and 4K performance on the Intel NUC, Wi-Fi, multiple displays, translations, a hosted release image; tabs, history and bookmarks in the browser. |
 
 Open work is tracked in [ROADMAP_WM.md](ROADMAP_WM.md) and
 [ROADMAP_LIBCOSMIC.md](ROADMAP_LIBCOSMIC.md); completed work, with a design
@@ -177,7 +177,8 @@ cd $FUCHSIA_DIR
 TP=src/camellia/third_party_patches
 for p in cargo-toml cargo-config cargo-gnaw-cfg rust-crates-visibility \
          workbench mediaplayer intl-timezones session-manager-volumes \
-         component-policy-package-cache pkg-cache-full-resolver \
+         component-policy-package-cache component-policy-browser \
+         chromium-web-engine-visibility pkg-cache-full-resolver \
          element-manager-dynamic-offers intel-display-nuc11 \
          assembly-setui-paths x64-board-no-fake-battery bazel-visibility; do
   if patch -p1 -R --dry-run -s -f < $TP/$p.patch > /dev/null 2>&1; then
@@ -301,7 +302,7 @@ The bindings are settings, changeable per account; see
 **4. Launch apps through the launcher.** The launcher, the dock and Open
 With all launch through the app host (`camellia_app_host`), the one launch
 path. It gives the app what the logged-in account allowed it (media folders,
-the network), the GPU if the app declares it, its own storage, and brings an
+the network, running web content), the GPU if the app declares it, its own storage, and brings an
 already-running app forward instead of starting a second copy. To launch
 from the host, script the launcher, as the tests do:
 
@@ -600,7 +601,7 @@ src/camellia/
 ├── third_party_patches/       everything Camellia changes outside src/camellia
 ├── documentation/             one design document per completed task
 ├── iced_fuchsia/, hello_world_app/, cosmic_*_app/   iced 0.14 backend and demo apps
-├── web_view_app/              NOT WORKING: experimental Chromium 158 WebEngine test app (blocked on upstream V8 sandbox OOM)
+├── camellia_browser/          Demo: Camellia Browser, CPU and GPU builds: a toolbar over Chromium's WebEngine
 ├── u0_volume_probe/, shell_probe/, shell_stub/      historical spike probe, dev probe, test fixture
 ├── base_packages.gni          what goes into the system image
 └── BUILD.gn                   group("camellia") and group("tests")
@@ -620,7 +621,7 @@ src/camellia/
 | No app starts | Nobody is logged in: log in at the greeter or with `accounts-ctl login`. |
 | Keys or chords do nothing on the emulator | Use Left Alt as `Mod`. If a modifier seems stuck after you switch away from the emulator window, click into it again, or script input with `wm-ctl`. |
 | `ffx component explore ... -c` fails with `NOT_FOUND` | Add `-l namespace`, so the tool sees the component's services. |
-| "rendering with tiny-skia: ... SwiftShader" warning | Expected on the emulator: apps skip software Vulkan and draw on the CPU. |
+| "rendering with tiny-skia: ... SwiftShader" warning | Expected on the emulator: apps skip software Vulkan and draw on the CPU (the browser's GPU build still draws its pages with it). |
 | The emulator dies while a GPU app closes | A known problem with the host's software Vulkan; run `--only gpu` again. |
 | Out of memory during a build | Stop the emulator first (`ffx emu stop`). |
 | A system update fails at `stage` (`fail_stage`) | The emulator was not started with `--uefi` (section 9). |

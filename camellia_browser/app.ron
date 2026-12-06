@@ -1,0 +1,32 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// BR1: this package's metadata (data/app.ron, built by
+// camellia_app_package(); schema camellia_apps::metadata::AppMetadata).
+// icon.svg is Camellia's own drawing in the cosmic-icons app style (a
+// window card, the Files tab's teal, a globe), not taken from cosmic-icons.
+(
+    id: "org.camelliadesktop.Browser",
+    name: "Demo: Camellia Browser",
+    summary: "A small demo web browser",
+    version: "0.1.0",
+    component: "meta/camellia_browser.cm",
+    icon: (file: "data/icon.svg", fallback: "web-browser"),
+    description: "A demonstration, not a full-featured browser: one page, no tabs, history or downloads. An address bar that loads addresses and searches with Google, back, forward and reload. Pages are shown by Chromium's WebEngine (158.0.8112.0).",
+    release_notes: "First release: address bar, search, back, forward, reload.",
+    developer: (name: "Camellia Desktop contributors", website: "https://camelliadesktop.org"),
+    links: (homepage: "https://camelliadesktop.org", source: "https://camelliadesktop.org"),
+    categories: ["Network", "WebBrowser"],
+    keywords: ["web", "browser", "chromium", "demo"],
+    license: "BSD-3-Clause",
+    content_rating: (oars: "1.1", ratings: {}),
+    languages: ["en"],
+    privacy: (collects: [], network: true),
+    requires: (system: "0.1.0"),
+    // P7 (granted with the image; Settings > Apps revokes them).
+    permissions: [
+        (name: "network", reason: "Load web pages from the internet"),
+        (name: "web.content", reason: "Run the code of the web pages you open"),
+    ],
+)

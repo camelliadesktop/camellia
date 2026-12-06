@@ -1,0 +1,12 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// BR1: the browser's packaged defaults. `search_url`'s `%s` is replaced by
+// the escaped query (address.rs); there is no Settings page for either yet.
+{
+    // BR6: the page bundled in the package (home/index.html): nothing is
+    // fetched from the network at start.
+    home_url: "fuchsia-dir://camellia/index.html",
+    search_url: "https://www.google.com/search?q=%s",
+}

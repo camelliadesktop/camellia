@@ -12,6 +12,8 @@ group("camellia") {
     "camellia_apps",
     "camellia_audio_applet",
     "camellia_bg:camellia_bg_pkg",
+    "camellia_browser:camellia_browser_gpu_pkg",
+    "camellia_browser:camellia_browser_pkg",
     "camellia_catalog:catalog",
     "camellia_clipboard:camellia_clipboard_pkg",
     "camellia_clock_applet",
@@ -71,7 +73,6 @@ group("camellia") {
     "shell_probe:camellia_shell_probe_pkg",
     "shell_stub:camellia_shell_stub_pkg",
     "u0_volume_probe:camellia_volume_probe_pkg",
-    "web_view_app:camellia_web_view_app_pkg",
     "winit_fuchsia_runtime",
   ]
 }
@@ -87,6 +88,7 @@ group("tests") {
     "camellia_apps:camellia_apps_tests",
     "camellia_audio_applet:camellia_audio_applet_tests",
     "camellia_bg:camellia_bg_tests",
+    "camellia_browser:camellia_browser_tests",
     "camellia_clipboard:tests",
     "camellia_clock_applet:camellia_clock_applet_tests",
     "camellia_coherency:camellia_coherency_tests",

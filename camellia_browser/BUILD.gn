@@ -1,0 +1,145 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+import("//src/camellia/camellia_apps/camellia_app_package.gni")
+import("//src/camellia/render/render_backend.gni")
+
+# BR1: Camellia Browser (documentation/br1_camellia_browser.md), once per
+# render backend it ships with (BR5, documentation/br5_browser_gpu.md): cpu,
+# and cpu+gpu as "Demo: Camellia Browser (GPU)", a separate app id whose
+# page is drawn with Vulkan, for side-by-side comparison.
+
+_sources = [
+  "src/address.rs",
+  "src/engine.rs",
+  "src/inspect.rs",
+  "src/main.rs",
+]
+
+_deps = [
+  ":camellia_browser_config_lib",
+  "//sdk/fidl/fuchsia.input:fuchsia.input_rust",
+  "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+  "//sdk/fidl/fuchsia.kernel:fuchsia.kernel_rust",
+  "//sdk/fidl/fuchsia.posix.socket:fuchsia.posix.socket_rust",
+  "//sdk/fidl/fuchsia.settings:fuchsia.settings_rust",
+  "//sdk/fidl/fuchsia.ui.input3:fuchsia.ui.input3_rust",
+  "//sdk/fidl/fuchsia.vulkan.loader:fuchsia.vulkan.loader_rust",
+  "//sdk/fidl/fuchsia.web:fuchsia.web_rust",
+  "//sdk/rust/zx",
+  "//src/lib/diagnostics/inspect/rust",
+  "//src/lib/fdio",
+  "//src/lib/fidl/rust/fidl",
+  "//src/lib/fuchsia",
+  "//src/lib/fuchsia-async",
+  "//src/lib/fuchsia-component",
+  "//src/lib/fuchsia-fs",
+  "//src/lib/ui/fuchsia-scenic",
+  "//third_party/rust_crates:anyhow",
+  "//third_party/rust_crates:futures",
+  "//third_party/rust_crates:log",
+  "//third_party/rust_crates:url",
+]
+
+# BR6: the home page, served to the engine from the package
+# (fuchsia-dir://camellia/index.html,
+# documentation/br6_browser_review_fixes.md).
+resource("home_page") {
+  sources = [
+    "//src/camellia/camellia_icons/icons/camellia-logo.svg",
+    "home/camellia-logo.svg._metadata",
+    "home/index.html",
+    "home/index.html._metadata",
+  ]
+  outputs = [ "data/home/{{source_file_part}}" ]
+}
+
+# The WebEngine shards the manifests include, which the unit tests hold
+# the engine's allowlist to (BR6 section 5).
+_engine_shards = [
+  "//sdk/lib/syslog/use.shard.cml",
+  "//sdk/lib/trace/use.shard.cml",
+  "//sdk/lib/vulkan/client.shard.cml",
+  "//src/chromium/web_engine/meta/shards/context_provider_create_base.shard.cml",
+  "//src/chromium/web_engine/meta/shards/context_provider_create_with_audio.shard.cml",
+  "//src/chromium/web_engine/meta/shards/context_provider_create_with_keyboard.shard.cml",
+  "//src/chromium/web_engine/meta/shards/context_provider_create_with_network.shard.cml",
+  "//src/chromium/web_engine/meta/shards/context_provider_create_with_view.shard.cml",
+]
+
+template("browser") {
+  _name = target_name
+  camellia_cosmic_stack("${_name}_cosmic") {
+    render_backend = invoker.render_backend
+  }
+
+  rustc_binary("${_name}_bin") {
+    output_name = _name
+    edition = "2024"
+    source_root = "src/main.rs"
+    sources = _sources
+    with_unit_tests = invoker.render_backend == "cpu"
+    inputs = _engine_shards
+    if (invoker.render_backend != "cpu") {
+      features = [ invoker.render_backend ]
+      assert_no_deps = camellia_cpu_stack_targets
+    } else {
+      assert_no_deps = camellia_gpu_only_targets
+    }
+    deps = _deps + [ ":${_name}_cosmic" ]
+  }
+
+  fuchsia_component_manifest("${_name}_manifest") {
+    component_name = _name
+    manifest = "meta/${_name}.cml"
+  }
+
+  fuchsia_structured_config_values("${_name}_default_values") {
+    cm_label = ":${_name}_manifest"
+    values_source = "config/default_values.json5"
+  }
+
+  fuchsia_component("${_name}_component") {
+    cm_label = ":${_name}_manifest"
+    deps = [
+      ":${_name}_bin",
+      ":${_name}_default_values",
+      ":home_page",
+    ]
+  }
+
+  camellia_app_package("${_name}_pkg") {
+    # P0/P1: a cache package in Camellia's repository, with its metadata and
+    # icon (data/app.ron, data/icon.svg).
+    app_metadata = invoker.app_metadata
+    app_icon = "icon.svg"
+    package_name = _name
+    deps = [ ":${_name}_component" ]
+  }
+}
+
+browser("camellia_browser") {
+  render_backend = "cpu"
+  app_metadata = "app.ron"
+}
+
+browser("camellia_browser_gpu") {
+  # BR5: cpu+gpu -- the toolbar with wgpu on a hardware GPU, else tiny-skia;
+  # the page with Vulkan whenever the loader is routed (app.ron `render`).
+  render_backend = "cpu_gpu"
+  app_metadata = "gpu_app.ron"
+}
+
+# Both components declare the same configuration (the shared shard; after the
+# template, whose manifest it reads), so one Rust library reads either.
+fuchsia_structured_config_rust_lib("camellia_browser_config_lib") {
+  name = "camellia_browser_config"
+  cm_label = ":camellia_browser_manifest"
+}
+
+fuchsia_unittest_package("camellia_browser_tests") {
+  deps = [ ":camellia_browser_bin_test" ]
+}

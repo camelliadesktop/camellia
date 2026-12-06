@@ -1,0 +1,22 @@
+diff --git a/src/security/policy/component_manager_policy_base.json5 b/src/security/policy/component_manager_policy_base.json5
+index 10eb7e16e98..b26ce318421 100644
+--- a/src/security/policy/component_manager_policy_base.json5
++++ b/src/security/policy/component_manager_policy_base.json5
+@@ -208,6 +208,17 @@
+                     "/bootstrap/fshost/blobfs",
+                     "/bootstrap/fshost/fvm2/blobfs-collection:**",
+                     "/bootstrap/pkg-cache",
++
++                    // Camellia (BR1, BR5): Camellia Browser, two app ids (the
++                    // page on the CPU, and with Vulkan). It serves
++                    // Chromium's web context its own service directory, so the
++                    // renderer's executable memory (V8) comes through it; the
++                    // app host offers it only with the `web.content` grant.
++                    // Every build type. See
++                    // //src/camellia/documentation/br1_camellia_browser.md.
++                    // Blessed in //src/camellia/third_party_patches.
++                    "/core/session-manager/session:session/user:session/elements:org.camelliadesktop.Browser",
++                    "/core/session-manager/session:session/user:session/elements:org.camelliadesktop.BrowserGpu",
+                 ],
+             },
+             {

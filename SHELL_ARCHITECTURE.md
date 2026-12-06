@@ -281,7 +281,7 @@ new work targets the libcosmic path.
 **Render backends.** Each app picks `cpu` (tiny-skia), `cpu+gpu` (wgpu on a
 hardware GPU, else tiny-skia) or `gpu` at compile time. The applications
 (Files, Text Editor, Settings, Store, file chooser) are `cpu+gpu`; the shell
-stays on the CPU.
+stays on the CPU. The browser's pages are drawn by its web engine (below).
 
 - **How the GPU path works.** wgpu's Vulkan backend runs on Fuchsia without
   a fork: frames are sysmem images shared with Flatland through
@@ -289,10 +289,23 @@ stays on the CPU.
   Zircon events.
 - **Access.** An app gets the Vulkan loader only by declaring `render` in
   its `app.ron`.
-- **On the emulator** apps skip software Vulkan and draw on the CPU.
+- **On the emulator** apps skip software Vulkan and draw on the CPU (the
+  browser's GPU build hands its pages to software Vulkan on purpose).
 - **On the Intel NUC** Mesa's Intel Vulkan driver currently lacks a Fuchsia
   (Magma) backend, so apps there also draw on the CPU until it is ported
   (W6).
+
+**Web content.** Demo: Camellia Browser is a libcosmic toolbar over a page
+drawn by Chromium's WebEngine, the platform's prebuilt `context_provider`
+in `core`. The browser creates the web context itself and hands it a
+service directory holding only the protocols WebEngine's manifest shards
+name; Camellia's own protocols never reach the engine. The page is a child
+view the app embeds under its own window, so its in-window menus draw over
+the page; the runtime re-injects the pointer into it and forwards the
+window's keys, because the window manager routes input only to the
+window's own view. The browser ships twice: a CPU build, and a GPU build
+that always asks the engine for Vulkan, software Vulkan included, so the
+two can be compared on hardware.
 
 **Colour.** Images are `B8G8R8A8` sRGB; Scenic decodes them to linear,
 composites and re-encodes, so `SetOpacity` is linear and animated opacity
@@ -370,14 +383,19 @@ and rights only attenuate, so scoped access is safe by construction.
 **Permissions** are capabilities routed to one app.
 
 - **Declared.** An app declares in its `app.ron` what it needs, each with a
-  reason: a media folder, read-only or writable, or the network.
+  reason: a media folder, read-only or writable, the network, or running
+  web content (Chromium's `ContextProvider`, executable memory, input into
+  its own embedded views, and WebEngine's platform dependencies — the
+  browser's).
 - **Decided per account.** An image app keeps what its image version
   declares; installing from the Store is consent; a permission new in an
   update waits for the user; Settings > Apps switches each.
 - **Enforced by routing.** The app host attaches the grants at launch as
   dynamic offers. An app without a grant has no such folder or protocol in
   its namespace, so there is no run-time check to get wrong. Apps get no
-  other platform authority beyond audio and codecs.
+  other platform authority beyond audio and codecs. Executable memory is
+  also allowed by the system's security policy, named per app id, so the
+  grant alone is not enough.
 
 **App delivery.**
 
@@ -456,6 +474,8 @@ has to be rewritten for Fuchsia anyway. So:
 - apps asking for a cursor shape (there is no `camellia.window` verb for
   it yet);
 - a second instance of one app;
+- a clipboard between web pages and the system (WebEngine has no clipboard API
+  in this release);
 - translations.
 
 [ROADMAP_WM.md](ROADMAP_WM.md) and [ROADMAP_LIBCOSMIC.md](ROADMAP_LIBCOSMIC.md)

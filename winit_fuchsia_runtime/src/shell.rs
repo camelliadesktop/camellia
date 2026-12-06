@@ -284,6 +284,12 @@ pub enum ShellEvent {
         verb: SessionVerb,
         why: SessionRefusal,
     },
+    /// BR1: a button went down inside this interactive child viewport
+    /// ([`embed_interactive_child_viewport`]); the press itself went to the
+    /// child. The app's cue that the child now has the keyboard.
+    ChildViewportPressed {
+        name: String,
+    },
 }
 
 static RUNTIME_TX: OnceLock<mpsc::UnboundedSender<crate::window_loop::RuntimeMessage>> =
@@ -461,48 +467,98 @@ fn applets() -> &'static Mutex<HashMap<String, Applet>> {
     A.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// A8 phase 4c: where a sample in this surface belongs.
+/// A8 phase 4c / BR8: per-window pointer routing state, keyed by host `koid`.
 ///
-/// Global for the same reason `applets()` is: the decoder runs on the worker's
-/// input pump and the placements arrive on the worker's request handler, and
-/// neither owns the other.
-fn router() -> &'static Mutex<crate::applet_input::Router> {
-    static R: OnceLock<Mutex<crate::applet_input::Router>> = OnceLock::new();
-    R.get_or_init(|| Mutex::new(crate::applet_input::Router::new()))
+/// Global map for the same reason `applets()` is: the decoder runs on the
+/// worker's input pump and placements arrive on the worker's request handler.
+struct WindowPointerState {
+    router: crate::applet_input::Router,
+    /// BR1: whether the previous routed sample on this window had a button
+    /// down, so a press in a child viewport is reported once, on its edge.
+    last_pressed: bool,
+    /// BR8: the most recent routed mouse sample on this window, so
+    /// `set_child_viewport_covered` can synthesize `REMOVE` immediately if the
+    /// pointer was hovering the covered child.
+    last_sample: Option<MouseSample>,
 }
 
-/// The applets that can actually be delivered to right now.
-fn deliverable() -> std::collections::HashSet<String> {
-    applets()
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|(_, a)| a.inject.is_some())
-        .map(|(name, _)| name.clone())
-        .collect()
+impl WindowPointerState {
+    fn new() -> Self {
+        Self { router: crate::applet_input::Router::new(), last_pressed: false, last_sample: None }
+    }
 }
 
-/// Route one decoded mouse sample, in this surface's own view coordinates.
+fn window_pointers() -> &'static Mutex<HashMap<u64, WindowPointerState>> {
+    static MAP: OnceLock<Mutex<HashMap<u64, WindowPointerState>>> = OnceLock::new();
+    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// The applets and interactive child viewports on `koid` that can actually be
+/// delivered to right now.
+fn deliverable(koid: u64) -> std::collections::HashSet<String> {
+    let mut live = std::collections::HashSet::new();
+    if koid == crate::views::main_koid() {
+        live.extend(
+            applets()
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(_, a)| a.inject.is_some())
+                .map(|(name, _)| name.clone()),
+        );
+    }
+    // BR1/BR8: interactive child viewports hosted by `koid`.
+    live.extend(
+        child_viewports()
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|((host, _), v)| *host == koid && v.inject.is_some() && !v.covered)
+            .map(|((_, name), _)| name.clone()),
+    );
+    live
+}
+
+/// Route one decoded mouse sample for window `koid`, in that surface's own
+/// view coordinates.
 ///
-/// Returns `true` when the sample was delivered to an applet, in which case
-/// the caller must **not** also turn it into a toolkit event: a press cannot
-/// belong to two views at once.
-pub(crate) fn route_mouse(sample: &MouseSample) -> bool {
+/// Returns `true` when the sample was delivered to an applet or interactive
+/// child viewport, in which case the caller must **not** also turn it into a
+/// toolkit event: a press cannot belong to two views at once.
+pub(crate) fn route_mouse(koid: u64, sample: &MouseSample) -> bool {
     use crate::applet_input::Target;
-    let live = deliverable();
-    let step = router().lock().unwrap().route(sample.x, sample.y, sample.pressed, &live);
+    let live = deliverable(koid);
+    let (step, pressed_edge) = {
+        let mut map = window_pointers().lock().unwrap();
+        let state = map.entry(koid).or_insert_with(WindowPointerState::new);
+        state.last_sample = Some(*sample);
+        let step = state.router.route(sample.x, sample.y, sample.pressed, &live);
+        let was_pressed = state.last_pressed;
+        state.last_pressed = sample.pressed;
+        (step, sample.pressed && !was_pressed)
+    };
+    // BR1: a press that starts in an interactive child viewport is the app's
+    // cue that the child now has the keyboard. Reported once, on its edge,
+    // whichever branch below delivers the sample.
+    if pressed_edge {
+        if let Target::Applet(name) = &step.target {
+            if is_child_viewport(koid, name) {
+                emit(ShellEvent::ChildViewportPressed { name: name.clone() });
+            }
+        }
+    }
     if let Some(name) = &step.left {
         // A `REMOVE` ends the stream and clears any button the applet believes
         // is held -- G4's rule, inherited by using the same event builder.
-        send_event(name, build_event(sample, pi::EventPhase::Remove));
+        send_event(koid, name, build_event(sample, pi::EventPhase::Remove));
     }
     if let Some(name) = &step.entered {
-        send_event(name, build_event(sample, pi::EventPhase::Add));
+        send_event(koid, name, build_event(sample, pi::EventPhase::Add));
         return true;
     }
     match step.target {
         Target::Applet(name) => {
-            send_event(&name, build_event(sample, pi::EventPhase::Change));
+            send_event(koid, &name, build_event(sample, pi::EventPhase::Change));
             true
         }
         Target::Surface => false,
@@ -572,11 +628,28 @@ fn build_event(sample: &MouseSample, phase: pi::EventPhase) -> pi::Event {
     }
 }
 
-fn send_event(name: &str, event: pi::Event) {
-    let guard = applets().lock().unwrap();
-    if let Some(tx) = guard.get(name).and_then(|a| a.inject.as_ref()) {
+fn send_event(koid: u64, name: &str, event: pi::Event) {
+    if koid == crate::views::main_koid() {
+        let guard = applets().lock().unwrap();
+        if let Some(tx) = guard.get(name).and_then(|a| a.inject.as_ref()) {
+            let _ = tx.unbounded_send(event);
+            return;
+        }
+    }
+    // BR1/BR8: an interactive child viewport hosted by `koid`.
+    if let Some(tx) = child_viewports()
+        .lock()
+        .unwrap()
+        .get(&(koid, name.to_string()))
+        .and_then(|v| v.inject.as_ref())
+    {
         let _ = tx.unbounded_send(event);
     }
+}
+
+/// BR1: whether `(koid, name)` is an interactive child viewport (not an applet).
+fn is_child_viewport(koid: u64, name: &str) -> bool {
+    child_viewports().lock().unwrap().get(&(koid, name.to_string())).is_some_and(|v| v.interactive)
 }
 
 /// Register a pointer injector for one applet, and start the task that drains
@@ -593,33 +666,7 @@ async fn register_injector(
     target: fidl_fuchsia_ui_views::ViewRef,
     extents: (f32, f32),
 ) -> Result<(), anyhow::Error> {
-    use fuchsia_component::client::connect_to_protocol;
-    let registry = connect_to_protocol::<pi::RegistryMarker>()?;
-    let (device, device_server) = fidl::endpoints::create_proxy::<pi::DeviceMarker>();
-    let context = fuchsia_scenic::duplicate_view_ref(context)?;
-    let config = pi::Config {
-        device_id: Some(next_applet_device_id()),
-        device_type: Some(pi::DeviceType::Mouse),
-        context: Some(pi::Context::View(context)),
-        target: Some(pi::Target::View(target)),
-        viewport: Some(pi::Viewport {
-            extents: Some([[0.0, 0.0], [extents.0, extents.1]]),
-            viewport_to_context_transform: Some(IDENTITY_MAT3),
-            ..Default::default()
-        }),
-        // The panel has already decided which view this sample is for, exactly
-        // as the window manager decided it was for the panel. A second hit
-        // test could only disagree.
-        dispatch_policy: Some(pi::DispatchPolicy::ExclusiveTarget),
-        // F5: Scenic drops a sample's wheel unless the injector declared a
-        // range for it (`mouse_injector.cc`). The values are passed through
-        // as the panel received them, so the range is a declaration, not a
-        // scale: wide, unitless.
-        scroll_v_range: Some(APPLET_SCROLL_RANGE),
-        scroll_h_range: Some(APPLET_SCROLL_RANGE),
-        ..Default::default()
-    };
-    registry.register(config, device_server).await?;
+    let device = register_device(context, target, extents).await?;
     let (tx, mut rx) = mpsc::unbounded::<pi::Event>();
     let scope = {
         let mut guard = applets().lock().unwrap();
@@ -642,6 +689,92 @@ async fn register_injector(
     });
     log::info!("F1: pointer injector registered for applet {name}");
     Ok(())
+}
+
+/// BR1: the mouse this window's samples come from, as the first event of its
+/// stream described it (`MouseEvent.device_info`).
+static MOUSE_DEVICE: Mutex<Option<fidl_fuchsia_ui_pointer::MouseDeviceInfo>> = Mutex::new(None);
+
+/// BR8: tasks waiting for the first mouse device info (replaces the 100 ms
+/// polling loop).
+static MOUSE_DEVICE_WAITERS: Mutex<Vec<futures::channel::oneshot::Sender<()>>> =
+    Mutex::new(Vec::new());
+
+pub(crate) fn note_mouse_device(info: &fidl_fuchsia_ui_pointer::MouseDeviceInfo) {
+    *MOUSE_DEVICE.lock().unwrap() = Some(info.clone());
+    let waiters = std::mem::take(&mut *MOUSE_DEVICE_WAITERS.lock().unwrap());
+    for tx in waiters {
+        let _ = tx.send(());
+    }
+}
+
+fn mouse_device() -> Option<fidl_fuchsia_ui_pointer::MouseDeviceInfo> {
+    MOUSE_DEVICE.lock().unwrap().clone()
+}
+
+/// Wait until [`note_mouse_device`] has recorded a mouse, waking immediately
+/// when the first mouse sample arrives.
+async fn wait_for_mouse_device() {
+    let rx = {
+        let _dev = MOUSE_DEVICE.lock().unwrap();
+        if _dev.is_some() {
+            return;
+        }
+        let (tx, rx) = futures::channel::oneshot::channel();
+        MOUSE_DEVICE_WAITERS.lock().unwrap().push(tx);
+        rx
+    };
+    let _ = rx.await;
+}
+
+/// Register one mouse injector device: `target` inside `context`, which has
+/// already decided the sample is the target's (applets, A8 §24; BR1's
+/// interactive child viewports).
+///
+/// The device is declared as the real mouse is, once known: its buttons in
+/// their priority order (the first is the primary button), and its ranges.
+/// Before any sample, the wheel ranges are the wide pass-through ones (F5)
+/// and no buttons are declared, which an applet's runtime tolerates.
+async fn register_device(
+    context: &fidl_fuchsia_ui_views::ViewRef,
+    target: fidl_fuchsia_ui_views::ViewRef,
+    extents: (f32, f32),
+) -> Result<pi::DeviceProxy, anyhow::Error> {
+    use fuchsia_component::client::connect_to_protocol;
+    let mouse = mouse_device();
+    let registry = connect_to_protocol::<pi::RegistryMarker>()?;
+    let (device, device_server) = fidl::endpoints::create_proxy::<pi::DeviceMarker>();
+    let context = fuchsia_scenic::duplicate_view_ref(context)?;
+    let config = pi::Config {
+        device_id: Some(next_applet_device_id()),
+        device_type: Some(pi::DeviceType::Mouse),
+        context: Some(pi::Context::View(context)),
+        target: Some(pi::Target::View(target)),
+        viewport: Some(pi::Viewport {
+            extents: Some([[0.0, 0.0], [extents.0, extents.1]]),
+            viewport_to_context_transform: Some(IDENTITY_MAT3),
+            ..Default::default()
+        }),
+        // The panel has already decided which view this sample is for, exactly
+        // as the window manager decided it was for the panel. A second hit
+        // test could only disagree.
+        dispatch_policy: Some(pi::DispatchPolicy::ExclusiveTarget),
+        // F5: Scenic drops a sample's wheel unless the injector declared a
+        // range for it (`mouse_injector.cc`). The values are passed through
+        // as the panel received them, so the range is a declaration, not a
+        // scale: wide, unitless.
+        scroll_v_range: Some(
+            mouse.as_ref().and_then(|m| m.scroll_v_range).unwrap_or(APPLET_SCROLL_RANGE),
+        ),
+        scroll_h_range: Some(
+            mouse.as_ref().and_then(|m| m.scroll_h_range).unwrap_or(APPLET_SCROLL_RANGE),
+        ),
+        buttons: mouse.as_ref().and_then(|m| m.buttons.clone()),
+        relative_motion_range: mouse.as_ref().and_then(|m| m.relative_motion_range),
+        ..Default::default()
+    };
+    registry.register(config, device_server).await?;
+    Ok(device)
 }
 
 /// Column-major identity, the `Mat3` `Viewport.viewport_to_context_transform`
@@ -786,13 +919,7 @@ fn place_applet(name: &str, x: i32, y: i32, width: u32, height: u32) {
     drop(guard);
     // A8 phase 4c: the hit rectangle and the drawn rectangle are the same
     // number, set in the same place, so they cannot drift.
-    router().lock().unwrap().set_rect(crate::applet_input::AppletRect {
-        name: name.to_string(),
-        x,
-        y,
-        w: want.2,
-        h: want.3,
-    });
+    route_rect(koid, name, want);
     // A8 phase 4d: and tell the window manager, which is the only way a popup
     // can be anchored to a view it has never heard of. Same rectangle, same
     // call site, so what the applet draws in, what a press hits and what a
@@ -1190,7 +1317,9 @@ fn retire_applet(name: &str, embedding: Option<u64>) -> bool {
         }
     };
     let Some(applet) = applet else { return false };
-    router().lock().unwrap().remove(name);
+    if let Some(state) = window_pointers().lock().unwrap().get_mut(&applet.host_koid) {
+        state.router.remove(name);
+    }
     let _ = applet.flatland.remove_child(&crate::flatland::ROOT_TRANSFORM_ID, &applet.transform_id);
     let _ = applet.flatland.release_transform(&applet.transform_id);
     // The viewport's token comes back on the reply; dropping it is the end.
@@ -1401,15 +1530,52 @@ struct ChildViewport {
     transform_id: fidl_fuchsia_ui_composition::TransformId,
     _watcher: fidl_fuchsia_ui_composition::ChildViewWatcherProxy,
     placed: Option<(i32, i32, u32, u32)>,
+    /// BR1: an interactive viewport (a web page) is passed the pointer
+    /// samples that land in it, as the panel passes them to an applet (A8
+    /// §24). `false` for Play's video, which takes no input.
+    interactive: bool,
+    /// BR1: the queue into its injector, once the child's view resolved and
+    /// the device registered. `None` means not deliverable: the rectangle
+    /// does not capture (A8 §24.4).
+    inject: Option<mpsc::UnboundedSender<fidl_fuchsia_ui_pointerinjector::Event>>,
+    /// BR1 / DEBT14: the view watcher's and the injector queue's tasks;
+    /// removing the viewport ends them.
+    _scope: Option<fuchsia_async::Scope>,
+    /// BR2: drawn under the window's picture, on an opaque backdrop.
+    under: Option<Under>,
+    /// BR2: the app has drawn something over the view (a menu): its pointer
+    /// samples stay with the window until uncovered.
+    covered: bool,
 }
 
-fn child_viewports() -> &'static Mutex<HashMap<String, ChildViewport>> {
-    static MAP: OnceLock<Mutex<HashMap<String, ChildViewport>>> = OnceLock::new();
+/// BR2: a child view under the window's picture (A8 §24's rectangle is
+/// unchanged). `transform_id` places the backdrop, a solid rectangle of the
+/// view's size that shows wherever the child draws nothing; the view itself
+/// is `view_transform`, a child of it, so drawn after it.
+struct Under {
+    view_transform: fidl_fuchsia_ui_composition::TransformId,
+    backdrop: fidl_fuchsia_ui_composition::ContentId,
+    color: fidl_fuchsia_ui_composition::ColorRgba,
+}
+
+fn child_viewports() -> &'static Mutex<HashMap<(u64, String), ChildViewport>> {
+    static MAP: OnceLock<Mutex<HashMap<(u64, String), ChildViewport>>> = OnceLock::new();
     MAP.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn pending_child_rects() -> &'static Mutex<HashMap<String, (i32, i32, u32, u32)>> {
-    static MAP: OnceLock<Mutex<HashMap<String, (i32, i32, u32, u32)>>> = OnceLock::new();
+/// A rectangle asked for before its view was embedded, kept **logical**
+/// (BR9): whether it is rounded or grown outward depends on the view being
+/// under the window, known only at the embed.
+fn pending_child_rects() -> &'static Mutex<HashMap<(u64, String), (f32, f32, f32, f32)>> {
+    static MAP: OnceLock<Mutex<HashMap<(u64, String), (f32, f32, f32, f32)>>> = OnceLock::new();
+    MAP.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// BR9: a backdrop colour asked for before its view was embedded.
+fn pending_child_backdrops()
+-> &'static Mutex<HashMap<(u64, String), fidl_fuchsia_ui_composition::ColorRgba>> {
+    static MAP: OnceLock<Mutex<HashMap<(u64, String), fidl_fuchsia_ui_composition::ColorRgba>>> =
+        OnceLock::new();
     MAP.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -1422,15 +1588,137 @@ pub fn embed_child_viewport(
     name: impl Into<String>,
     token: fidl_fuchsia_ui_views::ViewportCreationToken,
 ) -> Result<(), String> {
+    send_embed(None, name.into(), token, false, None)
+}
+
+/// BR8: [`embed_child_viewport`] targeting a specific window `koid`.
+pub fn embed_child_viewport_for(
+    koid: u64,
+    name: impl Into<String>,
+    token: fidl_fuchsia_ui_views::ViewportCreationToken,
+) -> Result<(), String> {
+    send_embed(Some(koid), name.into(), token, false, None)
+}
+
+/// BR1: [`embed_child_viewport`] for a child view that takes pointer input
+/// (Camellia Browser's page). Pointer samples inside its placed rectangle
+/// are injected into the child's view instead of becoming toolkit events,
+/// and a press there is reported as [`ShellEvent::ChildViewportPressed`].
+///
+/// Needs `fuchsia.ui.pointerinjector.Registry`; without it the viewport is
+/// drawn but not clickable, and the window keeps the samples.
+pub fn embed_interactive_child_viewport(
+    name: impl Into<String>,
+    token: fidl_fuchsia_ui_views::ViewportCreationToken,
+) -> Result<(), String> {
+    send_embed(None, name.into(), token, true, None)
+}
+
+/// BR8: [`embed_interactive_child_viewport`] targeting a specific window `koid`.
+pub fn embed_interactive_child_viewport_for(
+    koid: u64,
+    name: impl Into<String>,
+    token: fidl_fuchsia_ui_views::ViewportCreationToken,
+) -> Result<(), String> {
+    send_embed(Some(koid), name.into(), token, true, None)
+}
+
+fn srgb_backdrop(backdrop: [f32; 3]) -> fidl_fuchsia_ui_composition::ColorRgba {
+    // C0: `SetSolidFill` takes linear values.
+    let linear = |c: f32| {
+        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    };
+    fidl_fuchsia_ui_composition::ColorRgba {
+        red: linear(backdrop[0]),
+        green: linear(backdrop[1]),
+        blue: linear(backdrop[2]),
+        alpha: 1.0,
+    }
+}
+
+/// BR2: [`embed_interactive_child_viewport`] **under** the window: the
+/// window's own picture is drawn over the child view, so the app's menus,
+/// tooltips and popovers that reach into the view's rectangle are seen. The
+/// app leaves that rectangle transparent (its pixels there are the view's),
+/// and calls [`set_child_viewport_covered`] while something it drew over the
+/// view takes clicks.
+///
+/// `backdrop` (sRGB, 0-1, opaque) fills the rectangle under the view, so
+/// where the child draws nothing -- before its first frame, a page without
+/// a background -- that colour shows, never the desktop.
+pub fn embed_interactive_child_viewport_under(
+    name: impl Into<String>,
+    token: fidl_fuchsia_ui_views::ViewportCreationToken,
+    backdrop: [f32; 3],
+) -> Result<(), String> {
+    send_embed(None, name.into(), token, true, Some(srgb_backdrop(backdrop)))
+}
+
+/// BR8: [`embed_interactive_child_viewport_under`] targeting a specific window `koid`.
+pub fn embed_interactive_child_viewport_under_for(
+    koid: u64,
+    name: impl Into<String>,
+    token: fidl_fuchsia_ui_views::ViewportCreationToken,
+    backdrop: [f32; 3],
+) -> Result<(), String> {
+    send_embed(Some(koid), name.into(), token, true, Some(srgb_backdrop(backdrop)))
+}
+
+/// BR2: while `covered`, pointer samples over the child view `name` on the
+/// main window stay with the window (an app menu drawn over it takes the click)
+/// instead of being passed to the view. A sample already latched to the view by
+/// a press keeps going there until released.
+pub fn set_child_viewport_covered(name: &str, covered: bool) {
+    set_child_viewport_covered_for(crate::views::main_koid(), name, covered);
+}
+
+/// BR8: [`set_child_viewport_covered`] targeting a specific window `koid`.
+pub fn set_child_viewport_covered_for(koid: u64, name: &str, covered: bool) {
+    let mut changed = false;
+    if let Some(vp) = child_viewports().lock().unwrap().get_mut(&(koid, name.to_string())) {
+        if vp.covered != covered {
+            log::info!("BR2: child viewport {name} (koid {koid}) covered={covered}");
+            vp.covered = covered;
+            changed = true;
+        }
+    }
+    if changed && covered {
+        let leave_sample = {
+            let mut map = window_pointers().lock().unwrap();
+            map.get_mut(&koid).and_then(|state| {
+                if state.router.leave_if_hovered(name) { state.last_sample } else { None }
+            })
+        };
+        if let Some(mut sample) = leave_sample {
+            sample.timestamp = zx::MonotonicInstant::get().into_nanos();
+            sample.pressed_mask = 0;
+            sample.pressed = false;
+            sample.scroll = Scroll::default();
+            send_event(koid, name, build_event(&sample, pi::EventPhase::Remove));
+        }
+    }
+}
+
+fn send_embed(
+    host_koid: Option<u64>,
+    name: String,
+    token: fidl_fuchsia_ui_views::ViewportCreationToken,
+    interactive: bool,
+    under: Option<fidl_fuchsia_ui_composition::ColorRgba>,
+) -> Result<(), String> {
     let tx = RUNTIME_TX.get().ok_or("the Camellia runtime is not running")?;
     tx.unbounded_send(crate::window_loop::RuntimeMessage::EmbedChildViewport {
-        name: name.into(),
+        host_koid,
+        name,
         token,
+        interactive,
+        under,
     })
     .map_err(|e| format!("runtime loop is gone: {e}"))
 }
 
-/// Position and size a child viewport in **logical** window coordinates.
+/// Position and size a child viewport on the main window in **logical**
+/// window coordinates. Serialized onto the worker loop (BR8).
 pub fn place_child_viewport(
     name: &str,
     logical_x: f32,
@@ -1438,24 +1726,98 @@ pub fn place_child_viewport(
     logical_width: f32,
     logical_height: f32,
 ) {
+    let _ = send(crate::window_loop::RuntimeMessage::PlaceChildViewport {
+        host_koid: None,
+        name: name.to_string(),
+        x: logical_x,
+        y: logical_y,
+        w: logical_width,
+        h: logical_height,
+    });
+}
+
+/// BR8: [`place_child_viewport`] targeting a specific window `koid`.
+pub fn place_child_viewport_for(
+    koid: u64,
+    name: &str,
+    logical_x: f32,
+    logical_y: f32,
+    logical_width: f32,
+    logical_height: f32,
+) {
+    let _ = send(crate::window_loop::RuntimeMessage::PlaceChildViewport {
+        host_koid: Some(koid),
+        name: name.to_string(),
+        x: logical_x,
+        y: logical_y,
+        w: logical_width,
+        h: logical_height,
+    });
+}
+
+/// BR9: float error [`device_rect`] forgives when growing.
+const GROW_TOLERANCE: f32 = 1e-3;
+
+/// A logical rectangle in device pixels: each edge rounded, or, `outward`,
+/// grown to every pixel it touches (BR9: a view *under* the window, whose
+/// picture is drawn over it, so a row the window's edge covers only in part
+/// shows the view behind the blend, never the desktop). Growing allows
+/// [`GROW_TOLERANCE`] of float error, so a whole pixel that came back from a
+/// logical size as 1920.0001 is not taken for one more.
+fn device_rect(
+    (x, y, w, h): (f32, f32, f32, f32),
+    scale: f32,
+    outward: bool,
+) -> (i32, i32, u32, u32) {
+    let (x0, y0, x1, y1) = (x * scale, y * scale, (x + w) * scale, (y + h) * scale);
+    if outward {
+        let (left, top) = ((x0 + GROW_TOLERANCE).floor(), (y0 + GROW_TOLERANCE).floor());
+        let right = (x1 - GROW_TOLERANCE).ceil().max(left + 1.0);
+        let bottom = (y1 - GROW_TOLERANCE).ceil().max(top + 1.0);
+        (left as i32, top as i32, (right - left) as u32, (bottom - top) as u32)
+    } else {
+        (
+            x0.round() as i32,
+            y0.round() as i32,
+            (w * scale).round().max(1.0) as u32,
+            (h * scale).round().max(1.0) as u32,
+        )
+    }
+}
+
+pub(crate) fn place_child_viewport_on_worker(
+    koid: u64,
+    name: &str,
+    logical_x: f32,
+    logical_y: f32,
+    logical_width: f32,
+    logical_height: f32,
+) {
     let scale = crate::ui_scale();
-    let x = (logical_x * scale).round() as i32;
-    let y = (logical_y * scale).round() as i32;
-    let w = (logical_width * scale).round().max(1.0) as u32;
-    let h = (logical_height * scale).round().max(1.0) as u32;
-    let want = (x, y, w, h);
+    let logical = (logical_x, logical_y, logical_width, logical_height);
+    let key = (koid, name.to_string());
 
     let mut guard = child_viewports().lock().unwrap();
-    let Some(vp) = guard.get_mut(name) else {
+    let Some(vp) = guard.get_mut(&key) else {
         drop(guard);
-        pending_child_rects().lock().unwrap().insert(name.to_string(), want);
+        pending_child_rects().lock().unwrap().insert(key, logical);
         return;
     };
+    // BR9: a view under the window grows to every pixel its slot touches.
+    let want = device_rect(logical, scale, vp.under.is_some());
+    let (x, y, w, h) = want;
     if vp.placed == Some(want) {
         return;
     }
-    let (flatland, koid) = (vp.flatland.clone(), vp.host_koid);
+    let (flatland, interactive) = (vp.flatland.clone(), vp.interactive);
     let _ = flatland.set_translation(&vp.transform_id, &fidl_fuchsia_math::Vec_ { x, y });
+    if let Some(under) = &vp.under {
+        let _ = flatland.set_solid_fill(
+            &under.backdrop,
+            &under.color,
+            &fidl_fuchsia_math::SizeU { width: w, height: h },
+        );
+    }
     let _ = flatland.set_viewport_properties(
         &vp.content_id,
         &fidl_fuchsia_ui_composition::ViewportProperties {
@@ -1465,19 +1827,150 @@ pub fn place_child_viewport(
     );
     vp.placed = Some(want);
     drop(guard);
+    if interactive {
+        // A8 §24: the hit rectangle and the drawn rectangle are the same
+        // number, set in the same place, so they cannot drift.
+        route_rect(koid, name, want);
+    }
     request_redraw(koid);
 }
 
-/// Detach and release a child viewport previously attached by [`embed_child_viewport`].
-pub fn remove_child_viewport(name: &str) {
-    pending_child_rects().lock().unwrap().remove(name);
-    let removed = child_viewports().lock().unwrap().remove(name);
-    if let Some(vp) = removed {
-        let _ = vp.flatland.remove_child(&crate::flatland::ROOT_TRANSFORM_ID, &vp.transform_id);
-        let _ = vp.flatland.release_transform(&vp.transform_id);
-        let _ = vp.flatland.release_viewport(&vp.content_id);
-        request_redraw(vp.host_koid);
+fn route_rect(koid: u64, name: &str, (x, y, w, h): (i32, i32, u32, u32)) {
+    window_pointers()
+        .lock()
+        .unwrap()
+        .entry(koid)
+        .or_insert_with(WindowPointerState::new)
+        .router
+        .set_rect(crate::applet_input::AppletRect { name: name.to_string(), x, y, w, h });
+}
+
+/// BR9: recolour the backdrop (sRGB, 0-1, opaque) under the child view `name`
+/// embedded under the main window by [`embed_interactive_child_viewport_under`]
+/// -- what shows before the view's first frame, so it can follow the theme.
+/// Serialized onto the worker loop; asked before the view is embedded, it is
+/// kept for the embed. A view embedded over the window has no backdrop and
+/// is left alone.
+pub fn set_child_viewport_backdrop(name: &str, backdrop: [f32; 3]) {
+    let _ = send(crate::window_loop::RuntimeMessage::SetChildViewportBackdrop {
+        host_koid: None,
+        name: name.to_string(),
+        color: srgb_backdrop(backdrop),
+    });
+}
+
+/// BR9: [`set_child_viewport_backdrop`] targeting a specific window `koid`.
+pub fn set_child_viewport_backdrop_for(koid: u64, name: &str, backdrop: [f32; 3]) {
+    let _ = send(crate::window_loop::RuntimeMessage::SetChildViewportBackdrop {
+        host_koid: Some(koid),
+        name: name.to_string(),
+        color: srgb_backdrop(backdrop),
+    });
+}
+
+pub(crate) fn set_child_viewport_backdrop_on_worker(
+    koid: u64,
+    name: &str,
+    color: fidl_fuchsia_ui_composition::ColorRgba,
+) {
+    let key = (koid, name.to_string());
+    let mut guard = child_viewports().lock().unwrap();
+    let Some(vp) = guard.get_mut(&key) else {
+        // Not embedded yet: the embed takes it.
+        drop(guard);
+        pending_child_backdrops().lock().unwrap().insert(key, color);
+        return;
+    };
+    let Some(under) = vp.under.as_mut() else {
+        return;
+    };
+    under.color = color;
+    if let Some((_, _, w, h)) = vp.placed {
+        let _ = vp.flatland.set_solid_fill(
+            &under.backdrop,
+            &under.color,
+            &fidl_fuchsia_math::SizeU { width: w, height: h },
+        );
     }
+    drop(guard);
+    request_redraw(koid);
+}
+
+/// Detach and release a child viewport on the main window previously attached
+/// by [`embed_child_viewport`]. Serialized onto the worker loop (BR8).
+pub fn remove_child_viewport(name: &str) {
+    let _ = send(crate::window_loop::RuntimeMessage::RemoveChildViewport {
+        host_koid: None,
+        name: name.to_string(),
+    });
+}
+
+/// BR8: [`remove_child_viewport`] targeting a specific window `koid`.
+pub fn remove_child_viewport_for(koid: u64, name: &str) {
+    let _ = send(crate::window_loop::RuntimeMessage::RemoveChildViewport {
+        host_koid: Some(koid),
+        name: name.to_string(),
+    });
+}
+
+pub(crate) fn remove_child_viewport_on_worker(koid: u64, name: &str) {
+    let key = (koid, name.to_string());
+    pending_child_rects().lock().unwrap().remove(&key);
+    pending_child_backdrops().lock().unwrap().remove(&key);
+    let removed = child_viewports().lock().unwrap().remove(&key);
+    if let Some(vp) = removed {
+        if vp.interactive {
+            if let Some(state) = window_pointers().lock().unwrap().get_mut(&koid) {
+                state.router.remove(name);
+            }
+        }
+        release_child_viewport(&vp);
+        request_redraw(koid);
+    }
+}
+
+/// BR8: tear down all per-window child viewport, pointer-routing, and key-sink
+/// state when window `koid` closes.
+pub(crate) fn forget_window(koid: u64) {
+    crate::key_sink::forget_window(koid);
+    window_pointers().lock().unwrap().remove(&koid);
+    pending_child_rects().lock().unwrap().retain(|(host, _), _| *host != koid);
+    pending_child_backdrops().lock().unwrap().retain(|(host, _), _| *host != koid);
+    let mut removed = Vec::new();
+    {
+        let mut guard = child_viewports().lock().unwrap();
+        let keys: Vec<(u64, String)> =
+            guard.keys().filter(|(host, _)| *host == koid).cloned().collect();
+        for key in keys {
+            if let Some(vp) = guard.remove(&key) {
+                removed.push(vp);
+            }
+        }
+    }
+    for vp in &removed {
+        release_child_viewport(vp);
+    }
+}
+
+/// BR1: how far an interactive child viewport's injector reaches, in the
+/// window's own view coordinates. The window can be resized after the
+/// injector is registered, and its viewport cannot be changed, so it is
+/// declared larger than any window: a sample is only ever sent here after
+/// the router placed it inside the child's rectangle.
+const CHILD_INJECTOR_EXTENT: f32 = 16_384.0;
+
+/// Detach and release one child viewport's transforms and content (the
+/// map entry is already gone).
+fn release_child_viewport(vp: &ChildViewport) {
+    let f = &vp.flatland;
+    let _ = f.remove_child(&crate::flatland::ROOT_TRANSFORM_ID, &vp.transform_id);
+    if let Some(under) = &vp.under {
+        let _ = f.remove_child(&vp.transform_id, &under.view_transform);
+        let _ = f.release_transform(&under.view_transform);
+        let _ = f.release_filled_rect(&under.backdrop);
+    }
+    let _ = f.release_transform(&vp.transform_id);
+    let _ = f.release_viewport(&vp.content_id);
 }
 
 pub(crate) fn attach_child_viewport(
@@ -1485,18 +1978,22 @@ pub(crate) fn attach_child_viewport(
     token: fidl_fuchsia_ui_views::ViewportCreationToken,
     flatland: Option<fidl_fuchsia_ui_composition::FlatlandProxy>,
     koid: u64,
+    interactive: bool,
+    host: Option<fidl_fuchsia_ui_views::ViewRef>,
+    under: Option<fidl_fuchsia_ui_composition::ColorRgba>,
+    picture: Option<crate::flatland::Picture>,
 ) {
     let Some(flatland) = flatland else {
         log::warn!("embed_child_viewport({name}): no Flatland session yet");
         return;
     };
-    // Tear down any existing viewport under the same name first, preserving its
-    // placed rectangle so a replacement (e.g. switching videos in Camellia Play)
-    // opens seamlessly in the same slot without flashing off-screen.
-    let prev_placed = if let Some(old) = child_viewports().lock().unwrap().remove(&name) {
-        let _ = old.flatland.remove_child(&crate::flatland::ROOT_TRANSFORM_ID, &old.transform_id);
-        let _ = old.flatland.release_transform(&old.transform_id);
-        let _ = old.flatland.release_viewport(&old.content_id);
+    let key = (koid, name.clone());
+    // Tear down any existing viewport under the same (koid, name) first,
+    // preserving its placed rectangle so a replacement (e.g. switching videos
+    // in Camellia Play) opens seamlessly in the same slot without flashing
+    // off-screen.
+    let prev_placed = if let Some(old) = child_viewports().lock().unwrap().remove(&key) {
+        release_child_viewport(&old);
         old.placed
     } else {
         None
@@ -1506,7 +2003,20 @@ pub(crate) fn attach_child_viewport(
     let transform_id = fidl_fuchsia_ui_composition::TransformId { value: next_applet_id() };
     let (watcher, watcher_server) =
         fidl::endpoints::create_proxy::<fidl_fuchsia_ui_composition::ChildViewWatcherMarker>();
-    let initial = pending_child_rects().lock().unwrap().remove(&name).or(prev_placed);
+    // BR9: a pending rectangle is placed as `place_child_viewport_on_worker`
+    // would: grown outward for a view under the window's picture.
+    let grows = under.is_some() && picture.is_some();
+    let initial = pending_child_rects()
+        .lock()
+        .unwrap()
+        .remove(&key)
+        .map(|logical| device_rect(logical, crate::ui_scale(), grows))
+        .or(prev_placed);
+    // BR9: and a backdrop colour asked for before the embed wins.
+    let under = match (under, pending_child_backdrops().lock().unwrap().remove(&key)) {
+        (Some(_), Some(pending)) => Some(pending),
+        (under, _) => under,
+    };
     let (x, y, w, h) = initial.unwrap_or((-20_000, -20_000, 1, 1));
     if let Err(e) = flatland.create_viewport(
         &content_id,
@@ -1521,12 +2031,108 @@ pub(crate) fn attach_child_viewport(
         return;
     }
     let _ = flatland.create_transform(&transform_id);
-    let _ = flatland.set_content(&transform_id, &content_id);
+    let under = match (under, &picture) {
+        (Some(color), Some(_)) => {
+            // BR2: backdrop as the transform's content, the view a child of
+            // it (drawn after), the window's picture moved above both.
+            let view_transform =
+                fidl_fuchsia_ui_composition::TransformId { value: next_applet_id() };
+            let backdrop = fidl_fuchsia_ui_composition::ContentId { value: next_applet_id() };
+            let _ = flatland.create_filled_rect(&backdrop);
+            let _ = flatland.set_solid_fill(
+                &backdrop,
+                &color,
+                &fidl_fuchsia_math::SizeU { width: w, height: h },
+            );
+            let _ = flatland.set_content(&transform_id, &backdrop);
+            let _ = flatland.create_transform(&view_transform);
+            let _ = flatland.set_content(&view_transform, &content_id);
+            let _ = flatland.add_child(&transform_id, &view_transform);
+            Some(Under { view_transform, backdrop, color })
+        }
+        (Some(_), None) => {
+            log::warn!("BR2: child viewport {name}: no window picture; drawn over the window");
+            let _ = flatland.set_content(&transform_id, &content_id);
+            None
+        }
+        (None, _) => {
+            let _ = flatland.set_content(&transform_id, &content_id);
+            None
+        }
+    };
     let _ = flatland.add_child(&crate::flatland::ROOT_TRANSFORM_ID, &transform_id);
     let _ = flatland.set_translation(&transform_id, &fidl_fuchsia_math::Vec_ { x, y });
+    if let (Some(picture), true) = (&picture, under.is_some()) {
+        // The picture goes above this view. Every other view of the window
+        // embedded over it (Play's video) moves back above the picture; one
+        // embedded later is added last, so above it anyway.
+        picture.lift(&flatland);
+        for vp in child_viewports().lock().unwrap().values() {
+            if vp.host_koid == koid && vp.under.is_none() {
+                let root = &crate::flatland::ROOT_TRANSFORM_ID;
+                let _ = flatland.remove_child(root, &vp.transform_id);
+                let _ = flatland.add_child(root, &vp.transform_id);
+            }
+        }
+    }
+
+    let scope = interactive.then(|| crate::scope::new_applet(&name));
+    if let (Some(scope), Some(context)) = (&scope, host) {
+        let watcher = watcher.clone();
+        let owned = name.clone();
+        scope.spawn_local(async move {
+            // The child's own `ViewRef` is the injector's target; the
+            // window's is its context (an ancestor, as Scenic requires).
+            let target = match watcher.get_view_ref().await {
+                Ok(v) => v,
+                Err(e) => {
+                    log::warn!("BR1: child viewport {owned} gave no view: {e:?}");
+                    return;
+                }
+            };
+            // A client may need the mouse's real buttons (Chromium aborts
+            // without them), which the window learns from its first sample;
+            // until then a sample over the child stays with the window.
+            wait_for_mouse_device().await;
+            let extents = (CHILD_INJECTOR_EXTENT, CHILD_INJECTOR_EXTENT);
+            let device = match register_device(&context, target, extents).await {
+                Ok(d) => d,
+                Err(e) => {
+                    // Not fatal: drawn but not clickable, and the window
+                    // keeps the samples (A8 §24.4).
+                    log::warn!("BR1: child viewport {owned} gets no pointer input: {e:?}");
+                    return;
+                }
+            };
+            let (tx, mut rx) = mpsc::unbounded::<pi::Event>();
+            let vp_key = (koid, owned.clone());
+            match child_viewports().lock().unwrap().get_mut(&vp_key) {
+                Some(vp) => vp.inject = Some(tx),
+                None => return,
+            }
+            log::info!("BR1: pointer injector registered for child viewport {owned} (koid {koid})");
+            crate::input::child_injector_registered();
+            while let Some(event) = rx.next().await {
+                if let Err(e) = device.inject(vec![event]).await {
+                    log::warn!("BR1: inject into child viewport {owned} failed: {e:?}");
+                    if let Some(vp) = child_viewports().lock().unwrap().get_mut(&vp_key) {
+                        vp.inject = None;
+                    }
+                    return;
+                }
+            }
+        });
+    } else if interactive {
+        log::warn!("BR1: child viewport {name} has no host view; no pointer input");
+    }
+    if interactive {
+        if let Some(rect) = initial {
+            route_rect(koid, &name, rect);
+        }
+    }
 
     child_viewports().lock().unwrap().insert(
-        name,
+        key,
         ChildViewport {
             flatland,
             host_koid: koid,
@@ -1534,6 +2140,11 @@ pub(crate) fn attach_child_viewport(
             transform_id,
             _watcher: watcher,
             placed: initial,
+            interactive,
+            inject: None,
+            _scope: scope,
+            under,
+            covered: false,
         },
     );
     request_redraw(koid);
@@ -1691,6 +2302,23 @@ async fn launch(id: String) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn device_rect_rounds_or_grows_outward() {
+        // 1.35: the slot 47..447 logical is 63.45..603.45 device.
+        let r = (0.0, 47.0, 100.0, 400.0);
+        assert_eq!(device_rect(r, 1.35, false), (0, 63, 135, 540));
+        assert_eq!(device_rect(r, 1.35, true), (0, 63, 135, 541));
+        // Whole pixels are the same either way.
+        assert_eq!(device_rect((0.0, 40.0, 100.0, 400.0), 1.0, true), (0, 40, 100, 400));
+        assert_eq!(device_rect((0.0, 40.0, 100.0, 400.0), 1.0, false), (0, 40, 100, 400));
+        // A window 1920 device px wide, its logical width back at 1.35.
+        let w = 1920.0_f32 / 1.35;
+        assert_eq!(device_rect((0.0, 47.0, w, 400.0), 1.35, true).2, 1920);
+        // Float error either way is not a pixel more.
+        assert_eq!(device_rect((0.0, 0.0, 1920.0002, 10.0), 1.0, true), (0, 0, 1920, 10));
+        assert_eq!(device_rect((-0.0002, 0.0, 10.0, 10.0), 1.0, true), (0, 0, 10, 10));
+    }
+
     use super::*;
     use futures::executor::block_on;
 
@@ -1738,5 +2366,31 @@ mod tests {
     fn the_default_role_is_a_window() {
         // `bootstrap()` keeps its meaning; only a shell client opts out.
         assert_eq!(SurfaceRole::default(), SurfaceRole::Window);
+    }
+
+    #[test]
+    fn pointer_routing_and_pending_rects_are_isolated_per_koid() {
+        let k1 = 0x2001;
+        let k2 = 0x2002;
+        route_rect(k1, "page", (0, 50, 400, 400));
+        route_rect(k2, "page", (100, 100, 200, 200));
+        pending_child_rects()
+            .lock()
+            .unwrap()
+            .insert((k1, "page".to_string()), (0.0, 50.0, 400.0, 400.0));
+        pending_child_rects()
+            .lock()
+            .unwrap()
+            .insert((k2, "page".to_string()), (100.0, 100.0, 200.0, 200.0));
+
+        forget_window(k1);
+        assert!(!window_pointers().lock().unwrap().contains_key(&k1));
+        assert!(window_pointers().lock().unwrap().contains_key(&k2));
+        assert!(!pending_child_rects().lock().unwrap().contains_key(&(k1, "page".to_string())));
+        assert!(pending_child_rects().lock().unwrap().contains_key(&(k2, "page".to_string())));
+
+        forget_window(k2);
+        assert!(!window_pointers().lock().unwrap().contains_key(&k2));
+        assert!(!pending_child_rects().lock().unwrap().contains_key(&(k2, "page".to_string())));
     }
 }

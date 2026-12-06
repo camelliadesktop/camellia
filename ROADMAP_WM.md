@@ -324,6 +324,14 @@ test repository) is `camellia_store/README.md`, "Publishing".
     and P0d), Remove update from Settings, an app declining a restart;
   - publisher signing, paid apps, user-added repositories.
 
+### The browser
+
+- **BR7 — A full-featured browser** *(plan)*: build WebEngine from source
+  and extend it with a small `camellia.web` protocol the engine calls on
+  the app (file upload, downloads, dialogs, the clipboard), the engine
+  shipped from Camellia's repository; tabs, history and bookmarks in the
+  app first. Options and stages: `documentation/br7_full_browser_plan.md`.
+
 ## Recommended sequencing
 
 1. **H0a now**, then **H0** on the NUC; **H6** locks in the baseline. H0's

@@ -851,7 +851,10 @@
         },
         {
             // Chromium WebEngine (`fuchsia.web.ContextProvider`) and its
-            // non-network platform dependencies for web_view_app.
+            // non-network platform dependencies, for Camellia Browser.
+            // BR1/BR8: all eight protocols reach only an app granted
+            // `web.content`, by the user layer's dynamic offer
+            // (documentation/br1_camellia_browser.md §4, br8_browser_hardening.md).
             protocol: [
                 "fuchsia.buildinfo.Provider",
                 "fuchsia.device.NameProvider",
@@ -859,6 +862,7 @@
                 "fuchsia.memorypressure.Provider",
                 "fuchsia.process.Launcher",
                 "fuchsia.scheduler.RoleManager",
+                "fuchsia.ui.pointerinjector.Registry",
                 "fuchsia.web.ContextProvider",
             ],
             from: "parent",
