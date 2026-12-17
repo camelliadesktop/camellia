@@ -1,0 +1,34 @@
+#!/bin/sh
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# H0d B2: the `camellia` user, who runs the session: the GPU (video, render),
+# KVM, the power key (input) and audio; B4: the journal (systemd-journal),
+# read over ssh in Developer mode; B5: NetworkManager's connections (netdev:
+# Debian's polkit rule lets its members save a Wi-Fi network).
+set -e
+useradd --create-home --shell /bin/bash \
+  --groups audio,input,kvm,netdev,render,systemd-journal,video camellia
+# No password: tty1 logs in by itself; other consoles have nobody to log in.
+passwd --lock camellia
+# B3: camellia-data, mounted and prepared before the session.
+systemctl enable var-lib-camellia.mount camellia-data.service
+# B4: Developer mode's ssh. The operator's key, when the build found one;
+# no host keys in the image (camellia-ssh-keys.service makes each stick's).
+if [ -f /usr/lib/camellia/authorized_keys ]; then
+  install -d -m 700 -o camellia -g camellia /home/camellia/.ssh
+  install -m 600 -o camellia -g camellia /usr/lib/camellia/authorized_keys \
+    /home/camellia/.ssh/authorized_keys
+fi
+rm -f /etc/ssh/ssh_host_*
+# sshd only through ssh.service, which runs only in Developer mode: trixie's
+# ssh.socket would hold port 22 in every mode and start nothing behind it.
+systemctl mask ssh.socket
+# B5: NetworkManager alone manages the network (decision 10); mkosi's
+# systemd-networkd would bring the same card up beside it. Masked (B7): it
+# still started on hardware, pulled in by one of its sockets.
+systemctl disable systemd-networkd.service systemd-networkd.socket \
+  systemd-networkd-wait-online.service
+systemctl mask systemd-networkd.service
+systemctl enable ssh.service

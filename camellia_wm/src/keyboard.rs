@@ -11,6 +11,31 @@ use log::{error, info};
 use crate::layout::{Dir, SnapEdge};
 use crate::wm::CamelliaWm;
 
+/// F3b: `Some(true)` for the power key's press (counted), `Some(false)`
+/// for its other edges (swallowed too, so no app sees the key), `None` for
+/// any other key.
+pub(crate) fn power_key(
+    key: Option<fuchsia_input::Key>,
+    type_: input3::KeyEventType,
+) -> Option<bool> {
+    (key == Some(fuchsia_input::Key::Power)).then_some(type_ == input3::KeyEventType::Pressed)
+}
+
+/// F3b: one press to the accounts daemon (`camellia.accounts.PowerKey`),
+/// which publishes it as a power button press. A fresh connection is fine:
+/// the daemon is not below the window manager (H7's rule).
+fn report_power_key() {
+    crate::scope::jobs().spawn_local(async {
+        match connect_to_protocol::<fidl_camellia_accounts::PowerKeyMarker>() {
+            Ok(key) => match key.pressed().await {
+                Ok(()) => info!("F3b: the power key, counted as a power button press"),
+                Err(e) => info!("F3b: PowerKey.Pressed failed ({e:?}); the press is lost"),
+            },
+            Err(e) => info!("F3b: no camellia.accounts.PowerKey ({e:?}); the press is lost"),
+        }
+    });
+}
+
 impl CamelliaWm {
     pub(crate) fn walk_focus(&mut self, dir: Dir) -> Result<(), Error> {
         // `move_focus` commits the change to the model, so `focus_tile_by_id`
@@ -246,6 +271,16 @@ impl CamelliaWm {
             event.key.map(|k| k.into_primitive()),
             crate::screen_power::KeyEdge::of(type_),
         )? {
+            let _ = responder.send(input3::KeyEventStatus::Handled);
+            return Ok(());
+        }
+        // F3b: the power key is the power button's stand-in on machines whose
+        // button never reaches `fuchsia.power.button` (x64). Whatever the
+        // curtain: the accounts daemon decides who answers a press.
+        if let Some(press) = power_key(event.key, type_) {
+            if press {
+                report_power_key();
+            }
             let _ = responder.send(input3::KeyEventStatus::Handled);
             return Ok(());
         }

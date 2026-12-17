@@ -186,6 +186,30 @@ teardown = [{ chord = "Escape" }]
   name = "menu"
   rect = [0, 40, 380, 330]
 
+[scenario.power_key]
+description = "Golden: F3b -- the power key (the power button's stand-in on x64, which has no ACPI power button driver): one press opens the panel's system menu on 'Shut down now?', and nothing shuts down by itself. Typed by wm-ctl's virtual keyboard, as the appliance's launcher types the host's power key."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+stable_regions_only = true
+steps = [
+  { input = "wait 2000" },
+  { key = "Power" },
+  # Off the menu, so the capture holds no cursor.
+  { input = "wait 100; move 1500 700; wait 1500" },
+]
+# Escape closes the menu at any scale (a click on Cancel would not).
+teardown = [{ chord = "Escape" }]
+
+  [[scenario.power_key.crop]]
+  name = "confirm"
+  rect = [0, 40, 380, 190]
+
 [scenario.system_menu_store]
 description = "T3: P5 -- the system menu's Application Store opens the Store, which the window manager launches into its privileged collection."
 config = """

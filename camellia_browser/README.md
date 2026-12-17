@@ -126,7 +126,8 @@ edges stay sharp at 1.35, 1.5 or any other factor.
 
 - **Drawn on the CPU** in "Demo: Camellia Browser" (no WebGL). "Demo:
   Camellia Browser (GPU)" asks the engine for Vulkan and has WebGL; on FEMU
-  that is SwiftShader (software Vulkan), so judge its speed on the NUC (H0).
+  that is SwiftShader (software Vulkan), so judge its speed on the host GPU
+  (FEMU with `run_femu_gpu_host.sh`, H0d) or the NUC (H0).
 - **Plays:** VP8 and VP9 video; MP3, FLAC and Opus audio.
 - **Does not play:** H.264, HEVC and AAC (this WebEngine build has no
   proprietary codecs), and DRM-protected media. AV1 is announced but fails

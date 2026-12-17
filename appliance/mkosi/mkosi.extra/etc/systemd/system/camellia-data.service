@@ -1,0 +1,23 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# H0d B3 (decision 8): grows camellia-data's file system to its partition and,
+# on the first boot, copies the pristine Fuchsia disk there. The session
+# (getty@tty1) waits for it.
+[Unit]
+Description=Camellia's data: the live Fuchsia disk
+RequiresMountsFor=/var/lib/camellia
+Before=getty@tty1.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /usr/lib/camellia/camellia_data.py
+# The journal; the script writes its lines to the screen itself (journald's
+# console is the serial port, which a laptop does not have).
+StandardOutput=journal
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

@@ -41,7 +41,8 @@ code depends on. Task history lives in the per-task design docs.
 Epics A, B, C, D, E, K and T are complete, as is Epic F but F4b's
 Wi-Fi picker (F0-F8: applets, volume OSD, network, power, the workspace
 indicator, third-party applets), and G1/G3-G7 (G4b: app cursor shapes),
-accounts (U0-U2, U4-U8), storage and files (S0-S6e), P1a, H7 and app
+accounts (U0-U2, U4-U8), storage and files (S0-S6e), P1a, H7, H0d (the
+appliance image, an alpha) and app
 delivery P0-P7c, and GPU rendering W0-W5 (wgpu; apps cpu+gpu on a
 hardware GPU, the shell on the CPU). The desktop is feature-complete for a single display:
 floating + tiling WM, full chrome and motion, panel, dock, launcher,
@@ -57,12 +58,12 @@ The tree is **Fuchsia F33** (`releases/f33`, fuchsia `08effcaa`, integration
 later release is `third_party_patches/README.md`, "Moving to a new Fuchsia
 release" (worked example: `documentation/f33_fuchsia_uptake.md`).
 
-**Next** (see the forward roadmaps): H0a/H0 (NUC bring-up and 4K
-measurement — smoothness cannot be judged on FEMU; it decides W6, the NUC's
+**Next** (see the forward roadmaps): H0a/H0 (Intel 11th Gen NUC bring-up and
+4K measurement — smoothness cannot be judged on FEMU; it decides W6, the NUC's
 Intel Vulkan driver), then F4b (Wi-Fi, on the NUC), G8 +
-Epic N (i18n), and before real devices P0d/P0c (a release image and hosting
-on R2). P8 (channels) is deferred while there is one alpha channel.
-Publishing today: `camellia_store/README.md`.
+Epic N (i18n), and before real devices P0d/P0c (a release image and hosting on
+R2). P8 (channels) is deferred while there is one alpha channel. Publishing
+today: `camellia_store/README.md`.
 
 ## Build, deploy, test
 
@@ -139,7 +140,10 @@ fx set workbench_eng.x64 --balanced \
   for an app use its component name (`ffx inspect show cosmic_gallery`);
   per-window client nodes are `root/windows/<koid>/`.
 - Targets: day-to-day `workbench_eng.x64` on FEMU (do not change the board
-  unprompted). Hardware: **primary Intel NUC11TNHi5** (Iris Xe, x64, same
+  unprompted); on an Intel host's GPU with
+  `tools/aemu_host_layer/run_femu_gpu_host.sh` (H0d; the goldens stay on
+  SwiftShader). The appliance image (`appliance/`, H0d) runs the same build
+  in AEMU on ordinary PCs. Hardware: **primary Intel NUC11TNHi5** (Iris Xe, x64, same
   product) at **4K @ 60 Hz**; secondary VIM3 (ARM) at a reduced resolution.
   Install or live-USB recipes: README section 10,
   `documentation/h0a_nuc_bringup.md`, `documentation/h0b_live_usb.md`.
@@ -315,7 +319,10 @@ routed *from* a dynamic collection member, so anything others must reach
   through `Session`; F3: `WatchPowerButton` -- the daemon is also the only
   holder of the platform's power button, sets its action to ignore, and
   publishes presses with the session state: the panel answers an active
-  session's, the greeter a logged-out one's, nobody a locked one's),
+  session's, the greeter a logged-out one's, nobody a locked one's;
+  F3b: `PowerKey`, the WM's alone -- x64 has no ACPI power button driver,
+  so a keyboard's `Key.POWER` is the button, and the WM hands each press
+  to the daemon to publish the same way),
   `AccountManager` (Settings); apps get none.
   `Greeter` and `Session` reach the greeter (U5); `AccountManager` the
   Settings application, through the WM to `#settings` alone (U7); all three
@@ -777,7 +784,7 @@ Prefer narrow Grep/Read; delegate checkout-wide searches to the Explore agent.
   one-line index entry; this file changes only if the architecture or a
   standing rule does.
 - Licensing: libcosmic (MPL) is reused directly; COSMIC shell apps are GPL-3.0
-  and are behavioural references only (SHELL_ARCHITECTURE.md §7).
+  and are behavioural references only (SHELL_ARCHITECTURE.md §8).
 - Code review: follow `$FUCHSIA_DIR/.gemini/g-review_prompt.md` and
   `docs/development/api/{rust,fidl}.md`; commit messages per
   `docs/contribute/commit-message-style-guide.md`.

@@ -2,7 +2,7 @@
 
 ## Status
 
-Camellia is **pre-alpha** software, developed and tested on the Fuchsia
+Camellia is **alpha** software, developed and tested on the Fuchsia
 emulator. There are no supported releases yet, and it should not be used to
 protect real data. Security reports are still very welcome: Camellia handles
 accounts, encrypted per-user storage, app permissions and software updates,

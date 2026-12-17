@@ -4,7 +4,7 @@
 (`third_party_patches/forks/cosmic_files`, GPL-3.0), so the binary and package
 are GPL-3.0. It is an isolated component: apps talk to it over
 `camellia.files.FileChooser` (FIDL, BSD) and keep their own licence
-(SHELL_ARCHITECTURE.md §7d, `documentation/s3_file_chooser.md` §5).
+(SHELL_ARCHITECTURE.md §8, `documentation/s3_file_chooser.md` §5).
 Distributing a binary of it means offering this source and the fork's.
 
 ## What it is

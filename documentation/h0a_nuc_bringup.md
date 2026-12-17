@@ -107,6 +107,11 @@ workstation over the network.
   (`camellia_session` and two apps running on the NUC). Then H0's
   measurements: drag smoothness and D1 motion at real frame rates, and the
   held-key checks FEMU cannot make (B25, C6a's `Mod`+drag).
+- **Pending on the NUC: the case's power button.** x64 Fuchsia has no ACPI
+  power button driver (removed upstream in December 2023), so the button
+  does nothing. Restoring one is H0a work (`ROADMAP_WM.md`, "Follow-ups,
+  verified on the NUC"); until then a keyboard's power key is the button
+  (F3b, `f3_power.md` §5.1).
 
 A USB stick that *runs* Camellia, rather than only bootstrapping the flash,
 is H0b: [h0b_live_usb.md](h0b_live_usb.md). It explains why the old

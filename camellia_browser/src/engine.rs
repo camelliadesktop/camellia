@@ -338,12 +338,23 @@ async fn run(
 
     let scope = fuchsia_async::Scope::current();
     let nav_events = events.clone();
+    // Under a page the backdrop is white, as every browser's: WebEngine leaves
+    // transparent what a page paints no background for, and a page without
+    // one assumes white (its default text is black). The theme's colour is
+    // kept only until the first page commits, so a dark theme's first frames
+    // never flash white (BR9); a site with a dark mode paints its own.
+    let page_committed = std::rc::Rc::new(std::cell::Cell::new(false));
+    let nav_committed = page_committed.clone();
     scope.spawn_local(async move {
         while let Ok(Some(request)) = navigation.try_next().await {
             let fweb::NavigationEventListenerRequest::OnNavigationStateChanged {
                 change,
                 responder,
             } = request;
+            if change.url.is_some() && !nav_committed.replace(true) {
+                log::info!("BR9: a page committed; the backdrop under pages is white");
+                winit_fuchsia_runtime::shell::set_child_viewport_backdrop(PAGE, PAGE_BACKDROP);
+            }
             let _ = nav_events.unbounded_send(Event::Navigation(Navigation {
                 url: change.url,
                 title: change.title,
@@ -401,7 +412,9 @@ async fn run(
                 );
             }
             Command::Theme { dark, backdrop } => {
-                winit_fuchsia_runtime::shell::set_child_viewport_backdrop(PAGE, backdrop);
+                if !page_committed.get() {
+                    winit_fuchsia_runtime::shell::set_child_viewport_backdrop(PAGE, backdrop);
+                }
                 log_err(
                     "SetContentAreaSettings",
                     frame.set_content_area_settings(&fweb::ContentAreaSettings {
@@ -521,6 +534,10 @@ const HOME_PROVIDER: &str = "camellia";
 enum Served {
     Keyboard(input3::KeyboardRequestStream),
 }
+
+/// The backdrop under a committed page: white, what a page without a
+/// background of its own assumes (sRGB 0-1).
+const PAGE_BACKDROP: [f32; 3] = [1.0, 1.0, 1.0];
 
 fn theme_type(dark: bool) -> fsettings::ThemeType {
     if dark { fsettings::ThemeType::Dark } else { fsettings::ThemeType::Light }

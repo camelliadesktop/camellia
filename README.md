@@ -4,13 +4,13 @@
 
 # Camellia
 
-> **Pre-alpha software.** Camellia is under active development and is not
+> **Alpha software.** Camellia is under active development and is not
 > ready for everyday use. It is provided as is, without warranty of any
 > kind (see [LICENSE](LICENSE)); interfaces, storage formats and the setup
 > steps below can change at any time, and a device's data may not survive an
 > update. Development and testing happen on the **Fuchsia emulator (FEMU)**.
-> The real-hardware instructions (the Intel NUC, section 10) are not yet
-> fully tested.
+> The real-hardware instructions (the appliance image and the Intel NUC,
+> section 10) are not yet fully tested.
 
 Camellia is a desktop shell for [Fuchsia](https://fuchsia.dev): a
 floating-first window manager and compositor, and a COSMIC-style desktop
@@ -66,9 +66,10 @@ Camellia runs as a complete desktop on the Fuchsia emulator (FEMU).
 | Accounts | Encrypted per-user Fxfs volumes, setup, login, lock and idle lock, restart and shut down |
 | Apps | Files (cosmic-files), Text Editor (cosmic-edit), system file chooser, Settings, Application Store, Camellia Play (local files & URLs), Demo: Camellia Browser (Chromium's WebEngine; a demonstration, also built to draw pages on the GPU), About Camellia; copy and paste; file associations; Trash and Recents |
 | App delivery | One signed package repository for the system and the apps; automatic app and system updates; per-app permissions with consent |
-| Rendering | Apps draw on the CPU or, on a hardware GPU, through wgpu (Vulkan); the shell draws on the CPU; the browser's GPU build hands its pages to Vulkan |
+| Rendering | Apps draw on the CPU or, on a hardware GPU, through wgpu (Vulkan); the shell draws on the CPU; the browser's GPU build hands its pages to Vulkan. The emulator can run on an Intel host's GPU at 60 fps (section 6) |
 | Tests | Unit tests, on-device end-to-end tests, screenshot goldens and scripted scenarios, in one command |
-| Not yet | Real hardware bring-up and 4K performance on the Intel NUC, Wi-Fi, multiple displays, translations, a hosted release image; tabs, history and bookmarks in the browser. |
+| Hardware | An appliance image runs Camellia on ordinary x86-64 PCs, Linux underneath and the emulator on the PC's GPU (section 10): a very early alpha, run on one Intel Lunar Lake laptop; native Fuchsia on the NUC is the direction |
+| Not yet | Fuchsia itself on real hardware and 4K performance on the Intel NUC, Wi-Fi, multiple displays, translations, a hosted release image; tabs, history and bookmarks in the browser. |
 
 Open work is tracked in [ROADMAP_WM.md](ROADMAP_WM.md) and
 [ROADMAP_LIBCOSMIC.md](ROADMAP_LIBCOSMIC.md); completed work, with a design
@@ -85,9 +86,10 @@ document per task, in [ROADMAP.md](ROADMAP.md).
 - **KVM**, so the emulator is fast: install your distribution's `qemu-kvm`
   (or equivalent) and add yourself to the `kvm` group
   (`sudo usermod -a -G kvm $USER`, then log in again).
-- **Vulkan** on the host (`libvulkan1` and `mesa-vulkan-drivers` on
-  Debian/Ubuntu) so the emulator can use your GPU. Without one the emulator
-  falls back to software rendering, which works.
+- **Optional: an Intel GPU with Mesa's Vulkan driver** (`libvulkan1` and
+  `mesa-vulkan-drivers` on Debian/Ubuntu), and `gcc`, to run the emulator
+  on your GPU (section 6). Without them the emulator renders in software
+  (SwiftShader), which is what the tests use.
 - `git`, `curl` and Python 3.
 
 The steps below assume the checkout lives at `~/fuchsia`; any path works.
@@ -180,7 +182,8 @@ for p in cargo-toml cargo-config cargo-gnaw-cfg rust-crates-visibility \
          component-policy-package-cache component-policy-browser \
          chromium-web-engine-visibility pkg-cache-full-resolver \
          element-manager-dynamic-offers intel-display-nuc11 \
-         assembly-setui-paths x64-board-no-fake-battery bazel-visibility; do
+         assembly-setui-paths x64-board-no-fake-battery intel-hda-qemu-codec \
+         goldfish-display-vsync bazel-visibility; do
   if patch -p1 -R --dry-run -s -f < $TP/$p.patch > /dev/null 2>&1; then
     echo "already applied: $p"; continue
   fi
@@ -261,7 +264,28 @@ ffx emu start --device $FUCHSIA_DIR/local/camellia_emu_large.json
 
 Add `--headless` to run it without a window (the tests do). The device
 spec gives the emulator a 1920x1080 landscape display, 4 CPUs, 8 GB of
-memory and a mouse.
+memory, a sound card and a mouse. The emulator renders in software
+(SwiftShader): everything works, but motion is visibly slower.
+
+**On your GPU (Intel hosts).** For a smooth desktop, start the emulator
+on the host's GPU with this script instead:
+
+```bash
+src/camellia/tools/aemu_host_layer/run_femu_gpu_host.sh
+```
+
+It builds a small Vulkan layer into `out/camellia_aemu_host_layer/` and
+runs `ffx emu start --gpu host` with it loaded into the emulator, plus
+the host's audio and HiDPI window scaling. The layer works around two
+problems of Intel's Mesa driver under the emulator, which otherwise give
+a crash-looping compositor or garbled apps. Camellia then runs at 60
+frames a second, and the applications built for the GPU (Files, the Text
+Editor, Settings, the Store) draw with it. It is tested on an Intel Lunar
+Lake laptop with Mesa 26. `--headless`, `--device` and `-- <ffx
+args>` work as above; `--icd <manifest>` picks another Vulkan driver
+(other GPUs are untested); `--help` lists the rest. Details:
+[documentation/h0d_appliance_live_image.md](documentation/h0d_appliance_live_image.md)
+sections 4-6.
 
 **2. Create the first account.** A fresh device boots into the setup
 screen. Choose a name and a passphrase there; the recovery key is shown
@@ -345,7 +369,9 @@ See [camellia_wm_ctl/README.md](camellia_wm_ctl/README.md).
 ## 7. Run the tests
 
 One command runs everything, prints one summary, and exits non-zero on any
-failure. It needs the emulator running the build you just made:
+failure. It needs the emulator running the build you just made, started
+the plain way (the stored screenshots were taken with software rendering;
+on the host GPU, apps that draw with it differ):
 
 ```bash
 cd $FUCHSIA_DIR
@@ -519,19 +545,43 @@ the reboot held, then asks. After the restart the device runs the new image
 
 ## 10. Real hardware
 
-> **Not yet fully tested.** These steps have been worked through on the NUC
-> but not yet run end to end as written; expect to adapt them. Development
-> and the test suite run on FEMU.
+> **Not yet fully tested.** The appliance image has run on one laptop so
+> far (an Intel Lunar Lake ASUS Vivobook S); the NUC steps have been worked
+> through but not yet run end to end as written. Expect to adapt them.
+> Development and the test suite run on FEMU.
 
 The primary hardware target is the **Intel NUC11TNHi5** (Iris Xe) at **4K,
-60 Hz**. It is x86-64 and runs the same build as the emulator. There are two
-ways to get Camellia onto it:
+60 Hz**. It is x86-64 and runs the same build as the emulator. There are three ways to get Camellia onto a real machine:
 
-- **Install it:** boot the NUC from a USB stick carrying Fuchsia's GBL
+- **The appliance image, on most x86-64 PCs:** a USB stick image that boots
+  a UEFI machine, with Secure Boot on, into Camellia: Debian underneath
+  drives the hardware (GPU, Wi-Fi, audio, touchpad), and the emulator runs
+  Camellia fullscreen on the machine's GPU. It leaves the internal disk
+  untouched and keeps accounts and files on the stick. It is the easiest
+  way to try Camellia on hardware you already have, before Fuchsia itself
+  runs there. One command builds it from your build:
+
+  ```bash
+  python3 src/camellia/appliance/build_appliance.py --boot-test
+  ```
+
+  Then write it to a stick with `dd`. Its boot menu also offers Try
+  Camellia (Camellia saves nothing) and, on your own images, a Developer
+  mode with ssh for `ffx`. Intel GPUs come first; AMD and Nvidia are
+  untested, and a machine without a Vulkan GPU falls back to software
+  rendering. It is a very early alpha for trying Camellia, not the way
+  forward: Camellia runs inside an emulator, so GPU-rendered apps (above
+  all the GPU browser's video) are slow and CPU-rendered ones do better.
+  It is tested end to end in QEMU and has run on one Intel Lunar Lake
+  laptop. The direction is Fuchsia natively on real hardware, the next two
+  routes, with support for more machines over time. See
+  [appliance/README.md](appliance/README.md), including `--distributable`
+  for an image to give to others.
+- **Install Fuchsia on the NUC:** boot the NUC from a USB stick carrying Fuchsia's GBL
   bootloader and flash it over Ethernet. Recipe:
   [documentation/h0a_nuc_bringup.md](documentation/h0a_nuc_bringup.md).
-- **Run it live from USB**, entirely in RAM, leaving the internal disk
-  untouched:
+- **Run Fuchsia live from USB on the NUC**, entirely in RAM, leaving the
+  internal disk untouched:
 
   ```bash
   fx list-usb-disks                                          # e.g. /dev/sdX (the whole disk)
@@ -597,7 +647,8 @@ src/camellia/
 ├── session/                   the session manifests
 ├── fidl/                      Camellia's protocols (camellia.window, .settings, .accounts, ...)
 ├── camellia_e2e_tests/, testing/   end-to-end tests, goldens, run_all.py
-├── tools/                     live-USB builder and code generators
+├── appliance/                 the appliance image: Debian + the emulator on a USB stick
+├── tools/                     live-USB builder, the emulator's host GPU layer, code generators
 ├── third_party_patches/       everything Camellia changes outside src/camellia
 ├── documentation/             one design document per completed task
 ├── iced_fuchsia/, hello_world_app/, cosmic_*_app/   iced 0.14 backend and demo apps
@@ -621,7 +672,8 @@ src/camellia/
 | No app starts | Nobody is logged in: log in at the greeter or with `accounts-ctl login`. |
 | Keys or chords do nothing on the emulator | Use Left Alt as `Mod`. If a modifier seems stuck after you switch away from the emulator window, click into it again, or script input with `wm-ctl`. |
 | `ffx component explore ... -c` fails with `NOT_FOUND` | Add `-l namespace`, so the tool sees the component's services. |
-| "rendering with tiny-skia: ... SwiftShader" warning | Expected on the emulator: apps skip software Vulkan and draw on the CPU (the browser's GPU build still draws its pages with it). |
+| "rendering with tiny-skia: ... SwiftShader" warning | Expected on the plain emulator: apps skip software Vulkan and draw on the CPU (the browser's GPU build still draws its pages with it). On the host GPU (section 6) they use the GPU. |
+| `ffx emu start --gpu host` crash-loops or garbles apps on an Intel host | Use `run_femu_gpu_host.sh` (section 6), which loads the Vulkan layer that fixes both. |
 | The emulator dies while a GPU app closes | A known problem with the host's software Vulkan; run `--only gpu` again. |
 | Out of memory during a build | Stop the emulator first (`ffx emu stop`). |
 | A system update fails at `stage` (`fail_stage`) | The emulator was not started with `--uefi` (section 9). |
@@ -645,6 +697,7 @@ src/camellia/
 | [CONTRIBUTORS.md](CONTRIBUTORS.md) | who writes Camellia, and the open-source projects it is built on |
 | [STYLE.md](STYLE.md) | code style and formatting: Fuchsia's, applied by `tools/format.py` |
 | [testing/golden/README.md](testing/golden/README.md) | the screenshot and scenario harness |
+| [appliance/README.md](appliance/README.md) | the appliance image: building it, its boot menu, writing a stick |
 | [camellia_store/README.md](camellia_store/README.md) | the package repository, publishing, updates |
 
 ---

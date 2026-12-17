@@ -242,6 +242,18 @@ open protocol Session {
     });
 };
 
+/// F3b: a power key read from a keyboard (`fuchsia.input.Key.POWER`), for
+/// machines whose platform button never reaches `fuchsia.power.button`
+/// (x64 has no ACPI power button driver). Routed to the window manager
+/// alone, which reads the keys; a protocol of its own so that holding
+/// `Session` does not let a component press it.
+@discoverable
+open protocol PowerKey {
+    /// One press: counted and published on `Session.WatchPowerButton`
+    /// exactly as a press of the platform's button. Replies once counted.
+    flexible Pressed() -> ();
+};
+
 /// F7: what `Session.Shutdown` does once the session has ended.
 type PowerAction = flexible enum : uint32 {
     RESTART = 1;

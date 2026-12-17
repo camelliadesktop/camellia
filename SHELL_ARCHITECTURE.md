@@ -292,7 +292,10 @@ stays on the CPU. The browser's pages are drawn by its web engine (below).
 - **Access.** An app gets the Vulkan loader only by declaring `render` in
   its `app.ron`.
 - **On the emulator** apps skip software Vulkan and draw on the CPU (the
-  browser's GPU build hands its pages to software Vulkan on purpose).
+  browser's GPU build hands its pages to software Vulkan on purpose). On
+  an Intel host's GPU (`--gpu host`, with Camellia's host Vulkan layer,
+  `tools/aemu_host_layer/`) gfxstream gives the guest a hardware device,
+  and the `cpu+gpu` apps draw with it at 60 fps.
 - **On the Intel NUC** Mesa's Intel Vulkan driver currently lacks a Fuchsia
   (Magma) backend, so apps there also draw on the CPU until it is ported
   (W6).
@@ -456,7 +459,25 @@ has to be rewritten for Fuchsia anyway. So:
 
 ---
 
-## 9. Not in scope, and open questions
+## 9. Where it runs
+
+- **The emulator (FEMU)**, where Camellia is developed and tested: in
+  software rendering, or on an Intel host's GPU (§5).
+- **The appliance image** (`appliance/`), a very early alpha for trying
+  Camellia: a USB stick image for ordinary x86-64 PCs. Debian drives the hardware, and AEMU runs the same Fuchsia
+  image fullscreen on the PC's GPU, so Camellia reaches hardware Fuchsia
+  has no drivers for. Its boot menu adds a Try mode and, on an operator's
+  own images, a Developer mode. Through the emulator, GPU-rendered apps
+  are slow; it is not the direction, Fuchsia on the hardware is
+  ([documentation/h0d_appliance_live_image.md](documentation/h0d_appliance_live_image.md)).
+- **Fuchsia on the Intel NUC11**, the bare-metal target: installed, or
+  live from USB, at 4K. Its display runs through the firmware's
+  framebuffer, and apps draw on the CPU until Mesa's Intel Vulkan driver
+  is ported (W6).
+
+---
+
+## 10. Not in scope, and open questions
 
 **Not in scope:**
 - an on-screen keyboard and IME text entry (the platform's IME service is
@@ -471,6 +492,8 @@ has to be rewritten for Fuchsia anyway. So:
 - performance at 4K on the Intel NUC (the CPU-raster budget, and whether
   the GPU path is needed for headroom), followed by the NUC's Vulkan driver
   and blur;
+- the appliance on more machines than one Intel laptop, and on AMD and
+  Nvidia GPUs;
 - multiple displays;
 - Wi-Fi;
 - a second instance of one app;

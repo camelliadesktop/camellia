@@ -1,0 +1,15 @@
+diff --git a/src/media/audio/drivers/intel-hda/codecs/qemu/BUILD.gn b/src/media/audio/drivers/intel-hda/codecs/qemu/BUILD.gn
+index 9f3e075b652..724abd09c83 100644
+--- a/src/media/audio/drivers/intel-hda/codecs/qemu/BUILD.gn
++++ b/src/media/audio/drivers/intel-hda/codecs/qemu/BUILD.gn
+@@ -8,6 +8,10 @@ import("//build/drivers.gni")
+ fuchsia_driver_dml("qemu_dml") {
+   dml = "meta/qemu.dml"
+   driver_name = "qemu"
++
++  # Keep the manifest name the driver had before DML: the intel_hda assembly
++  # bundle and the driver_symbols thread allowlist refer to it by this name.
++  component_name = "qemu-audio-codec"
+ }
+ 
+ driver_bind_rules("ihda_codecs_qemu_bind") {

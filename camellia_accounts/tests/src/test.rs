@@ -293,6 +293,7 @@ impl Env {
                 Route::new()
                     .capability(Capability::protocol::<fa::GreeterMarker>())
                     .capability(Capability::protocol::<fa::SessionMarker>())
+                    .capability(Capability::protocol::<fa::PowerKeyMarker>())
                     .capability(Capability::protocol::<fa::AccountManagerMarker>())
                     .capability(Capability::protocol::<fa::SessionObserverMarker>())
                     .capability(Capability::protocol_by_name(
@@ -314,6 +315,10 @@ impl Env {
     }
 
     fn session(&self) -> fa::SessionProxy {
+        self.realm.root.connect_to_protocol_at_exposed_dir().unwrap()
+    }
+
+    fn power_key(&self) -> fa::PowerKeyProxy {
         self.realm.root.connect_to_protocol_at_exposed_dir().unwrap()
     }
 
@@ -1086,5 +1091,36 @@ async fn the_power_button_asks_and_says_who_answers() {
     session.lock().await.unwrap().unwrap();
     env.press();
     assert_eq!(session.watch_power_button().await.unwrap(), (3, fa::SessionState::Locked));
+    assert!(env.asked().is_empty(), "a press never powers off by itself");
+}
+
+/// F3b: the window manager's power key (`PowerKey.Pressed`) is one more
+/// press of the power button: counted with the platform's own and
+/// published with the session's state, which says who answers.
+#[fuchsia::test]
+async fn the_power_key_is_a_power_button_press() {
+    let env = Env::new().await;
+    let session = env.session();
+    assert_eq!(session.watch_power_button().await.unwrap(), (0, fa::SessionState::LoggedOut));
+    env.button_taken().await;
+
+    env.power_key().pressed().await.unwrap();
+    assert_eq!(session.watch_power_button().await.unwrap(), (1, fa::SessionState::LoggedOut));
+
+    env.press();
+    assert_eq!(
+        session.watch_power_button().await.unwrap(),
+        (2, fa::SessionState::LoggedOut),
+        "one counter for the platform's button and the key"
+    );
+
+    let (id, _) = env.create_first("Anna", ANNA).await;
+    env.login(&id, ANNA).await.unwrap();
+    env.power_key().pressed().await.unwrap();
+    assert_eq!(session.watch_power_button().await.unwrap(), (3, fa::SessionState::Active));
+
+    session.lock().await.unwrap().unwrap();
+    env.power_key().pressed().await.unwrap();
+    assert_eq!(session.watch_power_button().await.unwrap(), (4, fa::SessionState::Locked));
     assert!(env.asked().is_empty(), "a press never powers off by itself");
 }

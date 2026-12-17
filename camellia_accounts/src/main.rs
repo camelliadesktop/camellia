@@ -45,6 +45,8 @@ enum Incoming {
     /// U6: `UserState`, served once per consumer under its own name.
     UserState(&'static str, fa::UserStateRequestStream),
     Manager(fa::AccountManagerRequestStream),
+    /// F3b: the window manager's power key.
+    PowerKey(fa::PowerKeyRequestStream),
 }
 
 struct Daemon {
@@ -501,6 +503,33 @@ async fn serve_manager(
         .await
 }
 
+/// F3b: `PowerKey`, the window manager's power key: each press counts as
+/// one of the platform button's (`Session.WatchPowerButton`).
+async fn serve_power_key(
+    daemon: Rc<Daemon>,
+    stream: fa::PowerKeyRequestStream,
+) -> Result<(), Error> {
+    stream
+        .map_err(Error::from)
+        .try_for_each(|request| {
+            let daemon = daemon.clone();
+            async move {
+                match request {
+                    fa::PowerKeyRequest::Pressed { responder } => {
+                        daemon.accounts.lock().await.power_button_pressed();
+                        daemon.notify();
+                        responder.send()?;
+                    }
+                    fa::PowerKeyRequest::_UnknownMethod { ordinal, .. } => {
+                        log::warn!("F3b: unknown PowerKey method {ordinal}");
+                    }
+                }
+                Ok(())
+            }
+        })
+        .await
+}
+
 /// F3: take the power button and publish its presses (`power_button.rs`),
 /// reconnecting with backoff if the monitor restarts.
 fn watch_power_button(daemon: Rc<Daemon>, scope: &fuchsia_async::Scope) {
@@ -590,7 +619,8 @@ async fn main() -> Result<(), Error> {
         .add_fidl_service(Incoming::Greeter)
         .add_fidl_service(Incoming::Session)
         .add_fidl_service(Incoming::Observer)
-        .add_fidl_service(Incoming::Manager);
+        .add_fidl_service(Incoming::Manager)
+        .add_fidl_service(Incoming::PowerKey);
     for name in volume::SYSTEM_STATE {
         fs.dir("svc")
             .add_fidl_service_at(format!("camellia.accounts.UserState.{name}"), move |s| {
@@ -611,6 +641,7 @@ async fn main() -> Result<(), Error> {
                 Incoming::Session(stream) => serve_session(daemon, stream).await,
                 Incoming::Observer(stream) => serve_observer(daemon, stream).await,
                 Incoming::Manager(stream) => serve_manager(daemon, stream).await,
+                Incoming::PowerKey(stream) => serve_power_key(daemon, stream).await,
                 Incoming::UserState(name, stream) => {
                     serve_user_state(user_root, name, stream).await
                 }

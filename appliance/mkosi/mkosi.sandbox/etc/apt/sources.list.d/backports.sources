@@ -1,0 +1,12 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# H0d B7: trixie-backports, read by mkosi's apt (a sandbox tree) at build
+# time only. What is taken from it is pinned in
+# ../preferences.d/camellia-backports.
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: trixie-backports
+Components: main non-free-firmware
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg

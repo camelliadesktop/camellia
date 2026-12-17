@@ -36,6 +36,7 @@
             protocol: [
                 "camellia.accounts.AccountManager",
                 "camellia.accounts.Greeter",
+                "camellia.accounts.PowerKey",
                 "camellia.accounts.Session",
                 "camellia.accounts.SessionObserver",
 
@@ -118,6 +119,7 @@
             protocol: [
                 "camellia.accounts.AccountManager",
                 "camellia.accounts.Greeter",
+                "camellia.accounts.PowerKey",
                 "camellia.accounts.Session",
                 "camellia.accounts.SessionObserver",
                 "camellia.accounts.UserState.clock",

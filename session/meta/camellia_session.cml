@@ -901,8 +901,10 @@
         },
         {
             // U5: `Greeter` only to be offered on, to the WM's `#greeter`.
+            // F3b: `PowerKey` to the WM alone, which reads the keys.
             protocol: [
                 "camellia.accounts.Greeter",
+                "camellia.accounts.PowerKey",
                 "camellia.accounts.Session",
             ],
             from: "#camellia_accounts",

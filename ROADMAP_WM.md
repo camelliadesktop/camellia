@@ -16,7 +16,7 @@ test (a T3 scenario or a T4 e2e case) and keeps `testing/run_all.py` green.
 - **Motion is a feature**: time-based, eased, present-synced.
 - **No allocation storms**: bounded collections, no realloc per input event.
 - **Reuse libcosmic (MPL); COSMIC shell apps (GPL-3.0) are behavioural
-  references only** (SHELL_ARCHITECTURE.md §7). MPL libraries (pop-launcher
+  references only** (SHELL_ARCHITECTURE.md §8). MPL libraries (pop-launcher
   matcher, cosmic-bg, cosmic-randr) may be forked.
 - **Protocol budget.** Shell-to-compositor stays at four FIDLs:
   `camellia.window`, `camellia.notifications`, `camellia.clipboard` (B36),
@@ -105,7 +105,16 @@ catalogue entry (F0), or an installed app's (F8). Copy
 **Follow-ups, verified on the NUC (H0a):**
 
 - what the NUC's keyboard sends for mute and keyboard-page volume (F5 §2.5);
-- the power button through critical-services (F3 §9.4);
+- **the ACPI power button**: x64 Fuchsia has had no driver for it since
+  December 2023 (`dev-pwrbtn` removed, commit `63c2b21a594`), so the NUC's
+  case button reaches nothing (F3 §9.4). Find out why it was removed, then
+  port it to today's driver framework and x64 board driver (a blessed
+  patch, offered upstream), publishing the HID "system power down" device
+  that critical-services consumes and the accounts daemon already takes
+  over (F3); nothing above the daemon changes. F3b's keyboard power key
+  stays alongside it. It also makes QEMU's `system_powerdown` work (H0d
+  §7.2). **Acceptance:** on the NUC one press opens "Shut down now?"
+  (panel or greeter), as `power_key` does on FEMU;
 - the display's own power-off (F3 §6);
 - the doubled wheel event seen on FEMU (F5 §9.2).
 
@@ -165,6 +174,29 @@ catalogue entry (F0), or an installed app's (F8). Copy
 
 ## Epic H — Performance hardening and hardware
 
+**Hardware strategy (`documentation/h0d_appliance_live_image.md` §1):** Focus on
+Intel x86-64 rather than ARM SBCs. Raspberry Pi is deprioritized (Pi 4 skipped
+permanently for 4K @ 60 Hz limits; Pi 5 deferred as a later community port).
+Path: **H0d** (the appliance image, done as a very early alpha for trying
+Camellia on PCs people have, inside an emulator; ROADMAP.md) → **H0a/H0b/H0** (bare-metal Intel 11th Gen Tiger Lake
+reference hardware: NUC 11 first, then one Tier-1 11th Gen laptop) → modern
+Intel laptops (12th–14th Gen / Core Ultra: GuC, newer display PHYs, `iwlwifi`
+AX211/BE200, UCSI, SOF audio).
+
+- **H0u — Upstream the H0d fixes** *(backlog; send when convenient)*. Each
+  patch leaves `third_party_patches/` once a release Camellia moves to
+  carries it. Fuchsia changes go through Gerrit under the author's CLA:
+  1. `intel-hda-qemu-codec.patch` (one line): first check Fuchsia `main`
+     has not fixed it; the bug is the DML rename leaving the `intel_hda`
+     bundle and the `driver_symbols` allowlist on the old manifest name
+     (H0d §6).
+  2. `goldfish-display-vsync.patch` (with `VsyncSchedule` tests): rebase
+     onto `main`, send to the display team with the 29.5 -> 59.0 fps
+     measurement (H0d §5.1).
+  3. gfxstream (Android's gfxstream/AEMU, not Fuchsia): keep the host
+     memory's caching on the address-space path and check host-pointer
+     imports against `vkGetMemoryHostPointerPropertiesEXT` (H0d §4.6). The
+     host layer works without it, so no rush.
 - **H0a — NUC bring-up.** The standalone build and flash recipe are ready
   (`documentation/h0a_nuc_bringup.md`, README section 10); the device run is next.
   **Acceptance:** `camellia_session` + two apps at 4K on the NUC;
@@ -347,9 +379,10 @@ test repository) is `camellia_store/README.md`, "Publishing".
 
 ## Recommended sequencing
 
-1. **H0a now**, then **H0** on the NUC; **H6** locks in the baseline. H0's
-   Scenic and 4K numbers decide W6 (ROADMAP_LIBCOSMIC.md: optional VIM3
-   leg W6v, a one-week spike W6a, then the Intel driver W6).
+1. **H0a now** (Intel NUC 11 bring-up; the H0d appliance is done as an alpha),
+   then **H0** on the NUC; **H6** locks in the baseline. H0's Scenic and 4K
+   numbers decide W6 (ROADMAP_LIBCOSMIC.md: optional VIM3 leg W6v, a one-week
+   spike W6a, then the Intel driver W6).
 2. **Shell fleet:** complete but F4b, which follows H0a.
 3. **i18n:** G8 with ROADMAP_LIBCOSMIC.md N0-N3.
 4. **Platform services:** P0d and P0c (release config, publishing) before

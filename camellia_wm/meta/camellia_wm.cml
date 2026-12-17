@@ -97,6 +97,13 @@
             availability: "optional",
         },
         {
+            // F3b: the power key (`fuchsia.input.Key.POWER`), counted by the
+            // accounts daemon as a power button press. Weak in the session
+            // like `Session`; optional for test realms.
+            protocol: "camellia.accounts.PowerKey",
+            availability: "optional",
+        },
+        {
             // F3: the screen off when idle (`screen_power.rs`). Optional:
             // without it the window manager's own black fill stands in.
             protocol: "fuchsia.ui.display.singleton.DisplayPower",

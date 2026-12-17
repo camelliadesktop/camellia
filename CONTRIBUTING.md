@@ -1,6 +1,6 @@
 # Contributing to Camellia
 
-Thank you for your interest. Camellia is pre-alpha: expect rough edges and
+Thank you for your interest. Camellia is alpha software: expect rough edges and
 changing interfaces, and talk to us in an issue before starting anything
 large.
 

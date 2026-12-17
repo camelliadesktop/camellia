@@ -1,0 +1,298 @@
+diff --git a/src/graphics/display/drivers/goldfish-display/BUILD.gn b/src/graphics/display/drivers/goldfish-display/BUILD.gn
+index 3677f8d3084..35a48457e3a 100644
+--- a/src/graphics/display/drivers/goldfish-display/BUILD.gn
++++ b/src/graphics/display/drivers/goldfish-display/BUILD.gn
+@@ -54,6 +54,8 @@ source_set("common") {
+     "display-engine.h",
+     "render_control.cc",
+     "render_control.h",
++    "vsync-schedule.cc",
++    "vsync-schedule.h",
+   ]
+   public_deps = [
+     "//sdk/fidl/fuchsia.hardware.display.engine:fuchsia.hardware.display.engine_cpp",
+@@ -85,7 +87,10 @@ source_set("common") {
+ }
+ 
+ test("goldfish-unittests") {
+-  sources = [ "display-engine-test.cc" ]
++  sources = [
++    "display-engine-test.cc",
++    "vsync-schedule-test.cc",
++  ]
+ 
+   deps = [
+     ":common",
+diff --git a/src/graphics/display/drivers/goldfish-display/display-engine.cc b/src/graphics/display/drivers/goldfish-display/display-engine.cc
+index d45c5ada460..4b1a526e642 100644
+--- a/src/graphics/display/drivers/goldfish-display/display-engine.cc
++++ b/src/graphics/display/drivers/goldfish-display/display-engine.cc
+@@ -460,6 +460,9 @@ zx_status_t DisplayEngine::PresentPrimaryDisplayConfig(const DisplayConfig& disp
+         }
+         primary_display_device_.latest_config_stamp =
+             std::max(primary_display_device_.latest_config_stamp, pending_config_stamp);
++        if (std::optional<zx::time_monotonic> due = vsync_schedule_.OnShown(pending_config_stamp)) {
++          ReportVsync(*due);
++        }
+       });
+ 
+   // Update host-writeable display buffers before presenting.
+@@ -691,23 +694,39 @@ zx_status_t DisplayEngine::SetupPrimaryDisplay() {
+   return ZX_OK;
+ }
+ 
++void DisplayEngine::ReportVsync(zx::time_monotonic timestamp) {
++  fbl::AutoLock lock(&flush_lock_);
++  if (primary_display_device_.latest_config_stamp != display::kInvalidDriverConfigStamp) {
++    engine_events_->OnDisplayVsync(kPrimaryDisplayId, timestamp,
++                                   primary_display_device_.latest_config_stamp);
++  }
++}
++
+ void DisplayEngine::FlushPrimaryDisplay(async_dispatcher_t* dispatcher) {
+   zx::duration period = zx::sec(1) / primary_display_device_.refresh_rate_hz;
+   zx::time_monotonic expected_next_flush = primary_display_device_.expected_next_flush + period;
+ 
+-  if (primary_display_device_.incoming_config.has_value()) {
++  const zx::time_monotonic vsync_time = async::Now(dispatcher);
++
++  // Post the newest configuration if it changed; the host keeps showing the
++  // last one posted.
++  std::optional<display::DriverConfigStamp> posted;
++  if (primary_display_device_.incoming_config.has_value() &&
++      primary_display_device_.incoming_config->config_stamp !=
++          primary_display_device_.posted_config_stamp) {
++    const size_t waits_before = primary_display_device_.pending_config_waits.size();
+     zx_status_t status = PresentPrimaryDisplayConfig(*primary_display_device_.incoming_config);
+     ZX_DEBUG_ASSERT(status == ZX_OK || status == ZX_ERR_SHOULD_WAIT);
++    if (status == ZX_OK && primary_display_device_.pending_config_waits.size() > waits_before) {
++      posted = primary_display_device_.incoming_config->config_stamp;
++      primary_display_device_.posted_config_stamp = *posted;
++    }
+   }
+ 
+-  {
+-    fbl::AutoLock lock(&flush_lock_);
+-
+-    if (primary_display_device_.latest_config_stamp != display::kInvalidDriverConfigStamp) {
+-      zx::time_monotonic now = async::Now(dispatcher);
+-      engine_events_->OnDisplayVsync(kPrimaryDisplayId, now,
+-                                     primary_display_device_.latest_config_stamp);
+-    }
++  // A tick that posted reports its vsync when the host has shown the frame
++  // (the sync event handler in PresentPrimaryDisplayConfig()).
++  for (zx::time_monotonic timestamp : vsync_schedule_.OnTick(vsync_time, posted)) {
++    ReportVsync(timestamp);
+   }
+ 
+   // If we've already passed the |expected_next_flush| deadline, skip the
+diff --git a/src/graphics/display/drivers/goldfish-display/display-engine.h b/src/graphics/display/drivers/goldfish-display/display-engine.h
+index b6c0afbf4c3..23158a30dfb 100644
+--- a/src/graphics/display/drivers/goldfish-display/display-engine.h
++++ b/src/graphics/display/drivers/goldfish-display/display-engine.h
+@@ -22,6 +22,7 @@
+ #include <fbl/mutex.h>
+ 
+ #include "src/graphics/display/drivers/goldfish-display/render_control.h"
++#include "src/graphics/display/drivers/goldfish-display/vsync-schedule.h"
+ #include "src/graphics/display/lib/api-protocols/cpp/display-engine-events-interface.h"
+ #include "src/graphics/display/lib/api-protocols/cpp/display-engine-interface.h"
+ #include "src/graphics/display/lib/api-types/cpp/color-conversion.h"
+@@ -133,6 +134,10 @@ class DisplayEngine final : public display::DisplayEngineInterface {
+     // The next display config to be posted through renderControl protocol.
+     std::optional<DisplayConfig> incoming_config = std::nullopt;
+ 
++    // The stamp of the config last posted, so that an unchanged config is not
++    // posted again on every vsync.
++    display::DriverConfigStamp posted_config_stamp = display::kInvalidDriverConfigStamp;
++
+     // Queues the async wait of goldfish sync device for each frame that is
+     // posted (rendered) but hasn't finished rendering.
+     //
+@@ -153,6 +158,12 @@ class DisplayEngine final : public display::DisplayEngineInterface {
+   zx_status_t PresentPrimaryDisplayConfig(const DisplayConfig& display_config);
+   void FlushPrimaryDisplay(async_dispatcher_t* dispatcher);
+ 
++  // Reports a vsync at `timestamp` with the latest config the host has shown.
++  void ReportVsync(zx::time_monotonic timestamp);
++
++  // When each vsync is reported; used on the display event dispatcher.
++  VsyncSchedule vsync_schedule_;
++
+   fbl::Mutex lock_;
+   fidl::WireSyncClient<fuchsia_hardware_goldfish::ControlDevice> control_ TA_GUARDED(lock_);
+   fidl::WireSyncClient<fuchsia_hardware_goldfish_pipe::Bus> pipe_bus_ TA_GUARDED(lock_);
+diff --git a/src/graphics/display/drivers/goldfish-display/vsync-schedule-test.cc b/src/graphics/display/drivers/goldfish-display/vsync-schedule-test.cc
+new file mode 100644
+index 00000000000..ae6c0d44f8e
+--- /dev/null
++++ b/src/graphics/display/drivers/goldfish-display/vsync-schedule-test.cc
+@@ -0,0 +1,67 @@
++// Copyright 2026 The Fuchsia Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "src/graphics/display/drivers/goldfish-display/vsync-schedule.h"
++
++#include <gtest/gtest.h>
++
++namespace goldfish {
++namespace {
++
++using Times = std::vector<zx::time_monotonic>;
++
++constexpr zx::time_monotonic kTick1(16'666'667);
++constexpr zx::time_monotonic kTick2(33'333'333);
++constexpr zx::time_monotonic kTick3(50'000'000);
++constexpr display::DriverConfigStamp kStamp1(1);
++constexpr display::DriverConfigStamp kStamp2(2);
++
++TEST(VsyncScheduleTest, TickWithoutPostReportsAtOnce) {
++  VsyncSchedule schedule;
++  EXPECT_EQ(schedule.OnTick(kTick1, std::nullopt), Times{kTick1});
++  EXPECT_FALSE(schedule.has_deferred());
++}
++
++TEST(VsyncScheduleTest, PostedTickReportsWhenShownWithItsOwnTimestamp) {
++  VsyncSchedule schedule;
++  EXPECT_EQ(schedule.OnTick(kTick1, kStamp1), Times{});
++  EXPECT_TRUE(schedule.has_deferred());
++  EXPECT_EQ(schedule.OnShown(kStamp1), kTick1);
++  EXPECT_FALSE(schedule.has_deferred());
++  // The next tick posts nothing and reports only itself.
++  EXPECT_EQ(schedule.OnTick(kTick2, std::nullopt), Times{kTick2});
++}
++
++TEST(VsyncScheduleTest, LateHostReportsTheDeferredVsyncAtTheNextTick) {
++  VsyncSchedule schedule;
++  EXPECT_EQ(schedule.OnTick(kTick1, kStamp1), Times{});
++  // Not shown by the next tick, which posts a new frame: the first vsync is
++  // reported now (with what is on screen) and the second is deferred.
++  EXPECT_EQ(schedule.OnTick(kTick2, kStamp2), Times{kTick1});
++  // The late event for the first frame does not report the second tick.
++  EXPECT_EQ(schedule.OnShown(kStamp1), std::nullopt);
++  EXPECT_EQ(schedule.OnShown(kStamp2), kTick2);
++}
++
++TEST(VsyncScheduleTest, LateHostWithNothingNewReportsBothTicksInOrder) {
++  VsyncSchedule schedule;
++  EXPECT_EQ(schedule.OnTick(kTick1, kStamp1), Times{});
++  EXPECT_EQ(schedule.OnTick(kTick2, std::nullopt), (Times{kTick1, kTick2}));
++  EXPECT_EQ(schedule.OnShown(kStamp1), std::nullopt);
++  EXPECT_EQ(schedule.OnTick(kTick3, std::nullopt), Times{kTick3});
++}
++
++TEST(VsyncScheduleTest, ALaterStampCoversAnEarlierPost) {
++  VsyncSchedule schedule;
++  EXPECT_EQ(schedule.OnTick(kTick1, kStamp1), Times{});
++  EXPECT_EQ(schedule.OnShown(kStamp2), kTick1);
++}
++
++TEST(VsyncScheduleTest, ShownWithNothingDeferredReportsNothing) {
++  VsyncSchedule schedule;
++  EXPECT_EQ(schedule.OnShown(kStamp1), std::nullopt);
++}
++
++}  // namespace
++}  // namespace goldfish
+diff --git a/src/graphics/display/drivers/goldfish-display/vsync-schedule.cc b/src/graphics/display/drivers/goldfish-display/vsync-schedule.cc
+new file mode 100644
+index 00000000000..8b8ce2cfc7f
+--- /dev/null
++++ b/src/graphics/display/drivers/goldfish-display/vsync-schedule.cc
+@@ -0,0 +1,34 @@
++// Copyright 2026 The Fuchsia Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "src/graphics/display/drivers/goldfish-display/vsync-schedule.h"
++
++namespace goldfish {
++
++std::vector<zx::time_monotonic> VsyncSchedule::OnTick(
++    zx::time_monotonic timestamp, std::optional<display::DriverConfigStamp> posted) {
++  std::vector<zx::time_monotonic> due;
++  if (deferred_.has_value()) {
++    // The host did not show the previous tick's frame in time.
++    due.push_back(deferred_->timestamp);
++    deferred_.reset();
++  }
++  if (posted.has_value()) {
++    deferred_ = Deferred{.timestamp = timestamp, .stamp = *posted};
++  } else {
++    due.push_back(timestamp);
++  }
++  return due;
++}
++
++std::optional<zx::time_monotonic> VsyncSchedule::OnShown(display::DriverConfigStamp stamp) {
++  if (!deferred_.has_value() || stamp < deferred_->stamp) {
++    return std::nullopt;
++  }
++  zx::time_monotonic timestamp = deferred_->timestamp;
++  deferred_.reset();
++  return timestamp;
++}
++
++}  // namespace goldfish
+diff --git a/src/graphics/display/drivers/goldfish-display/vsync-schedule.h b/src/graphics/display/drivers/goldfish-display/vsync-schedule.h
+new file mode 100644
+index 00000000000..445c8d75169
+--- /dev/null
++++ b/src/graphics/display/drivers/goldfish-display/vsync-schedule.h
+@@ -0,0 +1,55 @@
++// Copyright 2026 The Fuchsia Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef SRC_GRAPHICS_DISPLAY_DRIVERS_GOLDFISH_DISPLAY_VSYNC_SCHEDULE_H_
++#define SRC_GRAPHICS_DISPLAY_DRIVERS_GOLDFISH_DISPLAY_VSYNC_SCHEDULE_H_
++
++#include <lib/zx/time.h>
++
++#include <optional>
++#include <vector>
++
++#include "src/graphics/display/lib/api-types/cpp/driver-config-stamp.h"
++
++namespace goldfish {
++
++// Decides when the driver reports each vsync, so that a vsync carries the
++// configuration the host shows from that vsync on, as a display reports the
++// configuration it latched at that vsync.
++//
++// At each vsync tick the driver posts the newest configuration to the host if
++// it changed, and the host signals a sync event once it has shown it, about a
++// millisecond later. A tick that posted defers its vsync until that event and
++// reports it then, with the tick's own timestamp; a tick that posted nothing
++// reports at once. If the host has not signalled by the next tick, that tick
++// reports the deferred vsync first, with what is on screen, so vsyncs never
++// stop, stay on the tick grid, and never come two to a period.
++//
++// Not thread-safe; the driver uses it from its display event dispatcher.
++class VsyncSchedule {
++ public:
++  // A vsync tick at `timestamp`. `posted` is the stamp of the configuration
++  // posted to the host at this tick, if any. Returns the timestamps of the
++  // vsyncs to report now, oldest first.
++  std::vector<zx::time_monotonic> OnTick(zx::time_monotonic timestamp,
++                                         std::optional<display::DriverConfigStamp> posted);
++
++  // The host has shown the configuration with `stamp`, and so every
++  // configuration posted before it. Returns the deferred vsync's timestamp if
++  // it is now due.
++  std::optional<zx::time_monotonic> OnShown(display::DriverConfigStamp stamp);
++
++  bool has_deferred() const { return deferred_.has_value(); }
++
++ private:
++  struct Deferred {
++    zx::time_monotonic timestamp;
++    display::DriverConfigStamp stamp;
++  };
++  std::optional<Deferred> deferred_;
++};
++
++}  // namespace goldfish
++
++#endif  // SRC_GRAPHICS_DISPLAY_DRIVERS_GOLDFISH_DISPLAY_VSYNC_SCHEDULE_H_

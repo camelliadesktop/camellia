@@ -3,7 +3,7 @@
 **Licence: GPL-3.0-only.** This package links the cosmic-files fork
 (`third_party_patches/forks/cosmic_files`, GPL-3.0), so the `camellia_files`
 binary and package are GPL-3.0. It is an isolated component: everything else
-talks to it over FIDL and keeps its own licence (SHELL_ARCHITECTURE.md §7d,
+talks to it over FIDL and keeps its own licence (SHELL_ARCHITECTURE.md §8,
 `documentation/s3_file_chooser.md` §5). Distributing a binary of it means
 offering this source and the fork's.
 

@@ -1,0 +1,17 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# H0d B3: camellia-data, which holds the live Fuchsia disk (decision 8).
+[Unit]
+Description=Camellia's data partition
+After=systemd-repart.service
+
+[Mount]
+What=/dev/disk/by-partlabel/camellia-data
+Where=/var/lib/camellia
+Type=ext4
+Options=noatime
+
+[Install]
+WantedBy=local-fs.target

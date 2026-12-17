@@ -4,7 +4,7 @@
 (`third_party_patches/forks/cosmic_edit`, GPL-3.0) linked with the
 cosmic-files fork, so the `camellia_edit` binary and package are GPL-3.0.
 Everything else talks to it over FIDL and keeps its own licence
-(SHELL_ARCHITECTURE.md §7d). Distributing a binary of it means offering this
+(SHELL_ARCHITECTURE.md §8). Distributing a binary of it means offering this
 source and the forks'.
 
 ## What it is

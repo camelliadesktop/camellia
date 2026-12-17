@@ -1,0 +1,14 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# H0d (documentation/h0d_appliance_live_image.md section 7.2, decision 3): the
+# kernel, Mesa and the firmware from trixie-backports, nothing else.
+# AEMU maps the host GPU's memory into the guest (GLDirectMem); KVM
+# before Linux 6.13 refuses those pages ("kvm run failed Bad address" on
+# the guest's first Vulkan client), and trixie's kernel is 6.12. The
+# backports kernel is Debian's signed build (linux-signed-amd64), so
+# Secure Boot stays on; Mesa and the firmware follow it.
+Package: src:linux src:linux-signed-amd64 src:linux-base src:mesa src:firmware-nonfree
+Pin: release n=trixie-backports
+Pin-Priority: 990

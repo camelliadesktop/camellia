@@ -1,0 +1,16 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# H0d B4: this stick's ssh host keys, made on its first Developer mode boot
+# (a no-op once they exist; the root partition keeps them).
+[Unit]
+Description=Camellia: this stick's ssh host keys
+ConditionKernelCommandLine=camellia.mode=developer
+# Not in a distributable image (build_appliance.py --distributable).
+ConditionPathExists=/usr/lib/camellia/developer-image
+Before=ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ssh-keygen -A

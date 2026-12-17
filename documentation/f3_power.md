@@ -128,6 +128,48 @@ only `statecontrol.Admin` holder, F7) and always runs.
   child, restarted with the session); a long press, which PC firmware
   turns into a forced power-off, always works.
 
+### 5.1 F3b: the power key (2026-12-13)
+
+On x64 the platform's button never fires: Fuchsia deleted the ACPI power
+button driver (`63c2b21a594`, December 2023), so critical-services has no
+HID `SystemPowerDown` device and `Monitor` never sends a press (H0d
+§7.2, decision 11). A keyboard's power key does arrive, as `fuchsia.input.Key.POWER`
+through the input pipeline to the window manager's `input3` interposer:
+the virtio keyboard maps the Linux power key to it, which is how the H0d
+appliance hands the host's power key to Camellia (QMP `input-send-event`
+with the qcode `help`, which AEMU delivers as the Linux power key; H0d
+§7.3), and a USB keyboard's power key may too.
+
+- **`camellia.accounts.PowerKey.Pressed()`**, served by the accounts
+  daemon and routed to the window manager alone: one more press, counted
+  and published on `Session.WatchPowerButton` exactly as a platform press
+  is. The daemon stays the one place a press becomes a question; the
+  panel, the greeter and the locked rule (nobody answers) are unchanged.
+  A protocol of its own, not a `Session` method, so the components that
+  hold `Session` (panel, greeter, store) cannot press it.
+- **The window manager** sends `Pressed` on the key's press, whatever the
+  curtain, and swallows both edges (`Handled`): no app sees the power key.
+  A press that wakes the screen only wakes it (§6's rule: the waking key
+  reaches nothing). Without the protocol (a test realm) the key is still
+  swallowed, and the miss logged.
+- Not done: the NUC's case button (firmware reports it through ACPI, which
+  F33 does not read); a long press of a real button stays the firmware's
+  forced power-off.
+
+Tests: a realm case in `camellia_accounts_tests` (a `PowerKey` press is
+published with the session's state, alongside the platform's), a WM
+unit test of the key's classification, and the golden scenario
+`power_key` (wm-ctl types `key Power`; `parse_key` learned `power`).
+
+Close-out (2026-12-13): `the_power_key_is_a_power_button_press`,
+`power_key_press_is_counted_and_every_edge_swallowed` and `power_key`
+pass. On FEMU with a window, QMP `input-send-event` number 245 (AEMU's
+numbering of the power key; its qcode `power` arrives as an empty report)
+opens the panel's "Shut down now?" while logged in (the WM: "F3b: the
+power key, counted as a power button press"; the daemon: "press 2 while
+Some(Active)") and the greeter's while logged out. Headless, QMP keys
+reach no virtio keyboard.
+
 ## 6. The screen off
 
 **The window manager** holds the idle timer already (`lock.idle_minutes`,
@@ -257,6 +299,12 @@ The NUC's Intel display driver is to be checked for `OFF` support (H0a).
 ### 9.4 Remaining
 
 - The power button by hand: on FEMU through the emulator console's power
-  event if it reaches critical-services, and on the NUC (H0a).
+  event if it reaches critical-services, and on the NUC (H0a). H0d §7.2
+  (2026-12-13): it cannot on x64. Fuchsia deleted the ACPI power button
+  driver (`63c2b21a594`, December 2023), so critical-services has no
+  `SystemPowerDown` device there; a power key reaches Camellia only as
+  `fuchsia.input.Key.POWER` from a keyboard, which the WM must hand to the
+  accounts daemon. The NUC's own button is then still unhandled unless its
+  firmware reports it as a key.
 - The display's own off on the NUC.
 - An inhibit: a fullscreen video holding the screen on.

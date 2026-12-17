@@ -1329,3 +1329,18 @@ fn huge_band_metrics_are_clamped_and_cannot_overflow() {
     let _ = h.update(&w, m, &crate::grabs::Grab::None, i32::MIN, i32::MAX);
     let _ = h.update(&w, m, &crate::grabs::Grab::None, 101, 101);
 }
+
+/// F3b: the power key's press is counted, its other edges only swallowed,
+/// and no other key is touched.
+#[test]
+fn power_key_press_is_counted_and_every_edge_swallowed() {
+    use crate::keyboard::power_key;
+    use fidl_fuchsia_input::Key;
+    use fidl_fuchsia_ui_input3::KeyEventType;
+    assert_eq!(power_key(Some(Key::Power), KeyEventType::Pressed), Some(true));
+    assert_eq!(power_key(Some(Key::Power), KeyEventType::Released), Some(false));
+    assert_eq!(power_key(Some(Key::Power), KeyEventType::Sync), Some(false));
+    assert_eq!(power_key(Some(Key::Power), KeyEventType::Cancel), Some(false));
+    assert_eq!(power_key(Some(Key::Escape), KeyEventType::Pressed), None);
+    assert_eq!(power_key(None, KeyEventType::Pressed), None);
+}

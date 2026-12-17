@@ -105,7 +105,7 @@ reaches an app only by declaration.
 picks `cpu`, `cpu+gpu` or `gpu` at compile time; Files, the Text Editor,
 Settings, the Store and the file chooser are cpu+gpu and use a **hardware**
 GPU when there is one (FEMU's SwiftShader and today's NUC lavapipe are
-skipped). **Design:** [`documentation/w0_w3a_wgpu_backend.md`](documentation/w0_w3a_wgpu_backend.md).
+skipped; FEMU on an Intel host's GPU, H0d, is used). **Design:** [`documentation/w0_w3a_wgpu_backend.md`](documentation/w0_w3a_wgpu_backend.md).
 
 ### Open: the NUC
 

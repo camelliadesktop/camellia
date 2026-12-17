@@ -161,6 +161,8 @@ pub fn parse_key(s: &str, mod_key: Key) -> Option<Key> {
         "F10" => Key::F10,
         "F11" => Key::F11,
         "F12" => Key::F12,
+        // F3b: the power key, the power button's stand-in on x64.
+        "POWER" => Key::Power,
         "0" => Key::Key0,
         "1" => Key::Key1,
         "2" => Key::Key2,
@@ -742,6 +744,7 @@ mod tests {
             ("f12", Key::F12),
             ("grave", Key::GraveAccent),
             ("enter", Key::Enter),
+            ("power", Key::Power),
         ] {
             assert_eq!(parse_key(name, MOD), Some(key), "{name}");
         }

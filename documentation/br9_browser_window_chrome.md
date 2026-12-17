@@ -78,6 +78,15 @@ The browser is a libcosmic app in the ordinary way:
    `shell::set_child_viewport_backdrop` (and `_for(koid, ..)`;
    worker-serialized, as BR8's placement; a colour asked for before the
    embed is kept for it).
+   **Amended (2026-12-14):** once the first page commits, the backdrop is
+   white in either theme (`engine::PAGE_BACKDROP`). WebEngine leaves
+   transparent what a page paints no background for, so a site without
+   one and without a dark mode (bbc.com/news) drew its default black text
+   on the dark window colour. The theme's colour now covers only the
+   frames before the first page, which is what the flash needed; a site
+   with a dark mode paints its own background. Left open: a page that
+   declares `color-scheme: dark` with no background gets white text on
+   white (Chrome paints it a dark canvas).
 6. **The home page** sets every colour for both schemes (background, text,
    cards, borders, accent; WCAG AA): WebEngine keeps a white canvas under
    `color-scheme: dark` while the default text turns white.

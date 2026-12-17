@@ -79,6 +79,20 @@ HOST_TESTS = [
     os.path.join(HERE, "..", "tools", "test_gen_render_variants.py"),
     # DEBT6: format.py's file selection.
     os.path.join(HERE, "..", "tools", "test_format.py"),
+    # H0d B1: the appliance builder's version, commands and boot verdict.
+    os.path.join(HERE, "..", "appliance", "test_build_appliance.py"),
+    # H0d B1-B6: the appliance's QEMU tests (boot and session verdicts).
+    os.path.join(HERE, "..", "appliance", "test_vm_tests.py"),
+    # H0d B2: the appliance launcher's GPU, size, power key and command.
+    os.path.join(HERE, "..", "appliance", "test_camellia_launch.py"),
+    # H0d B3: the appliance's camellia-data plan (keep, copy, too small).
+    os.path.join(HERE, "..", "appliance", "test_camellia_data.py"),
+    # H0d B5: the appliance's network prompt (online, ask, no card).
+    os.path.join(HERE, "..", "appliance", "test_camellia_network.py"),
+    # H0d §4.4: the host Vulkan layer's memory-type rewrite (needs gcc).
+    os.path.join(
+        HERE, "..", "tools", "aemu_host_layer", "test_aemu_host_layer.py"
+    ),
 ]
 
 # DEBT6: every Camellia source in Fuchsia's style (STYLE.md).

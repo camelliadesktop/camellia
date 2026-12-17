@@ -1,0 +1,9 @@
+#!/bin/sh
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# H0d B2: the X session. The host blanks nothing: Camellia turns the screen
+# off itself (F3).
+xset s off s noblank -dpms
+exec systemd-cat -t camellia-launch /usr/bin/camellia-appliance-launch

@@ -1,0 +1,41 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# The appliance's builder (H0d B1): mkosi and what it drives, plus QEMU and
+# Debian's OVMF for the Secure Boot boot test, and gcc for the host Vulkan
+# layer (B2), built against the image's own glibc. build_appliance.py builds
+# and runs it, tagged by this file's hash; nothing here is installed on the
+# host.
+#
+# mkosi is pinned: build_appliance.py's boot menu is made from the grub.cfg
+# it writes and its options are this version's, so moving to another is a
+# deliberate change, tested by --session-test.
+
+FROM docker.io/library/debian:trixie-slim
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        apt \
+        bubblewrap \
+        ca-certificates \
+        cpio \
+        debian-archive-keyring \
+        dosfstools \
+        dpkg \
+        e2fsprogs \
+        gcc \
+        kmod \
+        libc6-dev \
+        "mkosi=25.3-*" \
+        mtools \
+        ovmf \
+        python3 \
+        qemu-system-x86 \
+        qemu-utils \
+        systemd \
+        systemd-repart \
+        udev \
+        zstd \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkosi --version | grep -qx "mkosi 25.3"
