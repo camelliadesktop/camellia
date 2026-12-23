@@ -10,6 +10,79 @@
     id: "org.camelliadesktop.Browser",
     name: "Demo: Camellia Browser",
     summary: "A small demo web browser",
+    // N3: drafts (camellia_l10n/README.md); what is left out is English.
+    translations: {
+        "de": (
+            summary: "Ein kleiner Demo-Webbrowser",
+            reasons: {
+                "network": "Webseiten aus dem Internet laden",
+                "web.content": "Den Code der geöffneten Webseiten ausführen",
+            },
+        ),
+        "el": (
+            summary: "Ένας μικρός δοκιμαστικός περιηγητής ιστού",
+            reasons: {
+                "network": "Φόρτωση ιστοσελίδων από το διαδίκτυο",
+                "web.content": "Εκτέλεση του κώδικα των ιστοσελίδων που ανοίγετε",
+            },
+        ),
+        "es": (
+            summary: "Un pequeño navegador web de demostración",
+            reasons: {
+                "network": "Cargar páginas web de internet",
+                "web.content": "Ejecutar el código de las páginas web que abras",
+            },
+        ),
+        "fr": (
+            summary: "Un petit navigateur web de démonstration",
+            reasons: {
+                "network": "Charger des pages web depuis Internet",
+                "web.content": "Exécuter le code des pages web que vous ouvrez",
+            },
+        ),
+        "it": (
+            summary: "Un piccolo browser web dimostrativo",
+            reasons: {
+                "network": "Caricare pagine web da Internet",
+                "web.content": "Eseguire il codice delle pagine web che apri",
+            },
+        ),
+        "nl": (
+            summary: "Een kleine webbrowser als demo",
+            reasons: {
+                "network": "Webpagina’s van internet laden",
+                "web.content": "De code van de webpagina’s die u opent uitvoeren",
+            },
+        ),
+        "pl": (
+            summary: "Mała demonstracyjna przeglądarka internetowa",
+            reasons: {
+                "network": "Wczytywanie stron internetowych",
+                "web.content": "Uruchamianie kodu otwieranych stron",
+            },
+        ),
+        "pt": (
+            summary: "Um pequeno navegador web de demonstração",
+            reasons: {
+                "network": "Carregar páginas web da Internet",
+                "web.content": "Executar o código das páginas web que abrir",
+            },
+        ),
+        "ro": (
+            summary: "Un mic browser web demonstrativ",
+            reasons: {
+                "network": "Încărcarea paginilor web de pe internet",
+                "web.content": "Rularea codului paginilor web pe care le deschideți",
+            },
+        ),
+        "sv": (
+            summary: "En liten webbläsare som demo",
+            reasons: {
+                "network": "Läsa in webbsidor från internet",
+                "web.content": "Köra koden på webbsidorna du öppnar",
+            },
+        ),
+    },
     version: "0.1.0",
     component: "meta/camellia_browser.cm",
     icon: (file: "data/icon.svg", fallback: "web-browser"),

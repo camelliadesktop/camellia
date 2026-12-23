@@ -1,0 +1,31 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_test.gni")
+
+# DEBT19: the Zircon-port backend of the `polling` fork
+# (//third_party/rust_crates/forks/polling-3.11.0/src/fuchsia.rs), through
+# polling's public API and through compio (cosmic-files' runtime), on device.
+# DEBT10: compio-runtime's current-runtime slot (src/current_runtime.rs).
+rustc_test("camellia_polling_test") {
+  edition = "2024"
+  source_root = "src/main.rs"
+  sources = [
+    "src/current_runtime.rs",
+    "src/main.rs",
+  ]
+  deps = [
+    "//sdk/rust/zx",
+    "//src/lib/fuchsia-runtime",
+    "//third_party/rust_crates:compio",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:libc",
+    "//third_party/rust_crates:polling",
+  ]
+}
+
+fuchsia_unittest_package("camellia_polling_tests") {
+  deps = [ ":camellia_polling_test" ]
+}

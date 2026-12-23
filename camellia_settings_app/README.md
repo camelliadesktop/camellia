@@ -46,6 +46,14 @@ mode*, *Window management*, *Workspaces* with generic `1–9` workspace rows,
 and *System & launcher*). Chords are composed from modifier toggles and a key;
 duplicate conflicts within active modes are flagged.
 
+**Region & Language** (G8b) -- the account's languages in order (the first
+also sets the formats), and the login screen's language (administrators).
+
+**Date & Time** (G8b) -- the time zone (administrators) and the 24-hour clock.
+Languages and zones are picked in a searchable drawer (`src/chooser.rs`).
+
+Every page is translated (`i18n/`, `camellia_l10n/README.md`).
+
 **Accounts** -- user accounts, passphrases, recovery keys, and admin actions.
 
 **Apps** -- installed applications, default file-type associations, and

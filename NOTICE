@@ -51,11 +51,12 @@ The Camellia font collection (camellia_font_server)
 `camellia_font_server` (ROADMAP_WM K4a) packages the platform's prebuilt font
 tree -- Roboto, Noto, Arimo/Tinos/Cousine and Material Icons (K8 dropped
 the Droid, demo and older CJK fonts), each under the licence in its
-directory of //prebuilt/third_party/fonts/ -- unmodified, plus twenty-six vendored
+directory of //prebuilt/third_party/fonts/ -- unmodified, plus thirty vendored
 Noto files the prebuilt tree lacks, at
 //src/camellia/camellia_font_server/fonts/:
 NotoSans-*.ttf (K6c: all eighteen weights and italics) and
-NotoSans{Lao,Khmer,Myanmar,Sinhala}-{Regular,Bold}.ttf (unhinted TTF).
+NotoSans{Lao,Khmer,Myanmar,Sinhala,Gurmukhi,OlChiki}-{Regular,Bold}.ttf
+(unhinted TTF).
 
   Source:    https://github.com/notofonts (notofonts.github.io/fonts/*/unhinted/ttf)
              -- checksums in camellia_font_server/fonts/SHA256SUMS

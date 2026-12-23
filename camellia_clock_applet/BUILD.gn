@@ -14,15 +14,33 @@ rustc_binary("camellia_clock_applet_bin") {
     "src/main.rs",
     "src/time_source.rs",
   ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_clock_applet.ftl",
+    "i18n/el/camellia_clock_applet.ftl",
+    "i18n/en/camellia_clock_applet.ftl",
+    "i18n/es/camellia_clock_applet.ftl",
+    "i18n/fr/camellia_clock_applet.ftl",
+    "i18n/it/camellia_clock_applet.ftl",
+    "i18n/nl/camellia_clock_applet.ftl",
+    "i18n/pl/camellia_clock_applet.ftl",
+    "i18n/pt/camellia_clock_applet.ftl",
+    "i18n/ro/camellia_clock_applet.ftl",
+    "i18n/sv/camellia_clock_applet.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_clock_applet",
+  ]
   deps = [
-    "//sdk/fidl/fuchsia.intl:fuchsia.intl_rust",
+    "//src/camellia/camellia_l10n",
     "//src/camellia/camellia_session_client",
     "//src/camellia/winit_fuchsia_runtime",
+    "//src/lib/diagnostics/inspect/rust",
     "//src/lib/fuchsia",
-    "//src/lib/fuchsia-async",
-    "//src/lib/fuchsia-component",
     "//third_party/rust_crates:anyhow",
-    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:jiff",
     "//third_party/rust_crates:libcosmic",
     "//third_party/rust_crates:log",
   ]

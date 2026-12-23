@@ -104,6 +104,7 @@ mod tests {
             [
                 "org.camelliadesktop.Edit",
                 "org.camelliadesktop.Store",
+                "org.camelliadesktop.SystemMonitor",
                 "org.camelliadesktop.Settings"
             ]
         );
@@ -111,5 +112,29 @@ mod tests {
         // And the settings store takes it as its defaults.
         let mut store = crate::store::Store::new(SYSTEM);
         assert_eq!(store.set_defaults(&defaults(SYSTEM, &[])), Ok(true));
+    }
+
+    /// The library passes through the settings store untyped: what it serves
+    /// must read back as what was composed, map fields included (N3: `names`
+    /// written as a struct left the dock and the launcher with no apps).
+    #[test]
+    fn the_served_library_reads_back_as_composed() {
+        let files = PackagedApp {
+            package: "camellia_files".into(),
+            url: "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm".into(),
+            icon_file: "org.camelliadesktop.Files.svg".into(),
+            metadata: camellia_apps::metadata::parse_metadata(include_str!(
+                "../../camellia_files/app.ron"
+            ))
+            .unwrap(),
+        };
+        let composed = defaults(SYSTEM, &[files]);
+        let mut store = crate::store::Store::new(SYSTEM);
+        assert_eq!(store.set_defaults(&composed), Ok(true));
+        // With the warnings: the favourites this test does not package.
+        let served = camellia_apps::parse(&store.effective());
+        assert_eq!(served, camellia_apps::parse(&composed));
+        let (served, _) = served;
+        assert!(served.apps.iter().all(|a| a.names.contains_key("el")));
     }
 }

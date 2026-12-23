@@ -5,6 +5,7 @@
 //! Settings > Fonts: live typography preview card, interface & monospace font
 //! selection, text rendering style, installed fonts, and starred/all library.
 
+use camellia_l10n::fl;
 use cosmic::Element;
 use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{button, column, container, dropdown, row, settings, text, toggler};
@@ -33,11 +34,13 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let preview = container(
         column::with_capacity(3)
             .spacing(spacing.space_xs)
-            .push(text::title3("The quick brown fox jumps over the lazy dog."))
-            .push(text::caption(format!(
-                "Interface: {ui_family} ({})  ·  Monospace: {mono_family} ({})",
-                crate::fonts::weight_name(ui_weight),
-                crate::fonts::weight_name(mono_weight),
+            .push(text::title3(fl!("font-sample")))
+            .push(text::caption(fl!(
+                "fonts-in-use",
+                interface = ui_family,
+                interfaceWeight = crate::fonts::weight_name(ui_weight),
+                monospace = mono_family,
+                monospaceWeight = crate::fonts::weight_name(mono_weight)
             )))
             .push(text::monotext("fn main() { println!(\"Hello, Camellia 0123456789\"); }")),
     )
@@ -47,22 +50,25 @@ pub fn view(app: &App) -> Element<'_, Message> {
     col = col.push(preview);
 
     // Typography pickers.
-    let mut choose = settings::section().title("Typography");
+    let mut choose = settings::section().title(fl!("typography"));
     for mono in [false, true] {
         let current = if mono { fonts.monospace.as_ref() } else { fonts.interface.as_ref() };
         let options = app.font_options(mono);
-        let mut shown =
-            vec![if mono { "Default (JetBrains Mono)".to_string() } else { "Default".to_string() }];
+        let mut shown = vec![if mono {
+            fl!("default-named-font", font = "JetBrains Mono")
+        } else {
+            fl!("default-font")
+        }];
         shown.extend(options.iter().map(|f| f.name.clone()));
         let selected = match current {
             None => Some(0),
             Some(c) => options.iter().position(|f| f.name == c.family).map(|i| i + 1),
         };
-        let label = if mono { "Monospace font" } else { "Interface font" };
+        let label = if mono { fl!("monospace-font") } else { fl!("interface-font") };
         let description = if mono {
-            "Used in terminals, code editors, and fixed-width text."
+            fl!("monospace-font-description")
         } else {
-            "Used for window titles, menus, and apps. Default is IBM Plex Sans."
+            fl!("interface-font-description")
         };
         choose = choose.add(settings::item::builder(label).description(description).control(
             dropdown(shown, selected, move |index| {
@@ -76,11 +82,11 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 weights.iter().map(|&w| crate::fonts::weight_name(w)).collect();
             let selected = weights.iter().position(|&w| w == weight);
             choose = choose.add(
-                settings::item::builder("Weight")
+                settings::item::builder(fl!("weight"))
                     .description(if mono {
-                        "Weight for fixed-width text."
+                        fl!("monospace-weight-description")
                     } else {
-                        "Weight for interface text."
+                        fl!("interface-weight-description")
                     })
                     .control(dropdown(names, selected, move |index| {
                         Message::Fonts(FontsMsg::Weight { mono, index })
@@ -90,22 +96,19 @@ pub fn view(app: &App) -> Element<'_, Message> {
     }
     let hinting = fonts.hinting.unwrap_or(false);
     choose = choose.add(
-        settings::item::builder("Crisp text hinting")
-            .description(
-                "On aligns letters to the pixel grid (sharper, Windows style). Off keeps smooth, \
-                 natural letter shapes (macOS style).",
-            )
+        settings::item::builder(fl!("hinting"))
+            .description(fl!("hinting-description"))
             .control(toggler(hinting).on_toggle(|v| Message::Fonts(FontsMsg::Hinting(v)))),
     );
     col = col.push(choose);
 
     // Installed fonts (only shown when user-installed fonts exist).
     if !app.installed.is_empty() {
-        let mut installed = settings::section().title("Installed fonts");
+        let mut installed = settings::section().title(fl!("installed-fonts"));
         for (file, families) in &app.installed {
             installed = installed.add(
                 settings::item::builder(families.join(", ")).description(file.clone()).control(
-                    button::destructive("Remove")
+                    button::destructive(fl!("remove"))
                         .on_press(Message::Fonts(FontsMsg::Remove(file.clone()))),
                 ),
             );
@@ -115,12 +118,12 @@ pub fn view(app: &App) -> Element<'_, Message> {
 
     // Font library.
     if app.families.is_empty() {
-        col = col.push(text::body("Font library is unavailable."));
+        col = col.push(text::body(fl!("fonts-unavailable")));
     } else {
         let starred = app.starred();
         let (stars, rest) = crate::fonts::listing(&app.families, &starred, false);
-        let rest_title = if starred.is_empty() { "All fonts" } else { "More fonts" };
-        for (title, group) in [("Favorites", stars), (rest_title, rest)] {
+        let rest_title = if starred.is_empty() { fl!("all-fonts") } else { fl!("more-fonts") };
+        for (title, group) in [(fl!("favourites"), stars), (rest_title, rest)] {
             if group.is_empty() {
                 continue;
             }
@@ -134,7 +137,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
 
     col = col.push(
         row::with_capacity(1)
-            .push(button::standard("Reset fonts").on_press(Message::ResetPage(Page::Fonts))),
+            .push(button::standard(fl!("reset-fonts")).on_press(Message::ResetPage(Page::Fonts))),
     );
     col.into()
 }

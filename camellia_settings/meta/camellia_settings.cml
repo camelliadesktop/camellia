@@ -48,6 +48,13 @@
             availability: "optional",
         },
         {
+            // G8a: setui's language, region and time zone, written by this
+            // component alone (g8_n0_intl_design.md §13). Optional: a test
+            // realm without setui leaves the profile to the platform.
+            protocol: "fuchsia.settings.Intl",
+            availability: "optional",
+        },
+        {
             protocol: [
                 "camellia.accounts.SessionObserver",
                 "camellia.accounts.UserState",

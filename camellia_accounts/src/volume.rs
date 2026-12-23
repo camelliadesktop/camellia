@@ -21,10 +21,9 @@ use fuchsia_component::client::{
     connect_to_protocol_at_path,
 };
 
-/// Every account volume's name starts with this; nothing else is ever
-/// created, mounted or removed, so `blob`, `data` and `unencrypted` are out
-/// of reach.
-pub const PREFIX: &str = "camellia-user-";
+/// The account volumes' naming lives in `camellia_session_client`, shared
+/// with the System Monitor (M1), which reads the volumes in Fxfs's Inspect.
+pub use camellia_session_client::{VOLUME_PREFIX as PREFIX, volume_name};
 const VOLUMES_DIR: &str = "/volumes";
 const CRYPT_COLLECTION: &str = "crypt";
 const CRYPT_URL: &str = "#meta/fxfs-crypt.cm";
@@ -46,10 +45,6 @@ pub const SYSTEM_STATE: &[&str] = &["settings", "wm", "fonts", "clock", "store"]
 /// U6: a consumer's directory on the volume.
 pub fn system_state_dir(name: &str) -> String {
     format!("state/system/{name}")
-}
-
-pub fn volume_name(account_id: &str) -> String {
-    format!("{PREFIX}{account_id}")
 }
 
 /// An `fxfs-crypt` child holding one volume's keys.

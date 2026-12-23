@@ -15,6 +15,19 @@
     id: "org.camelliadesktop.Files",
     name: "Files",
     summary: "Browse and organise your files",
+    // N3: drafts (camellia_l10n/README.md); what is left out is English.
+    translations: {
+        "de": (name: "Dateien", summary: "Dateien durchsuchen und ordnen"),
+        "el": (name: "Αρχεία", summary: "Περιήγηση και οργάνωση των αρχείων σας"),
+        "es": (name: "Archivos", summary: "Explora y organiza tus archivos"),
+        "fr": (name: "Fichiers", summary: "Parcourir et organiser vos fichiers"),
+        "it": (name: "File", summary: "Esplora e organizza i tuoi file"),
+        "nl": (name: "Bestanden", summary: "Blader door uw bestanden en orden ze"),
+        "pl": (name: "Pliki", summary: "Przeglądanie i porządkowanie plików"),
+        "pt": (name: "Ficheiros", summary: "Explorar e organizar os seus ficheiros"),
+        "ro": (name: "Fișiere", summary: "Explorarea și organizarea fișierelor"),
+        "sv": (name: "Filer", summary: "Bläddra bland dina filer och ordna dem"),
+    },
     version: "0.1.0",
     component: "meta/camellia_files.cm",
     icon: (file: "data/icon.svg", fallback: "system-file-manager"),
@@ -26,7 +39,7 @@
     keywords: ["folders", "documents", "music", "pictures", "videos"],
     license: "GPL-3.0-only",
     content_rating: (oars: "1.1", ratings: {}),
-    languages: ["en"],
+    languages: ["en", "de", "el", "es", "fr", "it", "nl", "pl", "pt", "ro", "sv"],
     privacy: (collects: [], network: false),
     requires: (system: "0.1.0"),
     // W5: drawn with wgpu, falling back to tiny-skia; routes the Vulkan loader.

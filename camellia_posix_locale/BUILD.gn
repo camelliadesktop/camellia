@@ -1,0 +1,55 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+import("//build/rust/rustc_test.gni")
+import("//src/lib/intl/tz/zoneinfo_resource.gni")
+
+# N1: the POSIX locale environment (LANGUAGE, LC_*, TZ, TZDIR) a ported app
+# expects, set before `main` from fuchsia.intl.PropertyProvider
+# (documentation/g8_n0_intl_design.md §6). The client runtimes link it.
+rustc_library("camellia_posix_locale") {
+  edition = "2024"
+  sources = [ "src/lib.rs" ]
+  deps = [
+    "//sdk/fidl/fuchsia.intl:fuchsia.intl_rust",
+    "//sdk/rust/zx",
+    "//src/lib/fuchsia-component",
+  ]
+}
+
+# A binary of its own, linked the way an app is: that the constructor runs at
+# all depends on the linker keeping it out of an rlib.
+rustc_test("test_bin") {
+  name = "camellia_posix_locale_test"
+  edition = "2024"
+  source_root = "tests/environment.rs"
+  sources = [ "tests/environment.rs" ]
+  deps = [
+    ":camellia_posix_locale",
+    "//src/lib/fuchsia",
+    "//third_party/rust_crates:i18n-embed",
+    "//third_party/rust_crates:icu",
+    "//third_party/rust_crates:jiff",
+  ]
+}
+
+# zoneinfo-provider's files, for jiff without the session's route.
+zoneinfo_resource("zoneinfo") {
+  testonly = true
+}
+
+fuchsia_test_component("test_component") {
+  component_name = "camellia_posix_locale_tests"
+  manifest = "meta/camellia_posix_locale_tests.cml"
+  deps = [
+    ":test_bin",
+    ":zoneinfo",
+  ]
+}
+
+fuchsia_test_package("camellia_posix_locale_tests") {
+  test_components = [ ":test_component" ]
+}

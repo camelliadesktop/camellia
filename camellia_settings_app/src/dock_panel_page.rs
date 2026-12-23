@@ -5,6 +5,7 @@
 //! Settings > Dock & Panel: visual dock position cards, dock sizing and
 //! auto-hide, top bar opacity & menu gap, and panel applets.
 
+use camellia_l10n::fl;
 use cosmic::Element;
 use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{button, column, container, row, settings, spin_button, text, toggler};
@@ -19,7 +20,7 @@ const ARROW_WIDTH: f32 = 32.0;
 
 /// Visual screen-edge card for picking the dock's position (Left / Bottom / Right).
 fn dock_position_card(
-    label: &'static str,
+    label: String,
     pos_index: usize,
     edge: &'static str,
     selected: bool,
@@ -78,17 +79,18 @@ fn dock_position_card(
             }),
         );
 
-    button::custom(
-        column::with_capacity(2)
-            .spacing(4)
-            .align_x(Alignment::Center)
-            .push(screen)
-            .push(text::caption(label)),
-    )
-    .on_press(Message::SetEnum("dock.position", pos_index))
-    .class(cosmic::theme::Button::Transparent)
-    .padding(2)
-    .into()
+    let card = button::custom(screen)
+        .on_press(Message::SetEnum("dock.position", pos_index))
+        .class(cosmic::theme::Button::Transparent)
+        .padding(2);
+
+    // Beside the button, not in it: the Transparent class hides its text.
+    column::with_capacity(2)
+        .spacing(4)
+        .align_x(Alignment::Center)
+        .push(card)
+        .push(if selected { text::heading(label) } else { text::body(label) })
+        .into()
 }
 
 pub fn view(app: &App) -> Element<'_, Message> {
@@ -101,16 +103,16 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .unwrap_or_else(|| "bottom".into());
 
     // Dock section with visual position cards in place of the position dropdown.
-    let mut dock = settings::section().title("Dock");
+    let mut dock = settings::section().title(fl!("dock"));
     for r in schema::rows_for(Page::DockPanel).filter(|r| r.section == "Dock") {
         if r.path == "dock.position" {
             // DOCK_POSITIONS = ["bottom", "left", "right"] -> display Left, Bottom, Right.
             let cards = row::with_capacity(3)
                 .spacing(spacing.space_s)
-                .push(dock_position_card("Left", 1, "left", current_pos == "left"))
-                .push(dock_position_card("Bottom", 0, "bottom", current_pos == "bottom"))
-                .push(dock_position_card("Right", 2, "right", current_pos == "right"));
-            dock = dock.add(settings::item::builder("Position on screen").control(cards));
+                .push(dock_position_card(fl!("left"), 1, "left", current_pos == "left"))
+                .push(dock_position_card(fl!("bottom"), 0, "bottom", current_pos == "bottom"))
+                .push(dock_position_card(fl!("right"), 2, "right", current_pos == "right"));
+            dock = dock.add(settings::item::builder(fl!("dock-position")).control(cards));
         } else {
             dock = dock.add(row_item(app, r));
         }
@@ -118,15 +120,15 @@ pub fn view(app: &App) -> Element<'_, Message> {
     col = col.push(dock);
 
     // Panel section (top bar opacity + menu gap).
-    let mut panel = settings::section().title("Top bar");
+    let mut panel = settings::section().title(fl!("top-bar"));
     for r in schema::rows_for(Page::DockPanel).filter(|r| r.section == "Panel") {
         panel = panel.add(row_item(app, r));
     }
     if let Some(t) = &app.theme {
         let gap = t.chrome.bar_menu_gap.unwrap_or(6);
         panel = panel.add(
-            settings::item::builder("Menu spacing")
-                .description("Gap between the top bar and open menus.")
+            settings::item::builder(fl!("menu-spacing"))
+                .description(fl!("menu-spacing-description"))
                 .control(spin_button(format!("{gap}px"), gap, 1, 0, 32, |px| {
                     Message::Theme(crate::appearance_page::ThemeMsg::BarGap(px))
                 })),
@@ -141,7 +143,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
 
 fn applets_section(app: &App) -> Element<'_, Message> {
     let spacing = cosmic::theme::spacing();
-    let mut s = settings::section().title("Panel applets");
+    let mut s = settings::section().title(fl!("panel-applets"));
     for (zone, rows) in app.applet_rows() {
         s = s.add(text::heading(zone.title()));
         for r in rows {
@@ -165,8 +167,6 @@ fn applets_section(app: &App) -> Element<'_, Message> {
             s = s.add(settings::item(r.title, controls));
         }
     }
-    s = s.add(text::caption(
-        "Notifications always stays last. App applets added or removed take effect on your next sign-in.",
-    ));
+    s = s.add(text::caption(fl!("applets-note")));
     s.into()
 }

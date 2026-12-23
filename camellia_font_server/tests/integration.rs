@@ -37,6 +37,8 @@ const SAMPLES: &[(&str, &str)] = &[
     ("Devanagari", "कमेलिया"),
     ("Bengali", "ক্যামেলিয়া"),
     ("Gujarati", "કેમેલિયા"),
+    ("Gurmukhi", "ਕੈਮੇਲੀਆ"),
+    ("Ol Chiki", "ᱥᱟᱱᱛᱟᱲᱤ"),
     ("Tamil", "கமேலியா"),
     ("Telugu", "కామెల్లియా"),
     ("Kannada", "ಕ್ಯಾಮೆಲಿಯಾ"),
@@ -649,6 +651,99 @@ async fn variable_families_render_every_weight_from_one_file() {
         }
         if !ink.windows(2).all(|w| w[1].1 > w[0].1) {
             failures.push(format!("{name}: ink does not grow with weight: {ink:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// N5: every language Settings offers draws its own name, at each weight the
+/// interface uses, with no tofu and in no serif font; and a script's text
+/// stays in the family chosen for it, at its nearest weight, with the Han
+/// shapes of the language. The font system is built as the WM and every app
+/// build theirs.
+#[fuchsia::test]
+async fn every_offered_language_is_drawn_in_its_family_at_every_weight() {
+    use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight};
+
+    // (language, text, family, its weights at 400, 500, 600, 700).
+    const EXPECTED: &[(&str, &str, &str, [u16; 4])] = &[
+        ("en-US", "Camellia", "IBM Plex Sans", [400, 500, 600, 700]),
+        ("el", "Καμέλια", "IBM Plex Sans", [400, 500, 600, 700]),
+        ("ar", "كاميليا", "IBM Plex Sans Arabic", [400, 500, 600, 700]),
+        ("hi", "कमेलिया", "IBM Plex Sans Devanagari", [400, 500, 600, 700]),
+        ("ja", "設定言語", "IBM Plex Sans JP", [400, 400, 700, 700]),
+        ("ko", "동백꽃", "IBM Plex Sans KR", [400, 400, 700, 700]),
+        ("zh-Hans", "语言设置", "IBM Plex Sans SC", [400, 400, 700, 700]),
+        ("zh-Hant", "語言設定", "IBM Plex Sans TC", [400, 400, 700, 700]),
+        ("zh-TW", "語言設定", "IBM Plex Sans TC", [400, 400, 700, 700]),
+        ("yue-Hant", "語言設定", "IBM Plex Sans TC", [400, 400, 700, 700]),
+        ("ka", "კამელია", "Noto Sans Georgian", [400, 400, 400, 400]),
+        ("pa", "ਕੈਮੇਲੀਆ", "Noto Sans Gurmukhi", [400, 400, 700, 700]),
+        ("sat", "ᱥᱟᱱᱛᱟᱲᱤ", "Noto Sans Ol Chiki", [400, 400, 700, 700]),
+    ];
+    const WEIGHTS: [u16; 4] = [400, 500, 600, 700];
+
+    // The rows of the Settings app's table: `("el", "Ελληνικά", "Greek"),`.
+    let offered: Vec<(&str, &str)> = include_str!("../../camellia_settings_app/src/languages.rs")
+        .lines()
+        .filter_map(|l| l.strip_prefix("    (\"")?.strip_suffix("\"),"))
+        .filter_map(|l| {
+            let mut columns = l.split("\", \"");
+            Some((columns.next()?, columns.next()?))
+        })
+        .collect();
+    assert!(offered.len() > 70, "the table's rows were not found: {}", offered.len());
+
+    let realm = start().await;
+    let exp = realm.root.connect_to_protocol_at_exposed_dir::<fonts_exp::ProviderProxy>().unwrap();
+    let library = camellia_fonts::fetch_library(&exp).await.unwrap();
+    let mut db = fontdb::Database::new();
+    camellia_fonts::install(&mut db, &library);
+    let interface = camellia_fonts::DEFAULT_INTERFACE_FAMILY;
+    // One system per language, around the one database.
+    let system = |language: &str| {
+        FontSystem::new_with_locale_and_db_and_fallback(
+            language.to_string(),
+            db.clone(),
+            camellia_fonts::CompanionFallback::for_interface(Some(interface)),
+        )
+    };
+    // The distinct (family, weight) that drew `text`, and its tofu.
+    let draw = |fs: &mut FontSystem, text: &str, weight: u16| {
+        let mut buffer = Buffer::new(fs, Metrics::new(14.0, 20.0));
+        let attrs = Attrs::new().family(Family::Name(interface)).weight(Weight(weight));
+        buffer.set_text(text, &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(fs, false);
+        let (mut faces, mut notdef) = (Vec::<(String, u16)>::new(), 0);
+        for glyph in buffer.layout_runs().flat_map(|run| run.glyphs.iter()) {
+            notdef += usize::from(glyph.glyph_id == 0);
+            let face = fs.db().face(glyph.font_id).unwrap();
+            let used = (face.families[0].0.clone(), face.weight.0);
+            if !faces.contains(&used) {
+                faces.push(used);
+            }
+        }
+        (faces, notdef)
+    };
+
+    let mut failures = Vec::new();
+    for &(language, own) in &offered {
+        let mut fs = system(language);
+        for weight in WEIGHTS {
+            let (faces, notdef) = draw(&mut fs, own, weight);
+            let serif = faces.iter().any(|(family, _)| family.contains("Serif"));
+            if notdef > 0 || faces.is_empty() || serif {
+                failures.push(format!("{language} {weight}: {notdef} tofu, {faces:?}"));
+            }
+        }
+    }
+    for &(language, text, family, weights) in EXPECTED {
+        let mut fs = system(language);
+        for (asked, wanted) in WEIGHTS.into_iter().zip(weights) {
+            let (faces, notdef) = draw(&mut fs, text, asked);
+            if notdef > 0 || faces != [(family.to_string(), wanted)] {
+                failures.push(format!("{language} {asked}: {notdef} tofu, {faces:?}"));
+            }
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");

@@ -110,6 +110,22 @@
         layouts: ["us", "gr"],
     ),
 
+    // G8: language, hour cycle and time zone (g8_n0_intl_design.md §4),
+    // written through to setui's fuchsia.settings.Intl by this service
+    // alone. The window manager ignores this section.
+    intl: (
+        // Interface languages, BCP-47, most preferred first; at most 10.
+        // Empty: the login language. The first also sets the formats (date
+        // order, first day of week, units): `en-GB` formats as the UK does.
+        languages: [],
+        // "auto" (from the first language), "h23" or "h12".
+        hour_cycle: "auto",
+        // Admin keys: the device's zone (an IANA name), and the login
+        // screen's language, also every account's until it chooses its own.
+        time_zone: "UTC",
+        login_language: "en-US",
+    ),
+
     // G5: the wallpaper, drawn by the `camellia_bg` shell surface below. The
     // window manager ignores this section; the layer watches it (and, G5b,
     // the theme, to know which mode is active).
@@ -267,6 +283,8 @@
     keybindings: {
         // U5: lock the session (COSMIC's own lock key).
         "Mod+Escape": "lock",
+        // M1: the System Monitor (the task-manager convention).
+        "Mod+Shift+Escape": "monitor",
         "Mod+Tab": "focus_next",
         "Mod+Shift+Tab": "focus_prev",
         "Mod+A": "focus_next",

@@ -29,6 +29,14 @@
         { protocol: "fuchsia.ui.app.ViewProvider" },
     ],
     use: [
+        // N1: intl.shard.cml's zone files; WebEngine's base shard above
+        // already uses `fuchsia.intl.PropertyProvider`.
+        {
+            directory: "tzdata-zoneinfo",
+            rights: [ "r*" ],
+            path: "/config/tzdata/zoneinfo",
+            availability: "optional",
+        },
         {
             protocol: [
                 // The toolbar's window (winit_fuchsia_runtime).

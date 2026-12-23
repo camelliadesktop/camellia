@@ -4,7 +4,7 @@
 
 //! Top-level page router: delegates each nav-bar page to its own module
 //! (`appearance_page`, `wallpaper_page`, `dock_panel_page`, `display_page`,
-//! `fonts_page`, `input_page`, `keyboard_page`, `accounts`, `apps`).
+//! `fonts_page`, `input_page`, `keyboard_page`, `intl`, `accounts`, `apps`).
 
 use cosmic::Element;
 use cosmic::iced::Length;
@@ -23,6 +23,8 @@ pub fn view(app: &App, page: Page) -> Element<'_, Message> {
         Page::Fonts => crate::fonts_page::view(app),
         Page::Input => crate::input_page::view(app),
         Page::Keyboard => crate::keyboard_page::view(app),
+        Page::RegionLanguage => crate::intl::region_view(app),
+        Page::DateTime => crate::intl::date_time_view(app),
         Page::Accounts => app.accounts.view().map(Message::Accounts),
         Page::Apps => app.apps.view().map(Message::Apps),
     };

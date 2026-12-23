@@ -140,6 +140,8 @@ async fn fetch_ui_scale(view_ref: &fidl_fuchsia_ui_views::ViewRef) -> f32 {
 /// from inside the Fuchsia executor created by `#[fuchsia::main]`.
 pub async fn run_program<P: Program + 'static>(debug_name: &str, mut program: P) -> Result<()> {
     let debug_name = debug_name.to_string();
+    // N1: also what keeps the locale constructor in the link.
+    log::info!("locale: {:?}", camellia_posix_locale::outcome());
     let (tx, mut rx) = mpsc::unbounded::<Message>();
     host_view_provider(tx.clone())?;
 

@@ -64,6 +64,16 @@ pub(crate) const ABOUT_URL: &str =
     "fuchsia-pkg://fuchsia.com/camellia_about#meta/camellia_about.cm";
 pub(crate) const ABOUT_APP_ID: &str = "org.camelliadesktop.About";
 
+/// M1: the System Monitor; its collection and child. `#monitor` is the only
+/// place `camellia.apps.AppControl` and the platform's statistics
+/// (`RootJobForInspect`, memory_monitor2's `MemoryMonitor`) are offered, and
+/// the eng security policy names this moniker for `RootJobForInspect`.
+pub(crate) const MONITOR_COLLECTION: &str = "monitor";
+pub(crate) const MONITOR_CHILD: &str = "monitor";
+pub(crate) const MONITOR_URL: &str =
+    "fuchsia-pkg://fuchsia.com/camellia_monitor_app#meta/camellia_monitor_app.cm";
+pub(crate) const MONITOR_APP_ID: &str = "org.camelliadesktop.SystemMonitor";
+
 impl CamelliaWm {
     /// `WindowManager.OpenSettings`: raise the Settings window if it exists,
     /// else launch it.
@@ -130,6 +140,29 @@ impl CamelliaWm {
         Ok(())
     }
 
+    /// M1: `WindowManager.OpenMonitor` and the `monitor` chord: raise the
+    /// System Monitor's window if it exists, else launch it.
+    pub(crate) async fn open_monitor(&mut self) -> Result<(), Error> {
+        if let Some(tile) = self.shell.monitor_tile.clone() {
+            if self.tiles.contains_key(&tile) && !self.is_closing(&tile) {
+                info!("M1: the System Monitor is open; activating {tile}");
+                return self.activate_tile(&tile);
+            }
+            self.shell.monitor_tile = None;
+        }
+        let tile = self
+            .launch_privileged(
+                MONITOR_COLLECTION,
+                MONITOR_CHILD,
+                MONITOR_URL,
+                MONITOR_APP_ID,
+                "System Monitor",
+            )
+            .await?;
+        self.shell.monitor_tile = Some(tile);
+        Ok(())
+    }
+
     /// Create the child, connect its `ViewProvider`, mint the token pair, and
     /// hand the viewport half to A8's ordinary window path.
     async fn launch_privileged(
@@ -140,6 +173,9 @@ impl CamelliaWm {
         app_id: &str,
         title: &str,
     ) -> Result<TileId, Error> {
+        if self.launch_hold().is_some() {
+            return Err(anyhow!("the session may be ending; not launching {child_name}"));
+        }
         info!("G6: launching privileged application {child_name} ({url})");
         let realm =
             self.realm.clone().ok_or_else(|| anyhow!("fuchsia.component.Realm unavailable"))?;
@@ -209,6 +245,34 @@ impl CamelliaWm {
         Ok(tile)
     }
 
+    /// U8, M1 §10.7: the logged-in account changed (a logout, a switch), so
+    /// every privileged window closes, unasked. They are the system's, not
+    /// the account's -- `CloseApps` leaves them out so none can hold up a
+    /// logout -- but what they show is the account's (Settings' pages, the
+    /// Store's listing, the monitor's apps, graphs and last action), and the
+    /// next account must not see it. A lock keeps them: the account is the
+    /// same.
+    ///
+    /// Every window is tried and a failure is logged, never returned: the
+    /// shell's relaunch that follows must not depend on it. (A broken scene
+    /// still ends the WM at its next present.)
+    pub(crate) fn close_privileged_windows(&mut self) {
+        let tiles = [
+            self.shell.settings_tile.clone(),
+            self.shell.store_tile.clone(),
+            self.shell.about_tile.clone(),
+            self.shell.monitor_tile.clone(),
+        ];
+        for tile in tiles.into_iter().flatten() {
+            if self.tiles.contains_key(&tile) {
+                info!("U8: the account changed; closing the privileged window {tile}");
+                if let Err(e) = self.close_tile_now(&tile) {
+                    warn!("U8: closing the privileged window {tile}: {e:#}");
+                }
+            }
+        }
+    }
+
     /// Called from `remove_tile`: a privileged window that closed takes its
     /// component with it, so the next `OpenSettings` starts it fresh rather
     /// than finding a process with no window.
@@ -222,6 +286,9 @@ impl CamelliaWm {
         } else if self.shell.about_tile.as_ref() == Some(tile) {
             self.shell.about_tile = None;
             (ABOUT_COLLECTION, ABOUT_CHILD)
+        } else if self.shell.monitor_tile.as_ref() == Some(tile) {
+            self.shell.monitor_tile = None;
+            (MONITOR_COLLECTION, MONITOR_CHILD)
         } else {
             return;
         };

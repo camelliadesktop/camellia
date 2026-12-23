@@ -4,6 +4,9 @@ Status: **done 2026-09-27** -- unit tests + two FEMU passes (§5-§6). Roadmap:
 [ROADMAP_WM.md](../ROADMAP_WM.md) A20, first item (the clock ticked every
 second, forever), widened by request into a redesign of the applet.
 
+N4 replaced §1.1's formats with six in the desktop's language, and the week
+start toggle with the region's: g8_n0_intl_design.md §8.1 and §25.
+
 ## 1. What changes
 
 | | before | after |
@@ -184,6 +187,7 @@ findings:
   minute at rest.
 - **Out-of-tree changes:** `//src/intl/intl_services/meta/intl.core_shard.cml`
   and `//src/intl/intl_services/main.cc`, blessed as
-  `third_party_patches/intl-timezones.patch`. They change the **core realm**,
+  `third_party_patches/intl-timezones.patch` (removed since: N4's zone files
+  replaced `TimeZones`). They change the **core realm**,
   so they reach a device only with a system update (`fx ota`, or restarting
   FEMU on the new image), never with `ffx session restart`.

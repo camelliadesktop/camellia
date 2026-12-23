@@ -2,7 +2,7 @@
 
 Open work on the compositor and shell side: `camellia_wm`, the shell fleet,
 applets, platform polish, hardware, and the platform-services epics. Client
-runtime, GPU port and i18n are in [ROADMAP_LIBCOSMIC.md](ROADMAP_LIBCOSMIC.md);
+runtime, GPU port and internationalisation are in [ROADMAP_LIBCOSMIC.md](ROADMAP_LIBCOSMIC.md);
 completed tasks are indexed in [ROADMAP.md](ROADMAP.md). Each task lists
 **Why**, **Depends** and **Acceptance**. Every task lands with its scripted
 test (a T3 scenario or a T4 e2e case) and keeps `testing/run_all.py` green.
@@ -36,8 +36,8 @@ test (a T3 scenario or a T4 e2e case) and keeps `testing/run_all.py` green.
 - Flatland has `SetOpacity`, `SrcOver`, rectangle-only `SetClipBoundary`,
   `SetScale` — no rounded clip, no blur, **no group opacity**.
 - Mouse is WM-owned (infinite hit region + re-injection); touch is not
-  interposed; the WM cannot see motion inside a client's widgets, so an
-  app-requested cursor shape needs a `WindowSelf` self-request. A grandchild
+  interposed; the WM cannot see motion inside a client's widgets (app cursor
+  shapes are a `WindowSelf` request, G4b). A grandchild
   view is a legal injector target (`Snapshot::IsDescendant` is transitive).
 - `fuchsia.ui.shortcut` and `fuchsia.ui.clipboard` are removed;
   `camellia.clipboard` (B36) is modelled on RFC-0179.
@@ -86,7 +86,7 @@ E0-E6 are complete (ROADMAP.md). Unscheduled follow-ons, none planned:
 
 ## Epic F — Applets
 
-F0-F8 are complete (ROADMAP.md), F4b in part. Each applet is an ordinary
+F0-F9 are complete (ROADMAP.md), F4b in part. Each applet is an ordinary
 libcosmic app: a static child of the panel with its own offers and a
 catalogue entry (F0), or an installed app's (F8). Copy
 `camellia_clock_applet`.
@@ -145,17 +145,19 @@ catalogue entry (F0), or an installed app's (F8). Copy
   frozen UI still answers. **Acceptance:** a puppet window that blocks its
   UI thread gets the spinner after the timeout and loses it when it recovers;
   an idle desktop sends no pings.
-- **G8 — System language and region (shell half of i18n).**
-  **Why:** libcosmic asks `sys-locale`, which has no Fuchsia backend, so
-  every app falls back to `en`. **Scope:** one authority for the ordered
-  language list, region formats and 12/24 h, as a `camellia.settings`
-  section plus a Settings page. Decide whether to write through to
-  `fuchsia.settings.Intl` so `fuchsia.intl.PropertyProvider` (already routed
-  to the session and `#elements`) reports it; verify what `workbench_eng`
-  actually serves first. Per user once U6 lands. **Acceptance:** changing the
-  language relabels a running libcosmic app with no restart (with N1/N3).
+- **Unscheduled:**
+  - **Typing Chinese, Japanese and Korean**: an input method (candidate
+    window, composition), interposed through the WM; the text already
+    displays. `documentation/a12_keyboard_layouts.md`, the deferred IME layer;
+  - **a first-boot setup step** for the language and time zone (an admin sets
+    both in Settings today): with P0d, for real devices.
 
-## Epic K — Assets: conventions, and the wallpaper set
+G8 (language, region and time zone) and A12b (the keyboard indicator) are
+done; what is left of internationalisation is ROADMAP_LIBCOSMIC.md, Epic N.
+
+## Epic K — Assets: conventions
+
+K1-K10 are done (ROADMAP.md); K11 is planned.
 
 - Text is **IBM Plex Sans**, code **JetBrains Mono**, unhinted. Any font or
   rasterization change moves every text measurement: land it alone and
@@ -163,14 +165,34 @@ catalogue entry (F0), or an installed app's (F8). Copy
 - A new family is a file in `camellia_font_server/fonts/` + a catalog line
   (+ a `groups` entry). An interface font needs every weight with italics, or
   one variable file per style; never mix a family's static and variable files.
+- **K11 — Stem darkening, then Regular (operator decision).** Thicken glyph
+  outlines slightly at small sizes, as macOS does, then return the interface
+  weight from Medium to Regular. K5 left it out by choice. swash's
+  `Render::embolden` and cosmic-text's `swash_image` are the one place
+  titles, CPU-drawn and GPU-drawn apps share. The operator chooses the strength
+  on screen; the goldens are re-blessed once, at the end.
 - **Follow-ups, unscheduled:** persist the font server's index (cold boot is
   ~1 s with ~250 files; measure on the NUC first); expose a variable font's
   named instances in the picker; cosmic-text drives only `wght` (no `opsz`).
 
-- **K10 — Camellia wallpapers v2** *(backlog, exploration)*. More striking
-  successors to `camellia-shell-4k-dark/light`, in the abstract
-  rendered-material vein of the K9 additions; masters stay CC BY-SA 4.0.
-  A new default wallpaper re-opens its theme (C11).
+## Epic M — System monitor
+
+M1 is done (ROADMAP.md).
+
+- **Follow-ons** (m1 §8, §11, with their triggers):
+  - measure the sampling costs on the NUC with H0 (FEMU: memory_monitor2's
+    snapshot at 39-81 ms of CPU against a 50 ms budget, the job walk
+    0.4-6.4 ms with processes against 1 ms) and settle the intervals;
+  - the monitor in the scale matrix (`matrix.toml`), at the next change
+    to its layout;
+  - GPU utilisation, after W6, if the Intel driver exposes counters;
+  - opening a Settings page from a notification or the monitor: one
+    mechanism for the low-space warning, the Disk card and the Store's
+    updated-apps notification (Epic P's "Open Store" action);
+  - an install's size in the catalogue, so the store refuses one that
+    would not fit (today the threshold alone; Epic P, catalogue format);
+  - per-account quotas (Epic U): the low-space check already reads the
+    account's volume, so a limited volume reports its own totals.
 
 ## Epic H — Performance hardening and hardware
 
@@ -297,10 +319,6 @@ within an app and across apps. S5 (the Files app) was pulled forward as S3.2.
 - **Share sheet** (deferred): send a file or text to another
   app (mail, chat, transfer), distinct from Open With's edit in place. Waits
   for apps to share to (Epic P).
-- **Files' change polling.** On Fuchsia Files watches folders by polling
-  every 30 s (notify's default; there is no inotify), so a file added,
-  removed or rewritten by another app shows up to 30 s late. Pick the
-  interval against its CPU cost on the NUC (S3 §7); with H0.
 - **S7 — Cloud sync** (deferred; a local sync agent mirroring a folder).
 
 ### Epic P — App delivery
@@ -340,7 +358,17 @@ test repository) is `camellia_store/README.md`, "Publishing".
   input, no devhost keys, **no test tools in base** (SEC3 finding 14:
   `camellia_power_ctl`, `camellia_shell_stub` and the other `*_ctl` and
   fixture packages leave `base_packages.gni`'s release list; the shell
-  stub also connects to `WindowSelf` directly, against H7's rule).
+  stub also connects to `WindowSelf` directly, against H7's rule; with
+  `store-ctl` goes the only client of the store's `Installer` -- `Install`
+  by URL and M1's `SimulateFreeSpace` -- so its route goes too, or the
+  release store stops serving it). M1's platform routes are eng-only
+  patches today: the System Monitor's `RootJobForInspect` and
+  `MemoryMonitor` need a product policy for userdebug, and its
+  ArchiveAccessor, archivist's unfiltered pipeline, may want a
+  Camellia-only filtered one (m1 §6, §8).
+  G8c's timekeeper settings (`//local`'s `_camellia_timekeeper`) move into
+  the product config, and the time source is chosen: the platform's default
+  asks `clients3.google.com` at boot and hourly (g8_n0 §20).
   Developer overrides cannot carry
   `tuf_config_paths` (a list), hence a product config. **Acceptance:** a
   userdebug image updates itself and its apps from
@@ -371,6 +399,16 @@ test repository) is `camellia_store/README.md`, "Publishing".
 
 ### The browser
 
+BR0-BR3, BR5, BR6, BR8 and BR9 are done (ROADMAP.md); open items are
+collected in `documentation/br_backlog.md`.
+
+- **BR4 — Sign-in popups as windows.** A page's `window.open` ("Sign in
+  with Google") does nothing: no `PopupFrameCreationListener` is set, so
+  the engine drops it. Each popup `Frame` gets its own window with a
+  toolbar-less page, closed when the page calls `window.close()`. BR8 made
+  child viewports, pointer routing and the key sink per window, which this
+  needed. **Acceptance:** a sign-in popup opens as a window, takes input
+  and closes itself (`documentation/br3_browser_security_profile.md` §6).
 - **BR7 — A full-featured browser** *(plan)*: build WebEngine from source
   and extend it with a small `camellia.web` protocol the engine calls on
   the app (file upload, downloads, dialogs, the clipboard), the engine
@@ -384,9 +422,12 @@ test repository) is `camellia_store/README.md`, "Publishing".
    numbers decide W6 (ROADMAP_LIBCOSMIC.md: optional VIM3 leg W6v, a one-week
    spike W6a, then the Intel driver W6).
 2. **Shell fleet:** complete but F4b, which follows H0a.
-3. **i18n:** G8 with ROADMAP_LIBCOSMIC.md N0-N3.
+3. **Text:** K11 (stem darkening, then Regular), on the emulator, in
+   parallel with the NUC work; the full golden suite runs before it starts.
 4. **Platform services:** P0d and P0c (release config, publishing) before
    real devices; P8 when there is a second channel; U3 after the initial
    release.
 5. **Scale and hardening:** G2, H1/H2/H4; H9 only after H0 (then B24); A16
-   when needed; H3 after W6; K10 when wanted.
+   when needed; H3 after W6.
+6. **The browser:** BR4, then BR7's stages, when the browser is next
+   taken up.

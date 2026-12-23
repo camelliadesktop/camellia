@@ -10,12 +10,13 @@ it. Nothing else holds configuration state.
 
 ## What it serves
 
-`fidl/camellia.settings/settings.fidl` defines four protocols.
+`fidl/camellia.settings/settings.fidl` defines them; these are the main four.
+The app library's three are below.
 
 | Protocol | Who gets it | What it does |
 |---|---|---|
 | `Config` | the window manager | `Watch()` -- the effective configuration document, as RON. Hanging get: the first call answers immediately, later calls block until the document changes. |
-| `ConfigManager` | the Settings application (via the window manager's `privileged` collection), `settings-ctl` | `Set(fragment)` deep-merges a RON fragment over the stored overrides; `Reset()` drops every override. |
+| `ConfigManager` | the Settings application (via the window manager's `#settings` collection), `settings-ctl` | `Set(fragment)` deep-merges a RON fragment over the stored overrides; `Reset()` drops every override. |
 | `Theme` | the window manager, every application, the panel and applets | `Watch()` -- the active theme: the built `cosmic_theme::Theme` as RON (for libcosmic), a typed `Chrome` table (for the window manager's decorations), the effective `ThemeBuilder`, and the selected theme names. |
 | `ThemeManager` | the Settings application, `settings-ctl` | List themes; select a dark and a light theme; switch mode; customise the selected builder per mode; import a `ThemeBuilder` file; set the shadow, the desktop colour and the bar-menu gap. |
 
@@ -36,28 +37,52 @@ windows); `theme` (chrome metrics and the colours the theme half overlays);
 `animations` (packaged `duration_scale` 2.0, slowed for FEMU's ~11 Hz frame
 signal); `input` (pointer feel, and `layouts`: the installed keyboard
 layouts in cycle order, `["us", "gr"]` packaged -- `Mod+Shift+Space`
-cycles, the last choice is remembered by the window manager); `background` (the wallpaper and its fit --
+cycles, the last choice is remembered by the window manager); `intl` (G8:
+`languages` in order, `hour_cycle`, and the machine's `time_zone` and
+`login_language` -- see below); `background` (the wallpaper and its fit --
 read by the `camellia_bg` shell surface, not the window manager; the packaged
 default is `camellia-dark`, one of the two Camellia wallpapers);
 `shell_surface` (the panel, the wallpaper layer, and any other shell surface
-the window manager launches); `workspaces`;
+the window manager launches); `workspaces`; `lock` (`idle_minutes`); `power`
+(`screen_off_minutes`); `display` (`corner_radius`, the screen's);
 `dock` (E3: `enabled`, `position` bottom/left/right, `autohide`
 never/always/dodge, `icon_size`, `margin`, `radius`, `opacity`, colours; the window
 manager synthesises the dock's shell surface from this section, so it has
 no `shell_surface` entry); `launcher` (E4: `enabled`, `width`, `height`,
 `radius`, colours -- synthesised the same way, as a centred toggleable
 overlay surface); `panel` (`opacity`, the bar's WM-painted background over
-the wallpaper); `keybindings`, `tiling_keybindings`, and
+the wallpaper, and `applets`, the bar's applets by name); `popup` (menus'
+`opacity`); `keybindings`, `tiling_keybindings`, and
 `floating_keybindings` (directional focus and swap use arrow keys in tiling
 mode; floating mode uses `Mod+Left`/`Mod+Right` for snap; shared bindings hold
 `Mod+1..9` / `Mod+Shift+1..9` for workspaces).
+
+### Language, region and time zone (G8)
+
+This service is the one writer of the platform's `fuchsia.settings.Intl`. The
+`intl` section is the source of truth, and everything else reads the result
+from `fuchsia.intl.PropertyProvider`.
+
+- **`src/intl.rs`** (pure) checks and canonicalises the tags and the zone, and
+  works out what setui should hold: the account's languages, else the login
+  language; the time zone; the hour cycle; the temperature unit.
+- **`src/setui.rs`** is one task, woken at start-up, by every `Set` or `Reset`
+  and by every account switch. It computes the value from the state as it is
+  then, sends it only if it differs from what setui last reported, and retries
+  a lost connection with backoff. Inspect: `intl/` (`setui_locales`,
+  `setui_time_zone`).
+
+`languages` and `hour_cycle` are each account's own; `time_zone` and
+`login_language` are the machine's and need an admin. Design:
+`../documentation/g8_n0_intl_design.md` §4.
 
 ### The app library (E4)
 
 A second document, `data/apps.ron`, served as `camellia.settings.Library`
 (unprivileged, hanging get) with `LibraryManager` (privileged) exactly
-like the configuration: compiled-in defaults under per-user overrides in
-`/data/library.ron`, fragments merged, lists replaced whole. It is the one
+like the configuration: compiled-in defaults under the machine's and the
+account's overrides (`library.ron`), fragments merged, lists replaced whole.
+`AssociationsManager` writes one part of it, the default app per file type. It is the one
 list of applications the desktop can start -- `id` (reverse-DNS
 `org.camelliadesktop.<Name>`, what the window manager reports as a window's
 `app_id`), `name`, `icon` (a bundled icon name), `url` (a component URL, or a
@@ -92,14 +117,25 @@ desktop colour and the gap between a bar and its menus.
 
 ## Storage
 
-Everything persists under the component's `/data`:
+Three layers (U6): the packaged defaults, then the machine's copy in this
+component's `/data`, then the logged-in account's on its own volume
+(`state/system/settings`, bound at `/user_state` while it is logged in). The
+last two hold the same files:
 
 - `config.ron` -- the overrides document.
+- `library.ron` -- the app library's overrides.
 - `theme.ron` -- the two selections, the mode, the extensions, each mode's
-  customisations, and imported builders verbatim.
+  customisations, and imported builders verbatim. An account's theme replaces
+  the machine's whole.
 
-Delete both to return to the packaged defaults, or use `ConfigManager.Reset`
-and `ThemeManager.ResetCustomizations`.
+A logged-in account writes its own layer; with nobody logged in, a write goes
+to the machine's. The machine keys (`src/machine_keys.rs`: the display's, the
+time zone and login language, and what the window manager launches with
+privilege) come from the machine's layer only and need an admin.
+
+`ConfigManager.Reset` and `LibraryManager.Reset` empty the layer being
+written, which returns to the one below; `ThemeManager.ResetCustomizations`
+clears one mode's customisations.
 
 ## Changing settings
 
@@ -116,10 +152,15 @@ settings-ctl config set '(workspaces: (count: 6))'
 
 ## Source
 
-- `src/main.rs` -- the component: serves the four protocols, tracks each
+- `src/main.rs` -- the component: serves the protocols, tracks each
   connection's last-seen generation for the hanging gets, persists.
 - `src/store.rs` -- the configuration store: defaults, overrides, the deep
   merge and the RON emitter.
+- `src/intl.rs`, `src/setui.rs` -- the `intl` section, and its one writer to
+  setui.
+- `src/account.rs`, `src/files.rs`, `src/persist.rs`, `src/machine_keys.rs` --
+  the account's layer, where each document lives, the writer, the machine's
+  keys.
 - `src/theme.rs` -- the theme model: selections, mode, bundled and imported
   builders, per-mode `BuilderPatch` customisations, the `Chrome` derivation.
 - `data/defaults.ron`, `data/themes/*.ron`.

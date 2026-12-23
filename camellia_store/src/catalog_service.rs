@@ -29,7 +29,11 @@ impl Store {
                         None => Err(fapps::CatalogError::NoneYet),
                         Some(c) => c
                             .by_package(&package)
-                            .map(|app| ron::to_string(app).expect("a CatalogApp always serialises"))
+                            .map(|app| {
+                                let mut app = app.clone();
+                                app.metadata.localize(&self.languages.borrow());
+                                ron::to_string(&app).expect("a CatalogApp always serialises")
+                            })
                             .ok_or(fapps::CatalogError::NotListed),
                     };
                     let reply = text.and_then(|text| {
@@ -99,7 +103,12 @@ impl Store {
     pub(crate) fn catalog_entries(&self) -> Option<Vec<fapps::CatalogEntry>> {
         let catalog = self.catalog.borrow();
         let pinned = installed::plan(&self.installed.borrow(), &self.image).urls;
-        Some(catalog::entries(catalog.as_ref()?, &self.packaged.borrow().apps, &pinned))
+        Some(catalog::entries(
+            catalog.as_ref()?,
+            &self.packaged.borrow().apps,
+            &pinned,
+            &self.languages.borrow(),
+        ))
     }
 
     /// P6: the catalogue's system update, when its release is newer than

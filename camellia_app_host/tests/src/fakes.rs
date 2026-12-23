@@ -5,9 +5,11 @@
 //! P1a step 2 test: the library camellia_settings would serve, and an
 //! `AppActivator` that appends each app id it is asked for to
 //! `/tmp/log`, exposed read-only as `activations`; and `reports`, read/write,
-//! where the S2 handler probe records the documents it was given.
+//! where the S2 handler probe records the documents it was given. DEBT18: a
+//! `SessionObserver` reporting `ALICE` logged in.
 
 use anyhow::{Context, Error};
+use fidl_camellia_accounts as faccounts;
 use fidl_camellia_settings as fsettings;
 use fidl_camellia_window as fwin;
 use fidl_fuchsia_io as fio;
@@ -25,9 +27,44 @@ const LIBRARY: &str = r##"(
     ],
 )"##;
 
+/// DEBT18: the account the fake `SessionObserver` reports logged in.
+const ALICE: &str = "alice";
+
 enum Incoming {
     Library(fsettings::LibraryRequestStream),
     Activator(fwin::AppActivatorRequestStream),
+    Observer(faccounts::SessionObserverRequestStream),
+}
+
+/// DEBT18: `ALICE` is logged in, and stays so. A hanging get: the first call
+/// on a connection answers at once, later ones park (nothing changes). The
+/// app host opens a connection per check.
+async fn serve_observer(mut stream: faccounts::SessionObserverRequestStream) -> Result<(), Error> {
+    let mut answered = false;
+    let mut parked = Vec::new();
+    while let Some(request) = stream.try_next().await? {
+        match request {
+            faccounts::SessionObserverRequest::WatchState { responder } => {
+                if answered {
+                    parked.push(responder);
+                    continue;
+                }
+                answered = true;
+                responder.send(&faccounts::SessionStatus {
+                    state: Some(faccounts::SessionState::Active),
+                    account: Some(faccounts::AccountInfo {
+                        id: Some(ALICE.into()),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })?;
+            }
+            faccounts::SessionObserverRequest::_UnknownMethod { ordinal, .. } => {
+                log::warn!("fakes: unknown SessionObserver method {ordinal}");
+            }
+        }
+    }
+    Ok(())
 }
 
 async fn serve_library(mut stream: fsettings::LibraryRequestStream) -> Result<(), Error> {
@@ -60,8 +97,11 @@ async fn serve_activator(mut stream: fwin::AppActivatorRequestStream) -> Result<
                 writeln!(log, "{app_id}")?;
                 responder.send()?;
             }
-            // P3b: the app's windows close at once.
-            fwin::AppActivatorRequest::CloseApp { responder, .. } => responder.send(false)?,
+            // P3b: the app's windows close at once. M1: except ProbeB's,
+            // which stands for an app with unsaved work that says no.
+            fwin::AppActivatorRequest::CloseApp { app_id, responder } => {
+                responder.send(app_id == "org.camelliadesktop.ProbeB")?
+            }
         }
     }
     Ok(())
@@ -80,7 +120,10 @@ async fn main() -> Result<(), Error> {
     )
     .context("opening /tmp/reports")?;
     let mut fs = ServiceFs::new_local();
-    fs.dir("svc").add_fidl_service(Incoming::Library).add_fidl_service(Incoming::Activator);
+    fs.dir("svc")
+        .add_fidl_service(Incoming::Library)
+        .add_fidl_service(Incoming::Activator)
+        .add_fidl_service(Incoming::Observer);
     fs.add_remote("activations", tmp);
     fs.add_remote("reports", reports);
     fs.take_and_serve_directory_handle()?;
@@ -88,6 +131,7 @@ async fn main() -> Result<(), Error> {
         let result = match incoming {
             Incoming::Library(s) => serve_library(s).await,
             Incoming::Activator(s) => serve_activator(s).await,
+            Incoming::Observer(s) => serve_observer(s).await,
         };
         if let Err(e) = result {
             log::warn!("fakes: {e:?}");

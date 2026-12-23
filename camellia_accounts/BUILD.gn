@@ -55,6 +55,7 @@ rustc_binary("bin") {
     "//sdk/fidl/fuchsia.power.button:fuchsia.power.button_rust",
     "//sdk/fidl/fuchsia.process.lifecycle:fuchsia.process.lifecycle_rust",
     "//sdk/rust/zx",
+    "//src/camellia/camellia_session_client",
     "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
     "//src/camellia/fidl/camellia.window:camellia.window_rust",
     "//src/lib/diagnostics/inspect/runtime/rust",

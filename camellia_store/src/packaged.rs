@@ -13,6 +13,7 @@ use fidl_fuchsia_pkg as fpkg;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::installed;
+use crate::sizes::{self, Blobs};
 
 /// pkg-cache's full resolver, which answers an unpinned URL with the pinned
 /// version (p0 §4.5).
@@ -28,16 +29,7 @@ pub const ICONS_DIR: &str = "/data/app_icons";
 /// Also copies the app's icon into `ICONS_DIR`; the icon's file name there,
 /// or empty if it could not be copied (the fallback name is drawn).
 async fn read(package: &str) -> Result<Option<(AppMetadata, String)>, Error> {
-    let resolver = fuchsia_component::client::connect_to_protocol_at_path::<
-        fpkg::PackageResolverMarker,
-    >(PACKAGE_RESOLVER)?;
-    let (dir, server_end) = fidl::endpoints::create_proxy::<fio::DirectoryMarker>();
-    let url = format!("fuchsia-pkg://{}/{package}", installed::REPOSITORY);
-    resolver
-        .resolve(&url, server_end)
-        .await
-        .context("Resolve")?
-        .map_err(|e| anyhow!("resolving {url}: {e:?}"))?;
+    let dir = resolve(package).await?;
     let file = match fuchsia_fs::directory::open_file(&dir, METADATA_PATH, fio::PERM_READABLE).await
     {
         Ok(file) => file,
@@ -56,6 +48,21 @@ async fn read(package: &str) -> Result<Option<(AppMetadata, String)>, Error> {
         }
     };
     Ok(Some((metadata, icon_file)))
+}
+
+/// The pinned version of `package`: the unpinned URL resolves to it.
+async fn resolve(package: &str) -> Result<fio::DirectoryProxy, Error> {
+    let resolver = fuchsia_component::client::connect_to_protocol_at_path::<
+        fpkg::PackageResolverMarker,
+    >(PACKAGE_RESOLVER)?;
+    let (dir, server_end) = fidl::endpoints::create_proxy::<fio::DirectoryMarker>();
+    let url = format!("fuchsia-pkg://{}/{package}", installed::REPOSITORY);
+    resolver
+        .resolve(&url, server_end)
+        .await
+        .context("Resolve")?
+        .map_err(|e| anyhow!("resolving {url}: {e:?}"))?;
+    Ok(dir)
 }
 
 /// Copies `icon.file` from the package to `ICONS_DIR/<app id>.svg`,
@@ -77,6 +84,12 @@ pub struct Packaged {
     /// By pinned URL (a version): its metadata and its icon's name in
     /// `ICONS_DIR`; `None` when it has no usable `app.ron`.
     by_version: HashMap<String, Option<(AppMetadata, String)>>,
+    /// M1: by pinned URL, a listed version's blobs, read only when sizes
+    /// are asked for (`Apps.List`) and kept while the version is visible.
+    blobs: HashMap<String, Blobs>,
+    /// M1: by package, the listed version's size and the part of it shared
+    /// with another listed app (`update_sizes`).
+    pub sizes: BTreeMap<String, (u64, u64)>,
     /// What `PackagedApps` sends, sorted by package.
     pub apps: Vec<PackagedApp>,
     pub generation: u64,
@@ -103,6 +116,54 @@ impl Packaged {
                 None
             }
         }
+    }
+
+    /// M1: the listed versions of `visible` whose blobs are not read yet.
+    pub fn missing_blobs(&self, visible: &[String]) -> Vec<String> {
+        visible
+            .iter()
+            .filter(|url| matches!(self.by_version.get(*url), Some(Some(_))))
+            .filter(|url| !self.blobs.contains_key(*url))
+            .cloned()
+            .collect()
+    }
+
+    /// M1: one version's blobs, or `None` (logged) if they could not be
+    /// read; asked again at the next `update_sizes` round.
+    pub async fn read_blobs_of(pinned_url: &str) -> Option<Blobs> {
+        let package = installed::package(pinned_url)?;
+        let read = async { sizes::read_blobs(&resolve(&package.name).await?).await };
+        match read.await {
+            Ok(blobs) => Some(blobs),
+            Err(e) => {
+                log::warn!("M1: {}: its size could not be read ({e:#})", package.name);
+                None
+            }
+        }
+    }
+
+    pub fn record_blobs(&mut self, pinned_url: String, blobs: Blobs) {
+        self.blobs.insert(pinned_url, blobs);
+    }
+
+    /// M1: each listed app's size and the part of it another listed app
+    /// (of `visible`, the account's versions) also has. Blobs of versions
+    /// no longer visible are dropped.
+    pub fn update_sizes(&mut self, visible: &[String]) {
+        self.blobs.retain(|url, _| visible.contains(url));
+        let by_package: Vec<(String, &Blobs)> = visible
+            .iter()
+            .filter_map(|url| Some((installed::package(url)?.name, self.blobs.get(url)?)))
+            .collect();
+        self.sizes = self
+            .apps
+            .iter()
+            .filter_map(|a| {
+                let (_, mine) = by_package.iter().find(|(name, _)| *name == a.package)?;
+                let others = by_package.iter().filter(|(n, _)| *n != a.package).map(|(_, b)| *b);
+                Some((a.package.clone(), sizes::sizes(mine, others)))
+            })
+            .collect();
     }
 
     /// P7: the metadata of one version already read.
@@ -235,6 +296,32 @@ mod tests {
         let listed: Vec<_> = p.apps.iter().map(|a| a.package.as_str()).collect();
         assert_eq!(listed, ["files_pkg"]);
         assert_eq!(p.known_ids().len(), 2);
+    }
+
+    #[test]
+    fn each_listed_app_has_its_size_and_its_shared_part() {
+        let mut p = Packaged::default();
+        let urls = vec![pinned("edit_pkg"), pinned("zed_pkg"), pinned("fixture_pkg")];
+        p.record(urls[0].clone(), Some((metadata("Edit"), String::new())));
+        p.record(urls[1].clone(), Some((metadata("Zed"), String::new())));
+        // A fixture without app.ron is not listed, so its blobs are not read.
+        p.record(urls[2].clone(), None);
+        p.rebuild(&urls, &BTreeSet::new());
+        assert_eq!(p.missing_blobs(&urls), [urls[0].clone(), urls[1].clone()]);
+        let blobs = |e: &[(&str, u64)]| e.iter().map(|(h, b)| (h.to_string(), *b)).collect();
+        p.record_blobs(urls[0].clone(), blobs(&[("edit", 100), ("std", 30)]));
+        p.record_blobs(urls[1].clone(), blobs(&[("zed", 200), ("std", 30)]));
+        p.update_sizes(&urls);
+        assert!(p.missing_blobs(&urls).is_empty());
+        assert_eq!(p.sizes.get("edit_pkg"), Some(&(130, 30)));
+        assert_eq!(p.sizes.get("zed_pkg"), Some(&(230, 30)));
+        assert_eq!(p.sizes.get("fixture_pkg"), None, "not listed");
+        // Zed is no longer visible (uninstalled): its blobs go, nothing is shared.
+        p.rebuild(&urls[..1], &BTreeSet::new());
+        p.update_sizes(&urls[..1]);
+        assert_eq!(p.sizes.get("edit_pkg"), Some(&(130, 0)));
+        assert_eq!(p.sizes.get("zed_pkg"), None);
+        assert_eq!(p.missing_blobs(&urls[1..2]), [urls[1].clone()], "dropped, read again");
     }
 
     #[test]

@@ -82,8 +82,8 @@ local_font_bundle("extras") {
 
 # Vendored OFL fonts the prebuilt tree does not have (fonts/SHA256SUMS). Noto
 # Sans (complete since K6c: Thin to Black, upright and italic) and its
-# Lao/Khmer/Myanmar/Sinhala siblings: github.com/notofonts, unhinted TTF
-# (fonts/OFL.txt). K4e: Open Sans, Noto Sans Mono and Fira Sans, byte-identical
+# Lao/Khmer/Myanmar/Sinhala and (N5) Gurmukhi/Ol Chiki siblings:
+# github.com/notofonts, unhinted TTF (fonts/OFL.txt). K4e: Open Sans, Noto Sans Mono and Fira Sans, byte-identical
 # to the copies libcosmic and iced used to embed in every application
 # (fonts/OFL-*.txt). K6: Inter (rsms/inter v4.1) as its two variable files,
 # family "Inter Variable", weight 100-900 (K6c), and the IBM Plex superfamily
@@ -241,6 +241,8 @@ resource("vendored") {
     "fonts/NotoSans-SemiBoldItalic.ttf",
     "fonts/NotoSans-Thin.ttf",
     "fonts/NotoSans-ThinItalic.ttf",
+    "fonts/NotoSansGurmukhi-Bold.ttf",
+    "fonts/NotoSansGurmukhi-Regular.ttf",
     "fonts/NotoSansKhmer-Bold.ttf",
     "fonts/NotoSansKhmer-Regular.ttf",
     "fonts/NotoSansLao-Bold.ttf",
@@ -249,6 +251,8 @@ resource("vendored") {
     "fonts/NotoSansMono-Regular.ttf",
     "fonts/NotoSansMyanmar-Bold.ttf",
     "fonts/NotoSansMyanmar-Regular.ttf",
+    "fonts/NotoSansOlChiki-Bold.ttf",
+    "fonts/NotoSansOlChiki-Regular.ttf",
     "fonts/NotoSansSinhala-Bold.ttf",
     "fonts/NotoSansSinhala-Regular.ttf",
     "fonts/NotoSerif-Black.ttf",
@@ -335,7 +339,10 @@ rustc_test("integration_bin") {
   edition = "2024"
   source_root = "tests/integration.rs"
   sources = [ "tests/integration.rs" ]
-  inputs = [ "data/catalog.ron" ]
+  inputs = [
+    "data/catalog.ron",
+    "//src/camellia/camellia_settings_app/src/languages.rs",
+  ]
   deps = [
     "//sdk/fidl/fuchsia.fonts:fuchsia.fonts_rust",
     "//sdk/fidl/fuchsia.fonts.experimental:fuchsia.fonts.experimental_rust",

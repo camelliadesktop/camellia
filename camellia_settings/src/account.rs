@@ -85,6 +85,8 @@ impl State {
             }
         }
         record_loaded(self.account.is_some());
+        // G8a: the profile follows the account (§4.2).
+        crate::setui::wake(&self.intl_wake);
         self.theme_generation += 1;
         self.publish();
         self.publish_library();

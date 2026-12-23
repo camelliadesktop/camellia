@@ -1,0 +1,33 @@
+diff --git a/third_party/rust_crates/forks/libc-0.2.190/README.fuchsia b/third_party/rust_crates/forks/libc-0.2.190/README.fuchsia
+index 4184144129f..597effb6c13 100644
+--- a/third_party/rust_crates/forks/libc-0.2.190/README.fuchsia
++++ b/third_party/rust_crates/forks/libc-0.2.190/README.fuchsia
+@@ -15,9 +15,15 @@ a build failure on CQ/CI with RBE. When this pull request has been
+ merged upstream and rolled in a future `libc` release, this
+ crate can be un-fork'ed.
+ 
++Camellia (DEBT22) backports upstream commit e43b467f8e ("fuchsia: Fix the
++value of `EFD_CLOEXEC`", in libc 0.2.192): `EFD_CLOEXEC` is Fuchsia's
++`O_CLOEXEC` (0x100), not Linux's 0x80000, with which fdio's `eventfd`
++returns EINVAL (mio's waker, so tokio's I/O driver, could not start).
++
+ * Are there any restrictions to how it should be rolled?
+ Keep patching in https://github.com/rust-lang/libc/pull/5338 until
+ merged upstream.
++Drop the EFD_CLOEXEC backport once the tree reaches libc 0.2.192.
+ 
+ * Is there anything else which makes this dependency "special"?
+ No.
+diff --git a/third_party/rust_crates/forks/libc-0.2.190/src/fuchsia/mod.rs b/third_party/rust_crates/forks/libc-0.2.190/src/fuchsia/mod.rs
+index ff49572667c..0510bb95ecc 100644
+--- a/third_party/rust_crates/forks/libc-0.2.190/src/fuchsia/mod.rs
++++ b/third_party/rust_crates/forks/libc-0.2.190/src/fuchsia/mod.rs
+@@ -2632,7 +2632,7 @@ pub const SA_NOCLDSTOP: c_int = 0x00000001;
+ 
+ pub const EPOLL_CLOEXEC: c_int = 0x80000;
+ 
+-pub const EFD_CLOEXEC: c_int = 0x80000;
++pub const EFD_CLOEXEC: c_int = crate::O_CLOEXEC;
+ 
+ pub const BUFSIZ: c_uint = 1024;
+ pub const TMP_MAX: c_uint = 10000;

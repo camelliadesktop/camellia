@@ -431,6 +431,14 @@ pub(crate) struct MotionState {
     /// animating out of the layout can be re-attached where it was rather than
     /// falling to the back of the stack.
     pub(crate) laid_out_z: HashMap<TileId, usize>,
+    /// The windows' bottom-to-top order on screen, from the last
+    /// `layout_tiles` (z-pin, park splice and swap raise applied): the input
+    /// `restack` gives `shell::stack_order`.
+    pub(crate) window_stack: Vec<TileId>,
+    /// Everything attached to the viewports parent, bottom to top, by id: the
+    /// scene's z-order as `restack` last derived it. The pointer hit list is
+    /// this, read front to back, so what takes a press is what is drawn.
+    pub(crate) stack: Vec<TileId>,
     /// D2: the transition each animating window is playing, if any.
     ///
     /// Consulted by `layout_tiles` (a minimizing window must survive the park
@@ -469,6 +477,8 @@ pub(crate) struct ShellState {
     /// P5: the Store window, as `settings_tile` is Settings'.
     pub(crate) store_tile: Option<TileId>,
     pub(crate) about_tile: Option<TileId>,
+    /// M1: the System Monitor's window.
+    pub(crate) monitor_tile: Option<TileId>,
     /// E1: a config load changed `[[shell_surface]]`; the message-loop funnel
     /// reconciles on its way out. Set unconditionally by `load_config` — the
     /// diff is what decides whether anything happens, and the funnel is the one
@@ -523,11 +533,15 @@ pub(crate) struct SessionState {
     /// the curtain (up until one does) comes down. Never set once a state
     /// has been reported: a daemon that dies later leaves the last state.
     pub(crate) accounts_absent: bool,
+    /// When the accounts daemon went away, if it has (`shell::launch_hold`).
+    pub(crate) accounts_gone_at: Option<zx::MonotonicInstant>,
     /// U5: the last key or pointer event, for the idle lock.
     pub(crate) last_input: zx::MonotonicInstant,
     /// U5: an idle lock has been asked for and the state has not changed
     /// since; ask once.
     pub(crate) idle_lock_sent: bool,
+    /// G8a: when the shell fleet (re)launches for the interface language.
+    pub(crate) intl: crate::layout::intl_gate::IntlGate,
 }
 
 /// Window id registry, observers, toplevel quotas, and close/open/shutdown tracking.
@@ -637,6 +651,8 @@ pub struct CamelliaWm {
     /// B7: the Inspect adapter that publishes [`Self::metrics`] under the
     /// component's `out/diagnostics` for `ffx inspect`.
     pub(crate) inspect: WmInspect,
+    /// G8a: `intl/`.
+    pub(crate) intl_inspect: crate::intl::IntlInspect,
     /// G3: the last configuration document as parsed (design units, no theme
     /// applied), so a theme change can be re-derived from it.
     pub(crate) base_config: AppConfig,
@@ -825,10 +841,10 @@ impl CamelliaWm {
             | MessageInternal::WindowUnregisterHostedSurface { .. }
             | MessageInternal::WindowWatchLayout { .. }
             | MessageInternal::WindowSetLayout { .. }
-            | MessageInternal::WindowCycleLayout { .. }
             | MessageInternal::WindowOpenSettings { .. }
             | MessageInternal::WindowOpenStore { .. }
             | MessageInternal::WindowOpenAbout { .. }
+            | MessageInternal::WindowOpenMonitor { .. }
             | MessageInternal::ShellSetVisible { .. }
             | MessageInternal::WindowObserverDisconnected { .. }) => {
                 self.handle_shell_verbs(m).await
@@ -864,6 +880,9 @@ impl CamelliaWm {
             | MessageInternal::ShellSurfaceRelaunch { .. }
             | MessageInternal::AccountChanged { .. }
             | MessageInternal::AccountsAbsent
+            | MessageInternal::AccountsGone
+            | MessageInternal::IntlProfile { .. }
+            | MessageInternal::IntlDeadline
             | MessageInternal::IdleTick
             | MessageInternal::DisplayPower(_)) => self.handle_shell_surfaces(m).await,
             MessageInternal::ParentLayoutChanged(layout) => {

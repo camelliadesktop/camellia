@@ -312,6 +312,28 @@ def wait_value(path, equals, timeout=DEFAULT_TIMEOUT, moniker=None):
     return wait_until(ok, why, timeout, read=lambda: tree_of(moniker))
 
 
+def at_most(value, limit):
+    """DEBT19: whether an Inspect value is a number no greater than `limit`.
+    A missing value (None) or a string never is."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and value <= limit
+    )
+
+
+def wait_at_most(path, limit, timeout=DEFAULT_TIMEOUT, moniker=None):
+    """DEBT19: wait until the number at `path` is at most `limit` -- an app's
+    CPU over the System Monitor's sample window, which a spinning app never
+    gets down to. `moniker` reads another component's tree."""
+    return wait_until(
+        lambda t: at_most(lookup(t, path), limit) or None,
+        lambda t: f"{moniker or 'WM'}: {path} <= {limit!r} (it is {lookup(t, path)!r})",
+        timeout,
+        read=(lambda: tree_of(moniker)) if moniker else None,
+    )
+
+
 def matches_text(value, contains="", excludes=None):
     """E6: whether a string value contains `contains` and, when given, not
     `excludes` -- "the pointer is on a window, and not on the surface"."""

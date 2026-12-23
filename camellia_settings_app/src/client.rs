@@ -13,6 +13,7 @@
 //! borrows the receiver per poll (the runtime's own pattern) so iced
 //! recreating it loses nothing.
 
+use camellia_l10n::fl;
 use cosmic::iced::Subscription;
 use cosmic::iced::futures::channel::{mpsc, oneshot};
 use cosmic::iced::futures::{Stream, StreamExt};
@@ -23,6 +24,8 @@ use std::sync::{Mutex, OnceLock};
 /// What a watch loop learned.
 #[derive(Clone, Debug)]
 pub enum Event {
+    /// N4: the time, or how the desktop writes it, changed.
+    Time,
     /// The effective configuration document (RON).
     Config(String),
     /// The active theme.
@@ -165,6 +168,9 @@ pub fn start() {
     *inbox().lock().unwrap() = Some(rx);
     *outbox().lock().unwrap() = Some(tx);
 
+    let _ = winit_fuchsia_runtime::shell::run_on_worker(|| {
+        camellia_l10n::format::follow_time(|| emit(Event::Time))
+    });
     let _ = winit_fuchsia_runtime::shell::run_on_worker(|| async {
         let mut backoff = std::time::Duration::from_millis(500);
         loop {
@@ -336,12 +342,10 @@ fn account_manager() -> Result<fidl_camellia_accounts::AccountManagerProxy, Stri
 }
 
 /// P7/P7b: one Settings > Apps request; the answer comes back with it.
-/// `Load` answers with the apps.
+/// `Load` answers with the apps, M1's `Sizes` with their folders.
 pub fn apps_request<M: Send + 'static>(
     request: crate::apps::Request,
-    map: impl Fn(crate::apps::Request, Result<Option<Vec<crate::apps::App>>, String>) -> M
-    + Send
-    + 'static,
+    map: impl Fn(crate::apps::Request, Result<crate::apps::Answer, String>) -> M + Send + 'static,
 ) -> cosmic::app::Task<M> {
     let sent = request.clone();
     cosmic::app::Task::perform(
@@ -350,19 +354,23 @@ pub fn apps_request<M: Send + 'static>(
     )
 }
 
-async fn run_apps_request(
-    request: crate::apps::Request,
-) -> Result<Option<Vec<crate::apps::App>>, String> {
-    use crate::apps::{App, Permission, Removal, Request};
+async fn run_apps_request(request: crate::apps::Request) -> Result<crate::apps::Answer, String> {
+    use crate::apps::{Answer, App, Permission, Removal, Request, Storage};
     use fidl_camellia_apps as fapps;
     use fuchsia_component::client::connect_to_protocol;
     let transport = |e: fidl::Error| e.to_string();
     let refused = |e: fapps::AppsError| match e {
-        fapps::AppsError::NotLoggedIn => "Log in to change app permissions.".to_string(),
-        fapps::AppsError::Storage => "The change could not be saved.".to_string(),
-        other => format!("The change was refused ({other:?})."),
+        fapps::AppsError::NotLoggedIn => fl!("error-log-in"),
+        fapps::AppsError::Storage => fl!("error-not-saved"),
+        other => {
+            log::warn!("P7: an app change was refused: {other:?}");
+            fl!("error-refused")
+        }
     };
-    let connect = |what: &str, e: anyhow::Error| format!("Can't reach {what}: {e}");
+    let connect = |what: &str, e: anyhow::Error| {
+        log::warn!("P7: cannot reach {what}: {e}");
+        fl!("error-not-available")
+    };
     match request {
         Request::Load => {
             let apps = connect_to_protocol::<fapps::AppsMarker>()
@@ -371,9 +379,11 @@ async fn run_apps_request(
                 .await
                 .map_err(transport)?
                 .map_err(refused)?;
-            Ok(Some(
+            Ok(Answer::Apps(
                 apps.into_iter()
                     .map(|a| App {
+                        package_bytes: a.package_bytes,
+                        shared_bytes: a.shared_bytes,
                         id: a.app_id.unwrap_or_default(),
                         name: a.name.unwrap_or_default(),
                         version: a.version.unwrap_or_default(),
@@ -399,6 +409,32 @@ async fn run_apps_request(
                     .collect(),
             ))
         }
+        // M1: every app measured at once (the store runs a few walks side by
+        // side); the page shows them together, once the slowest is in or
+        // has hit the files service's 10 s limit. One that fails is left out.
+        Request::Sizes { ids, .. } => {
+            let apps = connect_to_protocol::<fapps::AppsMarker>()
+                .map_err(|e| connect("the app permissions", e))?;
+            let measured = cosmic::iced::futures::future::join_all(ids.into_iter().map(|id| {
+                let apps = &apps;
+                async move {
+                    let result = apps.get_storage(&id).await;
+                    (id, result)
+                }
+            }))
+            .await;
+            let sizes = measured
+                .into_iter()
+                .filter_map(|(id, result)| match result {
+                    Ok(Ok((data, documents))) => Some((id, Storage { data, documents })),
+                    other => {
+                        log::warn!("M1: measuring {id}'s folders: {other:?}");
+                        None
+                    }
+                })
+                .collect();
+            Ok(Answer::Sizes(sizes))
+        }
         Request::Set { app, permission, granted } => {
             connect_to_protocol::<fapps::AppsMarker>()
                 .map_err(|e| connect("the app permissions", e))?
@@ -406,7 +442,7 @@ async fn run_apps_request(
                 .await
                 .map_err(transport)?
                 .map_err(refused)?;
-            Ok(None)
+            Ok(Answer::Done)
         }
         Request::SetDefault { mime, app } => {
             connect_to_protocol::<fidl_camellia_settings::AssociationsManagerMarker>()
@@ -414,8 +450,11 @@ async fn run_apps_request(
                 .set_default(&mime, &app)
                 .await
                 .map_err(transport)?
-                .map_err(|e| format!("Could not make it the default ({e:?})."))?;
-            Ok(None)
+                .map_err(|e| {
+                    log::warn!("P7b: setting the default app: {e:?}");
+                    fl!("error-default")
+                })?;
+            Ok(Answer::Done)
         }
         Request::Restart { app } => {
             connect_to_protocol::<fapps::AppRestarterMarker>()
@@ -425,11 +464,14 @@ async fn run_apps_request(
                 .map_err(transport)?
                 .map_err(|e| match e {
                     fapps::RestartError::AppBusy => {
-                        "Close the app first: it has unsaved work.".to_string()
+                        fl!("error-app-busy")
                     }
-                    other => format!("Could not restart it ({other:?})."),
+                    other => {
+                        log::warn!("P7: restarting {app}: {other:?}");
+                        fl!("error-restart")
+                    }
                 })?;
-            Ok(None)
+            Ok(Answer::Done)
         }
         Request::Uninstall { package, keep } => {
             let documents = if keep {
@@ -444,11 +486,14 @@ async fn run_apps_request(
                 .map_err(transport)?
                 .map_err(|e| match e {
                     fapps::InstallError::AppBusy => {
-                        "Close the app first: it has unsaved work.".to_string()
+                        fl!("error-app-busy")
                     }
-                    other => format!("Could not remove it ({other:?})."),
+                    other => {
+                        log::warn!("P7b: removing {package}: {other:?}");
+                        fl!("error-remove")
+                    }
                 })?;
-            Ok(None)
+            Ok(Answer::Done)
         }
     }
 }
@@ -636,7 +681,7 @@ pub fn config_set<M: Send + 'static>(
                 let m = config_manager()?;
                 m.set(buffer(&fragment)?).await.map_err(|e| e.to_string())?.map_err(|e| match e {
                     fsettings::SetError::NotAdmin => {
-                        "Only an administrator can change the display settings.".to_string()
+                        fl!("error-admin-display")
                     }
                     e => format!("{e:?}"),
                 })

@@ -1,0 +1,63 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// M1: the panel's monitor applet -- a static child of camellia_panel
+// ("monitor"), offered the drawing set, the kernel's CPU and memory
+// statistics and the memory pressure level, all read-only.
+{
+    include: [
+        "//src/camellia/winit_fuchsia_runtime/meta/intl.shard.cml",
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_monitor_applet_bin",
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        {
+            protocol: [
+                "camellia.settings.Theme",
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+
+        // M1: the figures. Optional: without them the popup says which is
+        // missing and the lines stay empty.
+        {
+            protocol: [
+                "fuchsia.kernel.Stats",
+                "fuchsia.memorypressure.Provider",
+            ],
+            availability: "optional",
+        },
+        {
+            protocol: [
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+            ],
+            availability: "optional",
+        },
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

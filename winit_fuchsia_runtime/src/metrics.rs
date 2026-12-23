@@ -33,6 +33,12 @@ use fuchsia_inspect::{IntProperty, Node, Property, StringProperty, UintProperty}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PoolAccounting {
     pub pool_size: usize,
+    /// M1: the bytes this generation's buffers hold (sysmem's VMO sizes,
+    /// stride and envelope included; a GPU swapchain's imported memory).
+    /// Per generation like `pool_size`, never carried, and 0 once the pool is
+    /// released (B12b). The System Monitor sums it per app: memory
+    /// attribution charges these pages to sysmem's pool, not to the app.
+    pub buffer_bytes: u64,
     pub in_use: usize,
     pub high_water: usize,
     pub acquires: u64,
@@ -55,6 +61,7 @@ impl PoolAccounting {
     pub fn new(pool_size: usize) -> Self {
         Self {
             pool_size,
+            buffer_bytes: 0,
             in_use: 0,
             high_water: 0,
             acquires: 0,
@@ -148,6 +155,9 @@ pub struct PoolInspect {
     /// `state = released` beside `pool_size = 3`, which is the counter lying
     /// rather than the release failing.
     pub pool_size: UintProperty,
+    /// M1: [`PoolAccounting::buffer_bytes`], published on every sync for the
+    /// same reason as `pool_size`.
+    pub buffer_bytes: UintProperty,
     _node: Node,
 }
 
@@ -165,6 +175,7 @@ impl PoolInspect {
             acquire_wait_ns_total: node.create_uint("acquire_wait_ns_total", 0),
             coherency_domain: node.create_string("coherency_domain", ""),
             pool_size: node.create_uint("pool_size", pool_size as u64),
+            buffer_bytes: node.create_uint("buffer_bytes", 0),
             _node: node,
         }
     }
@@ -173,6 +184,7 @@ impl PoolInspect {
     /// mutation (cheap: a handful of atomic stores).
     pub fn sync(&self, acc: &PoolAccounting) {
         self.pool_size.set(acc.pool_size as u64);
+        self.buffer_bytes.set(acc.buffer_bytes);
         self.in_use.set(acc.in_use as u64);
         self.in_use_high_water.set(acc.high_water as u64);
         self.acquires_total.set(acc.acquires);
@@ -776,6 +788,36 @@ mod tests {
     use crate::watchdog::FRAME_NS;
 
     const POOL: usize = 3; // matches crate::surface::RENDER_BUFFER_COUNT
+
+    /// M1: `buffer_pool/buffer_bytes` is what the generation holds, published
+    /// on every sync, and 0 once the pool is released (B12b): a parked
+    /// window holds no buffers. (The System Monitor reads sysmem's account
+    /// since step 5; this is the window's own figure.)
+    #[fuchsia::test]
+    async fn buffer_bytes_is_published_and_cleared_on_release() {
+        use diagnostics_assertions::{AnyProperty, assert_data_tree};
+        let inspector = fuchsia_inspect::Inspector::default();
+        let inspect = PoolInspect::new(inspector.root(), POOL);
+        let mut acc = PoolAccounting::new(POOL);
+        assert_eq!(acc.buffer_bytes, 0);
+        acc.buffer_bytes = 3 * 3_145_728;
+        inspect.sync(&acc);
+        assert_data_tree!(inspector, root: {
+            buffer_pool: contains {
+                pool_size: 3u64,
+                buffer_bytes: 9_437_184u64,
+                coherency_domain: AnyProperty,
+            }
+        });
+        // `release_buffers`' order: flush, then the generation's facts go.
+        acc.flush_on_rebuild();
+        acc.pool_size = 0;
+        acc.buffer_bytes = 0;
+        inspect.sync(&acc);
+        assert_data_tree!(inspector, root: {
+            buffer_pool: contains { pool_size: 0u64, buffer_bytes: 0u64 }
+        });
+    }
 
     /// B28: a wait is counted once with its duration, and does not touch the
     /// pool balance -- waiting reserves nothing.

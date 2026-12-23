@@ -33,7 +33,7 @@ pub enum Output {
     Dead(DeadKey),
 }
 
-/// One layout: its xkb name (`"gr"`), its indicator label (`"EL"`), and the
+/// One layout: its xkb name (`"gr"`), its indicator label (`"GR"`), and the
 /// keys it defines, sorted by HID usage. Each key carries the eight outputs
 /// indexed by [`slot`]. Equality is by name: there is one static table per
 /// name, and comparing 512 outputs to decide that is pointless.
@@ -145,7 +145,7 @@ mod tests {
     fn every_layout_is_sorted_by_usage_and_named() {
         assert_eq!(LAYOUTS.len(), 25);
         for l in LAYOUTS {
-            assert!(!l.name.is_empty() && !l.label.is_empty());
+            assert_eq!(l.label, l.name.to_uppercase());
             assert!(l.keys.windows(2).all(|w| w[0].0 < w[1].0), "{} unsorted", l.name);
             assert!(l.keys.iter().all(|(_, o)| o.iter().any(|x| *x != Output::None)));
         }
@@ -175,7 +175,6 @@ mod tests {
     #[test]
     fn greek() {
         let gr = find("gr").unwrap();
-        assert_eq!(gr.label, "EL");
         assert_eq!(gr.lookup(A, plain()), Output::Char('α'));
         assert_eq!(gr.lookup(A, shift()), Output::Char('Α'));
         assert_eq!(gr.lookup(A, caps()), Output::Char('Α'));

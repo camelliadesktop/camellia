@@ -33,6 +33,9 @@ volume and keyboard layout; an installed app's applet that no setting
 places comes before the keyboard layout (F8). Slots are sized to their
 icons with 4 px between them, about 16 px between icons, macOS-style.
 
+- **Keyboard layout** (A12, A12b) -- the active layout's code, drawn by the
+  panel; a click lists the installed layouts by name, the active one ticked,
+  and choosing one switches to it. `Mod+Shift+Space` cycles them.
 - **Volume** -- `camellia_audio_applet` (F5): the level's icon; the wheel
   steps it 5% a notch; a click opens the slider, mute and the output's name.
 - **Network** -- `camellia_network_applet` (F4): wired or Wi-Fi, online /
@@ -43,6 +46,9 @@ icons with 4 px between them, about 16 px between icons, macOS-style.
   level and time left. The power button, while the session is active,
   opens this menu's Shut Down confirmation (`src/power_button.rs`).
 - **Notifications** -- `camellia_notifications_applet`, the bell.
+- **System Monitor** -- `camellia_monitor_applet` (M1), off until turned on
+  in Settings > Dock & Panel: CPU and memory sparklines; a click opens the
+  last minute's graphs, the figures and the memory pressure level.
 
 The bar's background is painted by the window manager from the theme; the
 panel draws only its contents, and restyles live when the theme changes.
@@ -64,7 +70,8 @@ An applet is an ordinary libcosmic application in its own component, and a
 its local time and preferences, the volume applet setui's Audio and the
 device enumerator, the network applet the interfaces, reachability and
 wlancfg's client provider, the power applet battery_manager, the bell the
-notification store, each the drawing set.
+notification store, the monitor applet the kernel's statistics and the
+memory pressure level, each the drawing set.
 Pointer samples forwarded to an applet carry the wheel (F5). Which applets show, in which zone (start, center, end) and
 order, is the logged-in account's `panel.applets`:
 

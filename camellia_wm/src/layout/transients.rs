@@ -86,6 +86,23 @@ impl Transients {
         cur
     }
 
+    /// Whether `pred` holds for `id` or any window below it in its chain
+    /// (its parent, the parent's parent, ... down to the root). Bounded like
+    /// `root_of`, and allocation-free: it runs per window per restack.
+    pub fn any_in_lineage(&self, id: &TileId, pred: impl Fn(&TileId) -> bool) -> bool {
+        let mut cur = id;
+        for _ in 0..=self.parent.len() {
+            if pred(cur) {
+                return true;
+            }
+            match self.parent.get(cur) {
+                Some(p) => cur = p,
+                None => return false,
+            }
+        }
+        false
+    }
+
     /// `id` and the transients above it, bottom to top. The last entry is the
     /// window that takes `id`'s input: `id` itself when it has no transient.
     pub fn chain_from(&self, id: &TileId) -> Vec<TileId> {
@@ -164,6 +181,20 @@ mod tests {
 
     fn ids(v: &[TileId]) -> Vec<&str> {
         v.iter().map(|x| x.0.as_str()).collect()
+    }
+
+    #[test]
+    fn any_in_lineage_asks_the_window_and_every_parent_but_not_its_dialogs() {
+        let mut tr = Transients::default();
+        assert!(tr.set(&t("b"), &t("a")));
+        assert!(tr.set(&t("c"), &t("b")));
+        let asked = |id: &str, hit: &str| tr.any_in_lineage(&t(id), |x| x.0 == hit);
+        assert!(asked("c", "c"), "the window itself");
+        assert!(asked("c", "b"), "its parent");
+        assert!(asked("c", "a"), "its root");
+        assert!(!asked("b", "c"), "not its own dialog");
+        assert!(!asked("x", "a"), "an unrelated window");
+        assert!(asked("x", "x"));
     }
 
     #[test]

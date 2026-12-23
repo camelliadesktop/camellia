@@ -21,7 +21,9 @@
 //! (`/user_state`, a directory on that account's volume). The display keys
 //! come from the machine's only, and only an admin changes them.
 
+mod intl;
 mod machine_keys;
+mod setui;
 mod store;
 mod theme;
 // C10: the theme spec sheet and lint.
@@ -78,6 +80,9 @@ struct State {
     /// ([`persist::write_behind`]), which writes each at most once per
     /// window instead of once per edit.
     persist_tx: futures::channel::mpsc::UnboundedSender<persist::Doc>,
+    /// G8a: wakes the setui reconciler (`setui.rs`) after anything that can
+    /// change the `intl` section in force.
+    intl_wake: setui::Wake,
 }
 
 impl State {
@@ -589,9 +594,12 @@ async fn serve_manager(
                 let result = read_buffer(&fragment).and_then(|text| {
                     let mut s = state.borrow_mut();
                     let admin = s.admin();
-                    let wrote = s.store.write(&text, admin).map_err(|e| match e {
+                    // G8a: written to a copy, committed only if the `intl`
+                    // section it leaves in force can reach setui (§4.3).
+                    let mut candidate = s.store.clone();
+                    let wrote = candidate.write(&text, admin).map_err(|e| match e {
                         store::WriteError::NotAdmin => {
-                            log::info!("U6: Set refused: a display key needs an admin");
+                            log::info!("U6: Set refused: a machine key needs an admin");
                             fsettings::SetError::NotAdmin
                         }
                         store::WriteError::Fragment(e) => {
@@ -599,6 +607,8 @@ async fn serve_manager(
                             fsettings::SetError::Invalid
                         }
                     })?;
+                    check_intl(&s.store.effective(), &candidate.effective())?;
+                    s.store = candidate;
                     log::info!(
                         "G3: overrides updated ({wrote:?}, generation {})",
                         s.store.generation()
@@ -606,6 +616,7 @@ async fn serve_manager(
                     s.persist(persist::Kind::Config, wrote);
                     s.publish();
                     s.refresh_hints();
+                    setui::wake(&s.intl_wake);
                     Ok(())
                 });
                 let _ = responder.send(result);
@@ -621,11 +632,29 @@ async fn serve_manager(
                     s.persist(persist::Kind::Config, wrote);
                     s.publish();
                     s.refresh_hints();
+                    setui::wake(&s.intl_wake);
                 }
                 let _ = responder.send();
             }
         }
     }
+}
+
+/// G8a: refuse a write that changes the `intl` section in force to one
+/// setui would not take. A write that leaves it alone is never refused for
+/// it, so a stored value from before the check cannot block other settings.
+fn check_intl(before: &str, after: &str) -> Result<(), fsettings::SetError> {
+    let after = intl::section(after).map_err(|e| {
+        log::warn!("G8a: Set refused: the intl section does not parse: {e}");
+        fsettings::SetError::Invalid
+    })?;
+    if intl::section(before).ok().as_ref() == Some(&after) {
+        return Ok(());
+    }
+    intl::validate(&after).map_err(|e| {
+        log::warn!("G8a: Set refused: {e}");
+        fsettings::SetError::Invalid
+    })
 }
 
 fn read_buffer(buffer: &fidl_fuchsia_mem::Buffer) -> Result<String, fsettings::SetError> {
@@ -679,6 +708,7 @@ async fn main() -> Result<(), Error> {
         Err(_) => log::info!("E4: no library overrides on file; serving the defaults"),
     }
     let (persist_tx, persist_rx) = futures::channel::mpsc::unbounded();
+    let (intl_wake, intl_wakes) = setui::wake_channel();
     // C16: each mode's wallpaper hint, from the configuration just loaded.
     let mut themes = themes;
     let (dark_hint, light_hint) = theme::wallpaper_hints(&store.effective());
@@ -699,6 +729,7 @@ async fn main() -> Result<(), Error> {
         library,
         library_watchers: Watchers::default(),
         persist_tx,
+        intl_wake,
     }));
     let scope = fuchsia_async::Scope::new_with_name("camellia_settings");
     // G7: the one writer. It borrows the state only when a batch window ends,
@@ -723,6 +754,8 @@ async fn main() -> Result<(), Error> {
         .add_fidl_service(Incoming::AssociationsManager)
         .add_fidl_service_at("camellia.settings.MachineTheme", Incoming::MachineTheme);
     scope.spawn_local(account::follow_account(state.clone()));
+    // G8a: the one writer of setui's Intl; its first wake is its connection.
+    scope.spawn_local(setui::reconcile(state.clone(), intl_wakes));
     fs.take_and_serve_directory_handle().context("serve directory")?;
     // P1: compose the library from the store's packaged apps, beside the
     // services (joined, not detached).

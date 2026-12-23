@@ -218,9 +218,59 @@ impl VisibilityState {
     }
 }
 
+/// M1: whether the process's main window is on the display, for an app that
+/// does work only while it is seen (the System Monitor stops sampling).
+/// The run loop publishes each park and wake of the main window; a window
+/// that was never parked counts as shown. iced drops winit's `Occluded`, so
+/// this is how the state reaches an app.
+struct MainShown {
+    shown: bool,
+    watchers: Vec<futures::channel::mpsc::UnboundedSender<bool>>,
+}
+
+fn main_shown() -> &'static std::sync::Mutex<MainShown> {
+    static STATE: std::sync::OnceLock<std::sync::Mutex<MainShown>> = std::sync::OnceLock::new();
+    STATE.get_or_init(|| std::sync::Mutex::new(MainShown { shown: true, watchers: Vec::new() }))
+}
+
+/// The main window's shown state: now, then at each change.
+pub fn watch_main_window() -> futures::channel::mpsc::UnboundedReceiver<bool> {
+    let (tx, rx) = futures::channel::mpsc::unbounded();
+    let mut state = main_shown().lock().unwrap();
+    let _ = tx.unbounded_send(state.shown);
+    state.watchers.push(tx);
+    rx
+}
+
+/// Called by the run loop when the main window parks (`false`) or wakes.
+pub(crate) fn publish_main_window(shown: bool) {
+    let mut state = main_shown().lock().unwrap();
+    if state.shown == shown {
+        return;
+    }
+    state.shown = shown;
+    state.watchers.retain(|tx| tx.unbounded_send(shown).is_ok());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn main_window_watchers_get_the_state_then_each_change() {
+        let mut rx = watch_main_window();
+        assert_eq!(rx.try_recv().ok(), Some(true), "shown until parked");
+        publish_main_window(false);
+        publish_main_window(false);
+        publish_main_window(true);
+        assert_eq!(rx.try_recv().ok(), Some(false));
+        assert_eq!(rx.try_recv().ok(), Some(true), "a repeat is not a change");
+        assert!(rx.try_recv().is_err(), "nothing more");
+        drop(rx);
+        publish_main_window(false);
+        assert!(main_shown().lock().unwrap().watchers.is_empty(), "a dropped watcher goes");
+        publish_main_window(true);
+    }
 
     const MS: i64 = 1_000_000;
 

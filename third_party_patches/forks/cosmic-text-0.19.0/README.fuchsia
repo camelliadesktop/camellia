@@ -10,4 +10,10 @@ tree does not build, and cosmic-text asks for syntect with default features,
 so no consumer can turn them off. `default-fancy` is the same feature set on
 the pure-Rust fancy-regex engine. cosmic-edit's syntax highlighting and vi
 mode (`syntect` + `vi`) need it (documentation/s3_file_chooser.md 4.14).
+
+Camellia (N5, src/font/fallback/): text in a script with a fallback family
+stays in that family, at its nearest weight, where upstream wants the exact
+weight and otherwise takes any font that has it; and the Han fallback reads the
+locale's subtags, so zh-Hant and yue-Hant get Traditional shapes
+(documentation/g8_n0_intl_design.md 27).
 Blessed copy: //src/camellia/third_party_patches/forks/cosmic-text-0.19.0.

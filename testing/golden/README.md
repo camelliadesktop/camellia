@@ -118,7 +118,8 @@ teardown = [{ chord = "Mod+Shift+F" }]
 Input steps (`chord`, `key`, `type`, `click`, `rclick`, `dclick`, `move`,
 `drag`, `input`) wait until the WM has handled them; assertion steps
 (`window`, `windows`, `value`, `still`) wait for a condition and fail on
-timeout; `wm`, `close` and `mark` round it out. **Write coordinates relative
+timeout; `wm`, `close` and `mark` round it out, and `notify` posts a
+notification mid-scenario (the scenario-level `notify` posts before the steps). **Write coordinates relative
 to a marked window** -- placement carries over between scenarios and the BSP
 tree's choice of cell is its own. A scenario with steps and no crops takes no
 screenshot. Full vocabulary: the comment at the T3 section of

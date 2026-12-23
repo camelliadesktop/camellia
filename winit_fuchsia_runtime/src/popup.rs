@@ -287,7 +287,8 @@ pub struct PopupSettings {
     /// do the rest, which is `SctkPositioner { size: None }`.
     pub positioner: Positioner,
     /// Everything else iced's `window::Settings` carries; `size`,
-    /// `decorations` and `resizable` are the popup's and overwritten.
+    /// `decorations`, `resizable` and `exit_on_close_request` are the
+    /// popup's and overwritten.
     pub window: cosmic::iced::window::Settings,
 }
 
@@ -297,15 +298,7 @@ impl PopupSettings {
         id: cosmic::iced::window::Id,
         positioner: Positioner,
     ) -> Self {
-        Self {
-            parent,
-            id,
-            positioner,
-            window: cosmic::iced::window::Settings {
-                exit_on_close_request: false,
-                ..Default::default()
-            },
-        }
+        Self { parent, id, positioner, window: cosmic::iced::window::Settings::default() }
     }
 }
 
@@ -355,6 +348,13 @@ pub fn get_popup<M: Send + 'static>(settings: PopupSettings) -> cosmic::iced::Ta
             // first, while the surface size was still stale -- became a
             // refused `StartResize` instead of a click (T5a).
             resizable: false,
+            // M1 §10.7: a dismissal the window manager makes reaches the app
+            // as `CloseRequested`, after the runtime has torn the view down.
+            // iced forgets a window only on `window::Action::Close`, so with
+            // this off, a popup the app did not close itself stayed in
+            // iced's window list, its view rebuilt on every update, for the
+            // process's life. On, iced closes it and the app hears `Closed`.
+            exit_on_close_request: true,
             ..window.clone()
         };
         cosmic::iced::runtime::task::oneshot(move |channel| {
@@ -439,9 +439,14 @@ pub(crate) fn watch_dismissal(koid: u64, events: fwin::PopupEventStream) {
                     forget_proxy(koid);
                     if !ours {
                         // The application has not closed this window yet, so
-                        // tell it to, through the close handling it already
-                        // has. When the request was ours it closed the window
-                        // already; that is what started this.
+                        // tell it to. A popup opened with
+                        // `exit_on_close_request` (every `get_popup`, every
+                        // applet's) is then closed by iced itself, which the
+                        // app hears as `Closed`; one without it must call
+                        // `window::close` on this `CloseRequested`, or iced
+                        // keeps the window (M1 §10.7). When the request was
+                        // ours it closed the window already; that is what
+                        // started this.
                         winit_fuchsia::inject_window_event(
                             koid,
                             winit_core::event::WindowEvent::CloseRequested,

@@ -1,0 +1,32 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_test.gni")
+
+# DEBT20: the notify fork's Fuchsia backend
+# (//third_party/rust_crates/forks/notify/src/fuchsia.rs), through notify's
+# public API, on device: the test's /tmp (memfs, which serves
+# Directory.Watch), /pkg and a directory served here that refuses it.
+rustc_test("camellia_fs_watch_test") {
+  edition = "2024"
+  source_root = "src/main.rs"
+  sources = [ "src/main.rs" ]
+  deps = [
+    "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
+    "//sdk/rust/zx",
+    "//src/lib/fdio/rust:fdio",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-runtime",
+    "//src/storage/lib/vfs/rust:vfs",
+    "//third_party/rust_crates:notify",
+    "//third_party/rust_crates:tempfile",
+  ]
+}
+
+fuchsia_unittest_package("camellia_fs_watch_tests") {
+  manifest = "meta/camellia_fs_watch_tests.cml"
+  deps = [ ":camellia_fs_watch_test" ]
+}

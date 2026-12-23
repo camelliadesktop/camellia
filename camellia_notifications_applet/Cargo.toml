@@ -1,0 +1,2 @@
+# Read only by the i18n macros, which insist on one; Camellia is built by GN,
+# and the name comes from CARGO_PKG_NAME there (camellia_l10n/README.md).

@@ -224,3 +224,28 @@ index bf9572dd219..546a5499ed7 100644
      "//src/developer/ffx/build:*",
      "//src/developer/ffx/plugins/target/update:*",
      "//src/security/tests/pkg_test/tests/access_ota_blob_as_executable:*",
+diff --git a/sdk/fidl/fuchsia.memory.attribution.plugin/BUILD.bazel b/sdk/fidl/fuchsia.memory.attribution.plugin/BUILD.bazel
+index 5c6276978b9..0566465b434 100644
+--- a/sdk/fidl/fuchsia.memory.attribution.plugin/BUILD.bazel
++++ b/sdk/fidl/fuchsia.memory.attribution.plugin/BUILD.bazel
+@@ -14,6 +14,8 @@ fidl_library(
+     api_area = "Diagnostics",
+     # TODO: https://fxbug.dev/307580082 - This protocol is under construction.
+     visibility = [
++        # Camellia (M1, the System Monitor). Blessed in //src/camellia/third_party_patches.
++        "//src/camellia:__subpackages__",
+         "//sdk/fidl:__pkg__",
+         "//src/developer/ffx/plugins/profile/memory:__subpackages__",
+         "//src/performance/memory:__subpackages__",
+diff --git a/sdk/fidl/fuchsia.memory.attribution.plugin/BUILD.gn b/sdk/fidl/fuchsia.memory.attribution.plugin/BUILD.gn
+index 828b42effc3..6183e304552 100644
+--- a/sdk/fidl/fuchsia.memory.attribution.plugin/BUILD.gn
++++ b/sdk/fidl/fuchsia.memory.attribution.plugin/BUILD.gn
+@@ -33,6 +33,7 @@ fidl("fuchsia.memory.attribution.plugin") {
+   visibility = [
+     ":*",
+     "//sdk/fidl:*",
++    "//src/camellia/*",
+     "//src/developer/ffx/plugins/profile/memory/*",
+     "//src/performance/memory/*",
+   ]

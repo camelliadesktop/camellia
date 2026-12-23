@@ -10,6 +10,7 @@
     include: [
         // S1: /documents (its visible folder) and /media/* (read-only).
         "//src/camellia/camellia_files_service/meta/user_files.shard.cml",
+        "//src/camellia/winit_fuchsia_runtime/meta/intl.shard.cml",
         "inspect/client.shard.cml",
         "syslog/client.shard.cml",
 

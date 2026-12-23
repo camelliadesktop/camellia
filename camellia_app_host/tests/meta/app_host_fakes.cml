@@ -2,7 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 //
-// P1a step 2 test: a fixed library and a recording AppActivator.
+// P1a step 2 test: a fixed library and a recording AppActivator. DEBT18: a
+// SessionObserver reporting one account logged in.
 {
     include: [ "syslog/client.shard.cml" ],
     program: {
@@ -12,6 +13,7 @@
     capabilities: [
         {
             protocol: [
+                "camellia.accounts.SessionObserver",
                 "camellia.settings.Library",
                 "camellia.window.AppActivator",
             ],
@@ -38,6 +40,7 @@
     expose: [
         {
             protocol: [
+                "camellia.accounts.SessionObserver",
                 "camellia.settings.Library",
                 "camellia.window.AppActivator",
             ],

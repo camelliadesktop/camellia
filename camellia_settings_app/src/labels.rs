@@ -7,11 +7,13 @@
 //! The configuration and the theme store speak in identifiers (`camellia-dark`,
 //! `bottom`, `LEFTALT`), which every reader and `settings-ctl` rely on, so they
 //! do not change; this module is the one place that turns them into words. A
-//! table covers the names Camellia ships where capitalisation alone would be
-//! wrong (a brand, an accent, a key name, a phrase); anything else -- an
+//! table covers the names Camellia ships (an option's is translated, a
+//! theme's is a name); anything else -- an
 //! imported theme, a future option -- falls back to title-casing its words.
 //!
 //! Design: [documentation/g6a_display_names_and_themes.md](../../documentation/g6a_display_names_and_themes.md).
+
+use camellia_l10n::fl;
 
 /// The bundled themes' names.
 const THEMES: &[(&str, &str)] = &[
@@ -19,32 +21,6 @@ const THEMES: &[(&str, &str)] = &[
     ("camellia-light", "Camellia Light"),
     ("cosmic-dark", "COSMIC Dark"),
     ("cosmic-light", "COSMIC Light"),
-];
-
-/// Enum options whose label is more than their capitalised value.
-const OPTIONS: &[(&str, &str)] = &[
-    // `mod_key`
-    ("LEFTALT", "Left Alt"),
-    ("RIGHTALT", "Right Alt"),
-    ("LEFTMETA", "Left Super"),
-    ("RIGHTMETA", "Right Super"),
-    ("LEFTCTRL", "Left Ctrl"),
-    ("CAPSLOCK", "Caps Lock"),
-    // `scale.content_mode`
-    ("none", "Sharp (1:1)"),
-    ("flatland", "Scaled to fit"),
-    // `dock.autohide`
-    ("never", "Always visible"),
-    ("always", "Always hide"),
-    ("dodge", "Hide when overlapped"),
-    // `background.scaling`
-    ("zoom", "Fill screen"),
-    ("fit", "Fit to screen"),
-    // G4b: `input.pointer_size`
-    ("small", "Small"),
-    ("regular", "Regular"),
-    ("large", "Large"),
-    ("extra_large", "Extra large"),
 ];
 
 /// Title-case the words of an identifier: `my-theme_v2` -> `My Theme V2`.
@@ -74,11 +50,30 @@ pub fn theme_label(name: &str) -> String {
 
 /// What an enum option is called in the UI.
 pub fn option_label(value: &str) -> String {
-    OPTIONS
-        .iter()
-        .find(|(v, _)| *v == value)
-        .map(|(_, l)| l.to_string())
-        .unwrap_or_else(|| words(value))
+    match value {
+        "LEFTALT" => fl!("key-left-alt"),
+        "RIGHTALT" => fl!("key-right-alt"),
+        "LEFTMETA" => fl!("key-left-super"),
+        "RIGHTMETA" => fl!("key-right-super"),
+        "LEFTCTRL" => fl!("key-left-ctrl"),
+        "none" => fl!("scaling-sharp"),
+        "flatland" => fl!("scaling-fit"),
+        "bottom" => fl!("bottom"),
+        "left" => fl!("left"),
+        "right" => fl!("right"),
+        "never" => fl!("hide-never"),
+        "always" => fl!("hide-always"),
+        "dodge" => fl!("hide-dodge"),
+        "zoom" => fl!("fit-zoom"),
+        "fit" => fl!("fit-fit"),
+        "stretch" => fl!("fit-stretch"),
+        "small" => fl!("size-small"),
+        "regular" => fl!("size-regular"),
+        "large" => fl!("size-large"),
+        "extra_large" => fl!("size-extra-large"),
+        "CAPSLOCK" => "Caps Lock".to_string(),
+        _ => words(value),
+    }
 }
 
 #[cfg(test)]

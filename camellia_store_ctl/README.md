@@ -69,6 +69,17 @@ first.
   permissions, granted or denied; `allow` / `deny` changes one, for the
   next time the app starts (Settings > Apps does the same, and offers to
   restart it).
+- `size <app id>` (M1) prints one app's sizes in bytes, as Settings > Apps
+  shows them: its package (uncompressed, each file once), the part of it
+  shared with another app's package, and this account's data and documents
+  folders, measured now.
+- `disk` (M1) checks free space now, as the store's update timer and every
+  install do: the logged-in account's volume (the store's own data with
+  nobody logged in), its level (`ok`, `low` below the smaller of 10% and
+  2 GiB, `critical` below 500 MiB, where installs are refused with
+  `NoSpace`), and a notification when the level gets worse. `disk simulate
+  <bytes>` makes the store read that as the free space until `disk clear`
+  or a restart, for tests; the disk itself is untouched.
 
 The device needs a repository named `camelliadesktop.org` with
 `staging.camelliadesktop.org` as a second name: `camellia_store/README.md`

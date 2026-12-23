@@ -17,11 +17,31 @@ rustc_library("camellia_network") {
     "src/wifi.rs",
     "src/wifi_client.rs",
   ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_network.ftl",
+    "i18n/el/camellia_network.ftl",
+    "i18n/en/camellia_network.ftl",
+    "i18n/es/camellia_network.ftl",
+    "i18n/fr/camellia_network.ftl",
+    "i18n/it/camellia_network.ftl",
+    "i18n/nl/camellia_network.ftl",
+    "i18n/pl/camellia_network.ftl",
+    "i18n/pt/camellia_network.ftl",
+    "i18n/ro/camellia_network.ftl",
+    "i18n/sv/camellia_network.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_network",
+  ]
   deps = [
     "//sdk/fidl/fuchsia.net:fuchsia.net_rust",
     "//sdk/fidl/fuchsia.net.interfaces:fuchsia.net.interfaces_rust",
     "//sdk/fidl/fuchsia.net.reachability:fuchsia.net.reachability_rust",
     "//sdk/fidl/fuchsia.wlan.policy:fuchsia.wlan.policy_rust",
+    "//src/camellia/camellia_l10n",
     "//src/lib/fidl/rust/fidl",
     "//src/lib/fuchsia-async",
     "//src/lib/fuchsia-component",

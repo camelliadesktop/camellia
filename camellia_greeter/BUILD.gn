@@ -17,7 +17,27 @@ rustc_binary("bin") {
     "src/main.rs",
     "src/service.rs",
   ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_greeter.ftl",
+    "i18n/el/camellia_greeter.ftl",
+    "i18n/en/camellia_greeter.ftl",
+    "i18n/es/camellia_greeter.ftl",
+    "i18n/fr/camellia_greeter.ftl",
+    "i18n/it/camellia_greeter.ftl",
+    "i18n/nl/camellia_greeter.ftl",
+    "i18n/pl/camellia_greeter.ftl",
+    "i18n/pt/camellia_greeter.ftl",
+    "i18n/ro/camellia_greeter.ftl",
+    "i18n/sv/camellia_greeter.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_greeter",
+  ]
   deps = [
+    "//src/camellia/camellia_l10n",
     "//src/camellia/camellia_session_client",
     "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
     "//src/camellia/winit_fuchsia_runtime",

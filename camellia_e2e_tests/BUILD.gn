@@ -25,6 +25,7 @@ rustc_test("bin") {
     "src/cursor.rs",
     "src/dialogs.rs",
     "src/helpers.rs",
+    "src/locale.rs",
     "src/main.rs",
     "src/popups.rs",
     "src/realm.rs",
@@ -44,6 +45,7 @@ rustc_test("bin") {
     # store.rs's own unit tests come along with it, and run here too.
     "//sdk/fidl/fuchsia.element:fuchsia.element_rust",
     "//sdk/fidl/fuchsia.input:fuchsia.input_rust",
+    "//sdk/fidl/fuchsia.intl:fuchsia.intl_rust",
     "//sdk/fidl/fuchsia.scheduler:fuchsia.scheduler_rust",
     "//sdk/fidl/fuchsia.session.scene:fuchsia.session.scene_rust",
     "//sdk/fidl/fuchsia.sys2:fuchsia.sys2_rust",

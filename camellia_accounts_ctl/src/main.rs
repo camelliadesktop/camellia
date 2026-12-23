@@ -34,7 +34,7 @@ usage (<account> is an id or a unique display name):
   accounts-ctl regen-recovery <passphrase> | rename <name>
   accounts-ctl role <account> admin|standard <admin passphrase>
   accounts-ctl remove <account> <admin passphrase> | check <name> <passphrase>
-  accounts-ctl ls [<path>] | put <path> <text> | cat <path> | rm <path>   (in the unlocked volume)
+  accounts-ctl ls [<path>] | put <path> <text> | replace <path> <text> | cat <path> | rm <path>   (in the unlocked volume)
 ";
 
 /// The unlocked account's volume root, routed here read/write.
@@ -239,6 +239,18 @@ async fn main() -> Result<(), Error> {
                 std::fs::create_dir_all(parent)?;
             }
             std::fs::write(&path, text.join(" ")).with_context(|| format!("writing {path:?}"))?;
+            println!("wrote {}", path.display());
+        }
+        // DEBT20: as an editor saves, a new file renamed over the old one
+        // (`put` writes in place), so watchers see the name removed and added.
+        ["replace", path, text @ ..] if !text.is_empty() => {
+            let path = under_root(path)?;
+            let mut temporary = path.clone().into_os_string();
+            temporary.push(".accounts-ctl-tmp");
+            std::fs::write(&temporary, text.join(" "))
+                .with_context(|| format!("writing {temporary:?}"))?;
+            std::fs::rename(&temporary, &path)
+                .with_context(|| format!("renaming {temporary:?} over {path:?}"))?;
             println!("wrote {}", path.display());
         }
         ["cat", path] => {

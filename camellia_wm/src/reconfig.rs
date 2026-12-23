@@ -402,7 +402,7 @@ impl CamelliaWm {
         self.lifecycle.observers.publish_layout(&row);
     }
 
-    /// `Mod+Shift+Space` and the panel: the next installed layout.
+    /// `Mod+Shift+Space`: the next installed layout.
     pub(crate) fn cycle_layout(&mut self) {
         if !self.kbd.layouts.cycle() {
             info!("A12: one layout installed; nothing to cycle to");
@@ -411,7 +411,7 @@ impl CamelliaWm {
         self.on_layout_switched();
     }
 
-    /// `WindowManager.SetLayout`: a specific installed layout.
+    /// `WindowManager.SetLayout`, the panel's list: a specific installed layout.
     pub(crate) fn set_layout(&mut self, name: &str) -> Result<(), ()> {
         if self.kbd.layouts.set(name)? {
             self.on_layout_switched();

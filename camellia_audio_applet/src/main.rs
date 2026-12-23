@@ -13,9 +13,12 @@
 //! device enumerator and nothing else beyond the drawing set (F0).
 //! See //src/camellia/documentation/f5_audio_volume_osd.md.
 
+camellia_l10n::catalogue!();
+
 mod audio;
 mod state;
 
+use camellia_l10n::fl;
 use camellia_volume::Volume;
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::{Alignment, Length, Subscription, mouse, window};
@@ -132,7 +135,7 @@ impl AudioApplet {
             slider(0.0..=100.0, value, Message::Drag)
                 .on_release(Message::Release)
                 .width(Length::Fill),
-            container(text::body(format!("{}%", value.round() as u32)))
+            container(text::body(camellia_l10n::format::percent(value / 100.0)))
                 .width(Length::Fixed(PERCENT_W))
                 .align_x(Alignment::End),
         ]
@@ -140,7 +143,7 @@ impl AudioApplet {
         .align_y(Alignment::Center);
 
         let mute = row![
-            text::body("Mute"),
+            text::body(fl!("mute")),
             container(toggler(volume.muted).on_toggle(Message::Mute))
                 .width(Length::Fill)
                 .align_x(Alignment::End),
@@ -148,16 +151,14 @@ impl AudioApplet {
         .align_y(Alignment::Center);
 
         let output = match &self.output {
-            Some(Some(name)) => name.as_str(),
-            Some(None) => "No output",
-            None => "",
+            Some(Some(name)) => name.clone(),
+            Some(None) => fl!("no-output"),
+            None => String::new(),
         };
-        let output = row![
-            icon::from_name("audio-speakers-symbolic").size(16),
-            text::caption(output.to_string()),
-        ]
-        .spacing(spacing.space_xs)
-        .align_y(Alignment::Center);
+        let output =
+            row![icon::from_name("audio-speakers-symbolic").size(16), text::caption(output),]
+                .spacing(spacing.space_xs)
+                .align_y(Alignment::Center);
 
         column![level, mute, divider::horizontal::default(), output].spacing(spacing.space_s).into()
     }
@@ -287,7 +288,10 @@ impl Application for AudioApplet {
                 }
                 let (id, spawn) = window::open(window::Settings {
                     size: cosmic::iced::Size::new(POPUP_WIDTH as f32, POPUP_HEIGHT as f32),
-                    exit_on_close_request: false,
+                    // A dismissal closes it in iced too, never leaking it (M1 §10.7);
+                    // never resizable: no CSD border to turn a click into a resize (T5a).
+                    exit_on_close_request: true,
+                    resizable: false,
                     decorations: false,
                     ..Default::default()
                 });

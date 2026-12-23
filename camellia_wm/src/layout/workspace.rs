@@ -550,6 +550,18 @@ impl Workspace {
         out
     }
 
+    /// One window's entry in [`Self::windows_for_hit`], without building
+    /// the list: its rect and mode, or `None` for a window that is not a hit
+    /// target (minimized, or not on this workspace). The pointer hit list
+    /// asks this per id as it walks the scene's z-order, once per mouse
+    /// sample.
+    pub fn hit_info(&self, id: &TileId) -> Option<(Rect, WindowMode)> {
+        if let Some(rect) = self.floating.rect(id) {
+            return (!self.is_minimized(id)).then_some((rect, WindowMode::Floating));
+        }
+        self.tiling.leaf_rect(id).map(|rect| (rect, WindowMode::Tiled))
+    }
+
     /// Move a window between the tiling and floating layers.
     ///
     /// Tiled -> floating: the window is pulled out of the BSP tree and
@@ -603,6 +615,18 @@ impl Workspace {
 
     pub fn is_minimized(&self, id: &TileId) -> bool {
         self.state_of(id).is_minimized()
+    }
+
+    /// Whether `id` stacks in the fullscreen band (over `top`, under
+    /// `overlay`; `shell::attach_order`): it, or any window it is a dialog
+    /// of, is fullscreen. S3.3: a transient is an ordinary floating window,
+    /// so asking only its own state would leave a file chooser opened from a
+    /// fullscreen browser drawn and hit *under* the browser, which refuses
+    /// presses while its dialog is open; asking only the root would leave a
+    /// dialog that is itself fullscreen (`toggle_fullscreen` takes any
+    /// floating window) under the panel, and its own dialog under it.
+    pub fn in_fullscreen_band(&self, id: &TileId) -> bool {
+        self.transients.any_in_lineage(id, |w| self.state_of(w) == WindowState::Fullscreen)
     }
 
     /// Ids of every currently-minimized window (so `wm.rs` can hide their
@@ -1631,6 +1655,55 @@ mod tests {
         w.insert(tid("d"), screen);
         assert!(w.set_transient(&tid("d"), &tid("p")));
         w
+    }
+
+    /// A dialog of a fullscreen window is in the fullscreen band with it,
+    /// and a dialog of an ordinary window, or an unrelated window, is not.
+    #[test]
+    fn a_dialog_of_a_fullscreen_window_is_in_its_band() {
+        let mut w = with_dialog();
+        assert!(!w.in_fullscreen_band(&tid("d")));
+        w.toggle_fullscreen(&tid("p"), root(), root());
+        assert_eq!(w.state_of(&tid("p")), WindowState::Fullscreen);
+        assert!(w.in_fullscreen_band(&tid("p")));
+        assert!(w.in_fullscreen_band(&tid("d")));
+        assert!(!w.in_fullscreen_band(&tid("x")));
+    }
+
+    /// A dialog that is itself fullscreen, of an ordinary window, is in the
+    /// fullscreen band, and so is its own dialog; the ordinary window is not.
+    #[test]
+    fn a_fullscreen_dialog_and_its_dialog_are_in_the_band() {
+        let mut w = with_dialog();
+        w.insert(tid("d2"), root());
+        assert!(w.set_transient(&tid("d2"), &tid("d")));
+        w.toggle_fullscreen(&tid("d"), root(), root());
+        assert_eq!(w.state_of(&tid("d")), WindowState::Fullscreen);
+        assert_eq!(w.state_of(&tid("p")), WindowState::Normal);
+        assert!(w.in_fullscreen_band(&tid("d")));
+        assert!(w.in_fullscreen_band(&tid("d2")), "a dialog of the fullscreen dialog");
+        assert!(!w.in_fullscreen_band(&tid("p")));
+        assert!(!w.in_fullscreen_band(&tid("x")));
+    }
+
+    /// `hit_info` answers exactly what `windows_for_hit` lists, window by
+    /// window: floating and tiled, and nothing for a minimized window or one
+    /// that is not here.
+    #[test]
+    fn hit_info_agrees_with_windows_for_hit() {
+        let mut w = with_dialog();
+        w.insert(tid("t"), root());
+        w.toggle_float(&tid("t"));
+        w.arrange(root());
+        w.minimize(&tid("x"), root(), root());
+        let listed = w.windows_for_hit();
+        assert!(listed.iter().any(|(id, _, m)| id == &tid("t") && *m == WindowMode::Tiled));
+        for id in ["p", "d", "t", "x", "nowhere"] {
+            let id = tid(id);
+            let want = listed.iter().find(|(l, _, _)| l == &id).map(|(_, r, m)| (*r, *m));
+            assert_eq!(w.hit_info(&id), want, "{id:?}");
+        }
+        assert_eq!(w.hit_info(&tid("x")), None, "minimized");
     }
 
     fn paint_order(w: &mut Workspace) -> Vec<String> {

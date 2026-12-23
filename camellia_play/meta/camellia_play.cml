@@ -8,6 +8,7 @@
 
         // S1: /documents, /media/* (read-only), and camellia.files.FileChooser.
         "//src/camellia/camellia_files_service/meta/user_files.shard.cml",
+        "//src/camellia/winit_fuchsia_runtime/meta/intl.shard.cml",
         "inspect/client.shard.cml",
         "syslog/client.shard.cml",
     ],

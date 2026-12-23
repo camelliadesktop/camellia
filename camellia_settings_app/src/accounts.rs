@@ -12,6 +12,7 @@
 //! every rule (admin re-confirmation, the last admin, the policy); a form's
 //! gate only keeps an obviously incomplete one from being sent.
 
+use camellia_l10n::fl;
 use cosmic::Element;
 use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{button, column, container, row, settings, text};
@@ -349,56 +350,60 @@ impl Accounts {
         let spacing = cosmic::theme::spacing();
         let mut col = column::with_capacity(3).spacing(spacing.space_m);
 
-        let mut you = settings::section().title("You");
+        let mut you = settings::section().title(fl!("you"));
         let name_row = row::with_capacity(2)
             .spacing(spacing.space_xs)
             .align_y(Alignment::Center)
             .push(
-                cosmic::widget::text_input("Your name", self.name())
+                cosmic::widget::text_input(fl!("your-name"), self.name())
                     .on_input(Msg::Name)
                     .on_submit(|_| Msg::SaveName)
                     .width(Length::Fixed(220.0)),
             )
-            .push(button::standard("Save").on_press(Msg::SaveName));
+            .push(button::standard(fl!("save")).on_press(Msg::SaveName));
         let title = self.mine().map(|r| r.name.clone()).unwrap_or_default();
         you = you.add(
             settings::item::builder(title.clone())
-                .description(if self.admin() { "Administrator" } else { "Standard account" })
+                .description(if self.admin() {
+                    fl!("administrator")
+                } else {
+                    fl!("standard-account")
+                })
                 .icon(avatar(&title, self.me.as_ref().map_or("", |m| m.id.as_str())))
                 .control(name_row),
         );
         you = you.add(
-            settings::item::builder("Passphrase")
-                .description("What you type to log in and to unlock the screen.")
-                .control(button::standard("Change...").on_press(Msg::Open(Form::Passphrase {
-                    current: String::new(),
-                    new: String::new(),
-                    again: String::new(),
-                }))),
+            settings::item::builder(fl!("passphrase"))
+                .description(fl!("passphrase-description"))
+                .control(button::standard(fl!("change-more")).on_press(Msg::Open(
+                    Form::Passphrase {
+                        current: String::new(),
+                        new: String::new(),
+                        again: String::new(),
+                    },
+                ))),
         );
         you = you.add(
-            settings::item::builder("Recovery key")
-                .description(
-                    "The only way back into your files if you forget your passphrase. A new \
-                     one replaces the old.",
-                )
+            settings::item::builder(fl!("recovery-key"))
+                .description(fl!("recovery-key-description"))
                 .control(
-                    button::standard("New key...")
+                    button::standard(fl!("new-key"))
                         .on_press(Msg::Open(Form::RecoveryKey { passphrase: String::new() })),
                 ),
         );
         col = col.push(you);
 
         if self.admin() {
-            let mut list = settings::section().title("Accounts");
+            let mut list = settings::section().title(fl!("accounts"));
             for r in &self.list {
                 let mine = self.me.as_ref().is_some_and(|m| m.id == r.id);
-                let mut what = vec![if r.admin { "Administrator" } else { "Standard" }];
+                let mut what =
+                    vec![if r.admin { fl!("administrator") } else { fl!("account-standard") }];
                 if mine {
-                    what.push("you");
+                    what.push(fl!("account-you"));
                 }
                 if r.must_change {
-                    what.push("has not logged in yet");
+                    what.push(fl!("account-not-logged-in"));
                 }
                 let item = settings::item::builder(r.name.clone())
                     .description(what.join(", "))
@@ -410,25 +415,31 @@ impl Accounts {
                     row::with_capacity(2)
                         .spacing(spacing.space_xs)
                         .push(
-                            button::standard(if r.admin { "Make standard" } else { "Make admin" })
-                                .on_press(Msg::Open(Form::Role {
-                                    id: r.id.clone(),
-                                    name: r.name.clone(),
-                                    admin: !r.admin,
-                                    admin_passphrase: String::new(),
-                                })),
+                            button::standard(if r.admin {
+                                fl!("make-standard")
+                            } else {
+                                fl!("make-admin")
+                            })
+                            .on_press(Msg::Open(Form::Role {
+                                id: r.id.clone(),
+                                name: r.name.clone(),
+                                admin: !r.admin,
+                                admin_passphrase: String::new(),
+                            })),
                         )
-                        .push(button::destructive("Remove...").on_press(Msg::Open(Form::Remove {
-                            id: r.id.clone(),
-                            name: r.name.clone(),
-                            admin_passphrase: String::new(),
-                        })))
+                        .push(button::destructive(fl!("remove-more")).on_press(Msg::Open(
+                            Form::Remove {
+                                id: r.id.clone(),
+                                name: r.name.clone(),
+                                admin_passphrase: String::new(),
+                            },
+                        )))
                         .into()
                 };
                 list = list.add(item.control(controls));
             }
-            list = list.add(settings::item::builder("Add an account").control(
-                button::standard("Add...").on_press(Msg::Open(Form::Add {
+            list = list.add(settings::item::builder(fl!("add-account")).control(
+                button::standard(fl!("add-more")).on_press(Msg::Open(Form::Add {
                     name: String::new(),
                     admin: false,
                     temporary: String::new(),
@@ -451,98 +462,86 @@ impl Accounts {
         if let Some(key) = &self.key {
             return Some(
                 cosmic::widget::dialog()
-                    .title("Your new recovery key")
-                    .body(
-                        "Write it down and keep it somewhere safe. It is shown once; the old one \
-                         no longer works.",
-                    )
+                    .title(fl!("new-recovery-key"))
+                    .body(fl!("new-recovery-key-description"))
                     .control(text::title3(key.clone()).font(cosmic::font::mono()))
-                    .primary_action(button::suggested("I have saved it").on_press(Msg::KeySaved))
+                    .primary_action(button::suggested(fl!("key-saved")).on_press(Msg::KeySaved))
                     .into(),
             );
         }
         let form = self.form.as_ref()?;
-        let secret = |placeholder: &'static str, value: &str, which: Field| -> Element<'_, Msg> {
+        let secret = |placeholder: String, value: &str, which: Field| -> Element<'_, Msg> {
             cosmic::widget::secure_input(placeholder, value.to_string(), None, true)
                 .on_input(move |v| Msg::Field(which, v))
                 .on_submit(|_| Msg::Submit)
                 .width(Length::Fill)
                 .into()
         };
-        let (title, body, controls, action): (String, String, Vec<Element<'_, Msg>>, &str) =
+        let (title, body, controls, action): (String, String, Vec<Element<'_, Msg>>, String) =
             match form {
                 Form::Passphrase { current, new, again } => (
-                    "Change your passphrase".into(),
-                    "12 characters or more.".into(),
+                    fl!("change-passphrase"),
+                    fl!("passphrase-rule"),
                     vec![
-                        secret("Current passphrase", current, Field::Current),
-                        secret("New passphrase", new, Field::New),
-                        secret("The same passphrase again", again, Field::Again),
+                        secret(fl!("current-passphrase"), current, Field::Current),
+                        secret(fl!("new-passphrase"), new, Field::New),
+                        secret(fl!("passphrase-again"), again, Field::Again),
                     ],
-                    "Change",
+                    fl!("change"),
                 ),
                 Form::RecoveryKey { passphrase } => (
-                    "A new recovery key".into(),
-                    "Your old recovery key will stop working.".into(),
-                    vec![secret("Your passphrase", passphrase, Field::Current)],
-                    "Make a new key",
+                    fl!("make-recovery-key"),
+                    fl!("make-recovery-key-description"),
+                    vec![secret(fl!("your-passphrase"), passphrase, Field::Current)],
+                    fl!("make-new-key"),
                 ),
                 Form::Add { name, admin, temporary, again, admin_passphrase } => (
-                    "Add an account".into(),
-                    "Give them a temporary passphrase. At their first login they choose their \
-                     own and get their recovery key; you never see it."
-                        .into(),
+                    fl!("add-account"),
+                    fl!("add-account-description"),
                     vec![
-                        cosmic::widget::text_input("Name", name.clone())
+                        cosmic::widget::text_input(fl!("account-name"), name.clone())
                             .on_input(|v| Msg::Field(Field::Name, v))
                             .width(Length::Fill)
                             .into(),
                         row::with_capacity(2)
                             .spacing(8)
                             .align_y(Alignment::Center)
-                            .push(text::body("Administrator"))
+                            .push(text::body(fl!("administrator")))
                             .push(cosmic::widget::toggler(*admin).on_toggle(Msg::AddAdmin))
                             .into(),
-                        secret("Temporary passphrase", temporary, Field::New),
-                        secret("The same passphrase again", again, Field::Again),
-                        secret(
-                            "Your passphrase, to confirm",
-                            admin_passphrase,
-                            Field::AdminPassphrase,
-                        ),
+                        secret(fl!("temporary-passphrase"), temporary, Field::New),
+                        secret(fl!("passphrase-again"), again, Field::Again),
+                        secret(fl!("confirm-passphrase"), admin_passphrase, Field::AdminPassphrase),
                     ],
-                    "Add",
+                    fl!("add"),
                 ),
                 Form::Remove { name, admin_passphrase, .. } => (
-                    format!("Remove {name}?"),
-                    format!(
-                        "{name}'s files will be destroyed and cannot be recovered. This cannot be \
-                         undone."
-                    ),
+                    fl!("remove-account", name = name.as_str()),
+                    fl!("remove-account-description", name = name.as_str()),
                     vec![secret(
-                        "Your passphrase, to confirm",
+                        fl!("confirm-passphrase"),
                         admin_passphrase,
                         Field::AdminPassphrase,
                     )],
-                    "Remove",
+                    fl!("remove"),
                 ),
                 Form::Role { name, admin, admin_passphrase, .. } => (
                     if *admin {
-                        format!("Make {name} an administrator?")
+                        fl!("make-admin-question", name = name.as_str())
                     } else {
-                        format!("Make {name} a standard account?")
+                        fl!("make-standard-question", name = name.as_str())
                     },
                     if *admin {
-                        "Administrators manage every account and the display settings.".into()
+                        fl!("make-admin-description")
                     } else {
-                        "They will manage only their own account.".into()
+                        fl!("make-standard-description")
                     },
                     vec![secret(
-                        "Your passphrase, to confirm",
+                        fl!("confirm-passphrase"),
                         admin_passphrase,
                         Field::AdminPassphrase,
                     )],
-                    "Change",
+                    fl!("change"),
                 ),
             };
         let mut fields = column::with_capacity(controls.len() + 1).spacing(10);
@@ -564,7 +563,7 @@ impl Accounts {
                 .body(body)
                 .control(container(fields).width(Length::Fixed(380.0)))
                 .primary_action(go)
-                .secondary_action(button::standard("Cancel").on_press(Msg::Cancel))
+                .secondary_action(button::standard(fl!("cancel")).on_press(Msg::Cancel))
                 .into(),
         )
     }
@@ -572,7 +571,7 @@ impl Accounts {
 
 /// The daemon's refusals, in words: the shared table.
 pub fn error_text(e: AccountError) -> String {
-    camellia_session_client::error_text(e).to_string()
+    camellia_session_client::error_text(e)
 }
 
 /// U7: an account's initials on its colour (`camellia_session_client::avatar`).

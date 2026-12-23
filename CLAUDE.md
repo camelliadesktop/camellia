@@ -19,7 +19,8 @@ code depends on. Task history lives in the per-task design docs.
 - [SHELL_ARCHITECTURE.md](SHELL_ARCHITECTURE.md) — target architecture,
   protocols, rendering strategy, licensing.
 - [ROADMAP_WM.md](ROADMAP_WM.md) / [ROADMAP_LIBCOSMIC.md](ROADMAP_LIBCOSMIC.md)
-  — open work (WM + shell; client runtime + GPU port + i18n).
+  — open work (WM + shell; client runtime + GPU port +
+  internationalisation).
 - [ROADMAP.md](ROADMAP.md) — index of completed tasks, each linked to its
   design doc, plus the lessons they established.
 - `documentation/<id>_*.md` — per-task design docs and close-outs. This is the
@@ -38,32 +39,36 @@ code depends on. Task history lives in the per-task design docs.
 
 ## Status
 
-Epics A, B, C, D, E, K and T are complete, as is Epic F but F4b's
-Wi-Fi picker (F0-F8: applets, volume OSD, network, power, the workspace
-indicator, third-party applets), and G1/G3-G7 (G4b: app cursor shapes),
-accounts (U0-U2, U4-U8), storage and files (S0-S6e), P1a, H7, H0d (the
-appliance image, an alpha) and app
-delivery P0-P7c, and GPU rendering W0-W5 (wgpu; apps cpu+gpu on a
-hardware GPU, the shell on the CPU). The desktop is feature-complete for a single display:
-floating + tiling WM, full chrome and motion, panel, dock, launcher,
-notifications, clock applet, Settings, wallpapers, keyboard layouts, HiDPI
-scale, a curated font collection, encrypted per-user accounts with a greeter
-and lock, the Files app, the system file chooser, the Text Editor, file
-associations, the Store with automatic app and system updates, per-app
-permissions with consent, Camellia Browser (Chromium's WebEngine, BR1; a demo, also built for the GPU, BR5), and
-a one-command test suite.
+Epics A, B, C, D, E, K and T are complete (what remains in them is deferred,
+waits on hardware, or is K11, stem darkening), as is Epic F but F4b's Wi-Fi
+picker (F0-F9: applets, volume OSD, network, power, the workspace indicator,
+third-party applets), and G1/G3-G8 (G4b: app cursor shapes; G8, with Epic N and
+A12b: language, region and translations), accounts (U0-U2, U4-U8), storage and
+files (S0-S6e), P1a, H7, H0d (the appliance image, an alpha), app delivery
+P0-P7c, GPU rendering W0-W5 (wgpu; apps cpu+gpu on a hardware GPU, the shell on
+the CPU), the System Monitor (M1) and the browser demo (BR0-BR3, BR5, BR6, BR8,
+BR9). The desktop is feature-complete for a single display: floating + tiling
+WM, full chrome and motion, panel, dock, launcher, notifications, applets,
+Settings, wallpapers, keyboard layouts, HiDPI scale, a curated font collection,
+encrypted per-user accounts with a greeter and lock, the Files app, the system
+file chooser, the Text Editor, file associations, the Store with automatic app
+and system updates, per-app permissions with consent, Camellia Browser
+(Chromium's WebEngine; a demo, also built for the GPU), the System Monitor with
+Quit and Force Quit, app sizes and a low-space warning, and a one-command test
+suite. Open debt (DEBT7, DEBT11) waits on its triggers
+(`documentation/tech_debt.md`).
 
 The tree is **Fuchsia F33** (`releases/f33`, fuchsia `08effcaa`, integration
 `e469c5671bf5`). A new tree is set up by README sections 3-4; moving to a
 later release is `third_party_patches/README.md`, "Moving to a new Fuchsia
 release" (worked example: `documentation/f33_fuchsia_uptake.md`).
 
-**Next** (see the forward roadmaps): H0a/H0 (Intel 11th Gen NUC bring-up and
-4K measurement — smoothness cannot be judged on FEMU; it decides W6, the NUC's
-Intel Vulkan driver), then F4b (Wi-Fi, on the NUC), G8 +
-Epic N (i18n), and before real devices P0d/P0c (a release image and hosting on
-R2). P8 (channels) is deferred while there is one alpha channel. Publishing
-today: `camellia_store/README.md`.
+**Next** (see the forward roadmaps): H0a/H0 (Intel 11th Gen NUC bring-up and 4K
+measurement — smoothness cannot be judged on FEMU; it decides W6, the NUC's
+Intel Vulkan driver), then F4b (Wi-Fi, on the NUC); K11 (stem darkening, then
+Regular) on the emulator; and before real devices P0d/P0c (a release image and
+hosting on R2). P8 (channels) is deferred while there is one alpha channel.
+Publishing today: `camellia_store/README.md`.
 
 ## Build, deploy, test
 
@@ -154,7 +159,8 @@ fx set workbench_eng.x64 --balanced \
 
 `camellia_session` is the **system layer** (static children): `camellia_wm`,
 `camellia_settings` (config + theme + app library), `camellia_notifications`
-(store, timers, history), `camellia_font_server`, `camellia_icons` and
+(store, timers, history), `camellia_font_server`, `camellia_icons`,
+`camellia_zoneinfo` and
 `camellia_wallpapers` (routed read-only directories),
 `camellia_media_player`, `camellia_app_host` (the one launch path by app id;
 P1a §9; U4: the run-time gate into the user layer), `camellia_accounts`
@@ -204,7 +210,7 @@ no network and no GPU, and only `--name <app id>` gives it its own storage.
 A scenario that needs grants launches through the launcher (`chord
 Mod+Enter`, `type`, `key Enter`).
 
-`camellia_wm` owns three collections:
+`camellia_wm` owns these collections:
 - `#shell` — shell surfaces (panel, dock, launcher, wallpaper `camellia_bg`);
   the only holder of the privileged `camellia.window.WindowManager`.
 - `#settings` and `#store` (P7c: one collection per privileged app, each
@@ -213,7 +219,11 @@ Mod+Enter`, `type`, `key Enter`).
   Apps), and the Store app (P5, `WindowManager.OpenStore`), the only
   holder of `Catalog`;
   both use `StoreInstaller` (P6b: never the URL-taking `Installer`, which
-  only `store-ctl` has).
+  only `store-ctl` has). `#about` (About Camellia) and `#monitor` (M1: the
+  System Monitor, `WindowManager.OpenMonitor`, `Mod+Shift+Escape`; the only
+  holder of `camellia.apps.AppControl`, Quit and Force Quit by app id, and
+  of the platform's `RootJobForInspect` and memory_monitor2's
+  `MemoryMonitor`, routed by Camellia's core shard and eng policy patch).
 - `#greeter` — `camellia_greeter` (U5: setup, login, recovery, unlock); the
   only shell-side holder of `camellia.accounts.Greeter`.
 
@@ -242,7 +252,8 @@ routed *from* a dynamic collection member, so anything others must reach
   numbering) or hidden, kept per view until the view changes it, never an
   image),
   `WindowManager` (shell only: enumerate/control windows, workspaces, layouts,
-  hosted surfaces, open Settings and the Store, toggle shell surfaces), `Popup` /
+  hosted surfaces, open Settings, the Store, the Monitor and About, toggle
+  shell surfaces), `Popup` /
   `Positioner`, `WindowGeometryRegistry`, `AppActivator` (the app host
   only: bring an app forward by app id).
 - `camellia.apps` — `Launcher` (`Launch`, and `Open` with documents; WM,
@@ -257,7 +268,9 @@ routed *from* a dynamic collection member, so anything others must reach
   `Install` a pinned `camelliadesktop.org` URL -- fetch under the staging
   name, persist, pin -- `InstallFromCatalog`, `CheckForUpdates` (P6), `Uninstall(package,
   keep_documents)`, `List`, the system update; P3: always for the logged-in
-  account) and `Catalog` (`Refresh`, `List`, `GetListing` over the signed
+  account; M1: `CheckDiskSpace` -- the account volume's free space, a
+  notification when it gets low, and `NO_SPACE` for any install below
+  500 MiB -- with `SimulateFreeSpace` for tests) and `Catalog` (`Refresh`, `List`, `GetListing` over the signed
   catalogue package `fuchsia-pkg://camelliadesktop.org/catalog`, built by
   `camellia_catalog`), both served by `camellia_store`, routed to
   the Store app (P5) and `store-ctl`; `AppRemover` (the app host, for the store
@@ -269,7 +282,10 @@ routed *from* a dynamic collection member, so anything others must reach
   library is the image's apps plus its own installed apps. P7c:
   `Apps` (Settings > Apps, store-ctl) and `Grants` (the app host alone):
   the account's apps and permission decisions (on its own volume,
-  `UserState.store`), served by the store. **One id, one
+  `UserState.store`), served by the store. M1: `AppInfo`'s package size
+  and its shared part (the store, from `meta/contents`), and
+  `Apps.GetStorage` -> `AppRemover.StorageUsage` -> `AppStorage.Usage` for
+  an app's folders, measured only when Settings > Apps opens. **One id, one
   package**: the store refuses an install whose `app.ron` id another
   package has (the id is storage, library slot and uninstall target);
   `camellia_apps::is_app_id` / `is_component_name` are the one validator.
@@ -329,7 +345,8 @@ routed *from* a dynamic collection member, so anything others must reach
   reach `accounts-ctl` (U2), with the unlocked volume's `user_root`; `Session`
   also reaches the WM (U4: it relaunches the shell on an account change;
   U5: its state raises the curtain). `Recover` does not log in (U5). `Logout(force)` asks every app to close first
-  through `WindowManager.CloseApps` (U4). U7: an admin's `Create` returns
+  through `WindowManager.CloseApps` (U4); the privileged windows are not
+  asked, and close unasked once the account changes (M1 §10.7). U7: an admin's `Create` returns
   no recovery key; the account's `Login` answers `MUST_CHANGE_PASSPHRASE`
   until `Greeter.SetFirstPassphrase` replaces the admin's temporary
   passphrase and makes the key (no escrow). U8: what survives a logout is
@@ -527,7 +544,10 @@ attached, opacity 0, parked off-screen — a detached viewport never links),
 wlancfg's single controller, taken per action; `camellia_network`),
 `camellia_power_applet` (F3: battery_manager; a drawn battery glyph, or the
 mains plug; the x64 board's fake battery is removed, scenarios simulate one
-with `power-ctl` in the `toolbox`), `camellia_audio_applet`
+with `power-ctl` in the `toolbox`), `camellia_monitor_applet`
+(M1: CPU and memory sparklines from `fuchsia.kernel.Stats` and the memory
+pressure level; off until an account turns it on, the catalogue's `shown:
+false`), `camellia_audio_applet`
 (F5: a client of setui's `fuchsia.settings.Audio`, as is `camellia_osd`,
 the volume keys' centred overlay card -- hidden until a key, then shown at
 once and faded out by the WM; both share `camellia_volume`), `camellia_bg` (a
@@ -554,7 +574,8 @@ explore ... -l namespace --tools`). Defaults: themes `camellia-dark` /
 **Three layers (U6)**: `defaults < machine (/data) < user` (the logged-in
 account's `state/system/settings`). The machine keys (`machine_keys.rs`:
 the display's -- `scale.factor`, `scale.content_mode`,
-`display.corner_radius` -- and, SEC1, what the WM launches with privilege,
+`display.corner_radius` -- G8a, `intl.time_zone` and `intl.login_language`,
+and, SEC1, what the WM launches with privilege,
 `shell_surface` and `greeter`) come from the machine layer only and need an
 admin (`SetError.NOT_ADMIN`); **a setting that names a component run with
 privilege is a machine key**. Everything else a logged-in account writes is
@@ -636,7 +657,8 @@ Model and ordering:
   the opener's execution scope, and the WM's stop waits for that scope:
   deadlock, and no restart. The runtime's one door is `wm_link::connect`
   (latched shut on the first sign of the WM going); never call
-  `connect_to_protocol` for `camellia.window` protocols directly.
+  `connect_to_protocol` for `camellia.window` protocols directly. The WM in
+  turn creates no child while the session may be ending (`launch_hold`).
 - A size check written when "size changed" implied "buffers replaced" is
   wrong once an envelope decouples them: ask *fits the allocation* or
   *matches the window* explicitly. A new state (no buffers, oversized
@@ -748,8 +770,37 @@ Evidence:
 - **A setting the Settings app edits is a string in `defaults.ron`.** A serde
   enum on the WM side rejects the whole document (G4b: the WM then runs on its
   compiled-in defaults); parse the string with a fallback.
+- **Archivist's `fuchsia.diagnostics.ArchiveAccessor` reaches the session
+  only in the `diagnostics-accessors` dictionary** (F33): offer it `from:
+  "parent/diagnostics-accessors"`. A plain `from: "parent"` has no source,
+  and a reader on it gets an empty snapshot, not an error --
+  `WaitForReady` exposes it (M1 §10.4).
 - `ffx component explore --tools` needs **`-l namespace`** for the tool to
   see the component's `/svc`; without it every call fails `NOT_FOUND`.
+- **fdio's `poll` is an emulation with blind spots** (DEBT19): `POLLRDNORM`
+  / `POLLWRNORM` wait on nothing, pipes and sockets map only `POLLIN`,
+  `POLLOUT` and `POLLRDHUP` (`POLLHUP` and `POLLPRI` alone wait on nothing;
+  a peer's close reads as `POLLIN | POLLRDHUP`), and a `ppoll` in which no fd
+  can be waited on returns 0 at once, so a loop on it spins. polling (compio's
+  reactor) waits on a Zircon port in Camellia's fork; anything else resting
+  on `poll`/`epoll` semantics gets a device test, and Camellia code waits
+  through FIDL on `fuchsia_async`.
+- **tokio's I/O driver works on Fuchsia only by a narrow path** (DEBT22,
+  measured for ports; Camellia's own networking stays on `fuchsia_async`,
+  e.g. `fuchsia_hyper`): mio's `TcpListener::bind`, `TcpStream::connect` and
+  `UdpSocket::bind` make **blocking** sockets (use `TcpSocket`, or socket2 +
+  `from_std`, as hyper-util does), `UnixStream::pair` fails `EPROTOTYPE`,
+  std's `set_nonblocking` fails `ENOTTY` on a socket (socket2's `fcntl`
+  works), and zxio reports a local `shutdown(Write)` as `POLLHUP`, so a
+  half-closed stream loses its reads under mio. Never `enable_all()` for
+  every libcosmic app.
+- **notify's `RecommendedWatcher` on Fuchsia is the fork's `FuchsiaWatcher`**
+  (DEBT20: `fuchsia.io/Directory.Watch`, one `fuchsia_async` thread), not the
+  30 s polling watcher. fuchsia.io has no event for a write in place (Fxfs
+  sends `ADDED`/`REMOVED` only, so an atomic save is both), so watched files
+  are polled every 2 s and watched folders' entries every 30 s; memfs closes
+  a removed folder's watch without `DELETED`. A directory Camellia serves
+  that apps may watch serves `Watch` (`DocumentDir` does).
 - Never `git checkout`/`stash` in the Fuchsia tree (uncommitted blessed
   changes live there).
 
@@ -776,6 +827,9 @@ Prefer narrow Grep/Read; delegate checkout-wide searches to the Explore agent.
   BSD-style line (match `src/camellia/BUILD.gn`).
 - Rust edition **2024** for all Camellia crates (`gen` is reserved).
 - No emojis in source or docs unless requested.
+- User-visible text in a component with a catalogue goes through `fl!`
+  (`camellia_l10n/README.md`); a live language or time zone comes from
+  `camellia_intl::watch_profile`, never another `PropertyProvider` loop.
 - Do not invent FIDL method names; if not found in bindings, stop and ask.
 - Anything edited outside `//src/camellia` is blessed per
   `third_party_patches/README.md`.

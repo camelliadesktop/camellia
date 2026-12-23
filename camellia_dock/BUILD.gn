@@ -15,8 +15,28 @@ rustc_binary("camellia_dock_bin") {
     "src/motion.rs",
     "src/settings.rs",
   ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_dock.ftl",
+    "i18n/el/camellia_dock.ftl",
+    "i18n/en/camellia_dock.ftl",
+    "i18n/es/camellia_dock.ftl",
+    "i18n/fr/camellia_dock.ftl",
+    "i18n/it/camellia_dock.ftl",
+    "i18n/nl/camellia_dock.ftl",
+    "i18n/pl/camellia_dock.ftl",
+    "i18n/pt/camellia_dock.ftl",
+    "i18n/ro/camellia_dock.ftl",
+    "i18n/sv/camellia_dock.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_dock",
+  ]
   deps = [
     "//src/camellia/camellia_apps",
+    "//src/camellia/camellia_l10n",
     "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
     "//src/camellia/winit_fuchsia_runtime",
     "//src/lib/diagnostics/inspect/rust",

@@ -1,0 +1,619 @@
+diff --git a/third_party/rust_crates/forks/notify/README.fuchsia b/third_party/rust_crates/forks/notify/README.fuchsia
+index 6f0437b9844..38d8337c8d6 100644
+--- a/third_party/rust_crates/forks/notify/README.fuchsia
++++ b/third_party/rust_crates/forks/notify/README.fuchsia
+@@ -12,8 +12,16 @@ No.
+ 
+ # What differs from upstream?
+ 
+-Upstream notify 8.2.0 includes LICENSE-CC0 directly. No other changes
+-were made.
++Upstream notify 8.2.0 includes LICENSE-CC0 directly.
++
++Camellia (//src/camellia, DEBT20) adds a Fuchsia backend, src/fuchsia.rs:
++FuchsiaWatcher, the RecommendedWatcher on target_os = "fuchsia", watches
++folders over fuchsia.io's Directory.Watch on a fuchsia_async thread, and
++polls watched files' size and modification time for writes in place. lib.rs
++gains the module, the type alias and WatcherKind::Fuchsia. Its in-tree deps
++are Fuchsia-only ([gn.package.notify] in //third_party/rust_crates/
++Cargo.toml). Blessed as //src/camellia/third_party_patches/
++notify-fuchsia-backend.patch.
+ 
+ # Are there any restrictions to how it should be rolled?
+ 
+diff --git a/third_party/rust_crates/forks/notify/src/lib.rs b/third_party/rust_crates/forks/notify/src/lib.rs
+index 0eb73c7b239..b959ab2ad81 100644
+--- a/third_party/rust_crates/forks/notify/src/lib.rs
++++ b/third_party/rust_crates/forks/notify/src/lib.rs
+@@ -200,6 +200,8 @@ pub use null::NullWatcher;
+ pub use poll::PollWatcher;
+ #[cfg(target_os = "windows")]
+ pub use windows::ReadDirectoryChangesWatcher;
++#[cfg(target_os = "fuchsia")]
++pub use crate::fuchsia::FuchsiaWatcher;
+ 
+ #[cfg(all(target_os = "macos", not(feature = "macos_kqueue")))]
+ pub mod fsevent;
+@@ -217,6 +219,8 @@ pub mod kqueue;
+ #[cfg(target_os = "windows")]
+ pub mod windows;
+ 
++#[cfg(target_os = "fuchsia")]
++pub mod fuchsia;
+ pub mod null;
+ pub mod poll;
+ 
+@@ -291,6 +295,8 @@ pub enum WatcherKind {
+     ReadDirectoryChangesWatcher,
+     /// Fake watcher for testing
+     NullWatcher,
++    /// fuchsia.io `Directory.Watch` backend (Fuchsia; Camellia DEBT20)
++    Fuchsia,
+ }
+ 
+ /// Providing methods for adding and removing paths to watch.
+@@ -420,7 +426,11 @@ pub type RecommendedWatcher = ReadDirectoryChangesWatcher;
+ ))]
+ pub type RecommendedWatcher = KqueueWatcher;
+ /// The recommended [`Watcher`] implementation for the current platform
++#[cfg(target_os = "fuchsia")]
++pub type RecommendedWatcher = FuchsiaWatcher;
++/// The recommended [`Watcher`] implementation for the current platform
+ #[cfg(not(any(
++    target_os = "fuchsia",
+     target_os = "linux",
+     target_os = "android",
+     target_os = "macos",
+diff --git a/third_party/rust_crates/forks/notify/src/fuchsia.rs b/third_party/rust_crates/forks/notify/src/fuchsia.rs
+new file mode 100644
+index 00000000000..7b0cb2768df
+--- /dev/null
++++ b/third_party/rust_crates/forks/notify/src/fuchsia.rs
+@@ -0,0 +1,547 @@
++//! Watcher implementation for Fuchsia, over `fuchsia.io/Directory.Watch`.
++//!
++//! Added for Camellia (DEBT20, `//src/camellia/documentation/
++//! debt20_native_folder_watching.md`). One thread runs a `fuchsia_async`
++//! executor that holds one `Directory.Watch` per folder. A watched folder
++//! reports its entries being added and removed (`Create` / `Remove`); a
++//! watched file is watched through its folder, so a save that renames a new
++//! file over it is seen at once; a recursive watch holds every folder in the
++//! tree and picks up new ones. fuchsia.io has no event for a file's contents
++//! changing, so a watched file's size and modification time are re-read every
++//! [`FILE_POLL`], and a watched folder's entries every [`FOLDER_POLL`]
++//! (`Modify(Data)` only). A folder that refuses `Watch` is polled whole every
++//! [`FILE_POLL`].
++
++use crate::event::{CreateKind, DataChange, EventKind, ModifyKind, RemoveKind};
++use crate::{Config, Error, Event, EventHandler, RecursiveMode, Result, Watcher, WatcherKind};
++use fidl_fuchsia_io as fio;
++use fuchsia_async as fasync;
++use fuchsia_fs::directory::{WatchEvent, WatchMessage, WatcherCreateError, WatcherStreamError};
++use futures::channel::mpsc as fmpsc;
++use futures::{select, FutureExt, StreamExt};
++use std::collections::{BTreeSet, HashMap};
++use std::ffi::OsString;
++use std::path::{Path, PathBuf};
++use std::sync::mpsc;
++use std::thread::{self, ThreadId};
++use std::time::{Duration, Instant, SystemTime};
++
++/// How often a watched file's size and modification time are re-read.
++pub const FILE_POLL: Duration = Duration::from_secs(2);
++/// How often a watched folder's entries are re-read for changes in place
++/// (as often as the polling watcher this backend replaces rescans).
++pub const FOLDER_POLL: Duration = Duration::from_secs(30);
++
++/// The events every folder watch asks for. `EXISTING` and `IDLE` are not
++/// asked for: they would stream a large folder's listing only to be dropped.
++fn watch_mask() -> fio::WatchMask {
++    fio::WatchMask::ADDED | fio::WatchMask::REMOVED | fio::WatchMask::DELETED
++}
++
++enum Command {
++    Watch(PathBuf, RecursiveMode, mpsc::SyncSender<Result<()>>),
++    Unwatch(PathBuf, mpsc::SyncSender<Result<()>>),
++}
++
++/// Watcher implementation over `fuchsia.io/Directory.Watch`.
++#[derive(Debug)]
++pub struct FuchsiaWatcher {
++    commands: fmpsc::UnboundedSender<Command>,
++    thread: ThreadId,
++}
++
++impl FuchsiaWatcher {
++    fn call(&self, command: impl FnOnce(mpsc::SyncSender<Result<()>>) -> Command) -> Result<()> {
++        // The event handler runs on the watcher's thread: a call from it would
++        // wait on itself.
++        if thread::current().id() == self.thread {
++            return Err(Error::generic("watch or unwatch called from the event handler"));
++        }
++        let (reply, answer) = mpsc::sync_channel(1);
++        self.commands
++            .unbounded_send(command(reply))
++            .map_err(|_| Error::generic("the watcher's thread has ended"))?;
++        answer.recv().map_err(|_| Error::generic("the watcher's thread has ended"))?
++    }
++}
++
++impl Watcher for FuchsiaWatcher {
++    fn new<F: EventHandler>(event_handler: F, _config: Config) -> Result<Self> {
++        let (commands, receiver) = fmpsc::unbounded();
++        let thread = thread::Builder::new()
++            .name("notify-rs fuchsia loop".to_string())
++            .spawn(move || {
++                let mut executor = fasync::LocalExecutor::default();
++                executor.run_singlethreaded(Backend::new(Box::new(event_handler)).run(receiver));
++            })
++            .map_err(Error::io)?
++            .thread()
++            .id();
++        Ok(FuchsiaWatcher { commands, thread })
++    }
++
++    fn watch(&mut self, path: &Path, recursive_mode: RecursiveMode) -> Result<()> {
++        let path = absolute(path)?;
++        self.call(|reply| Command::Watch(path, recursive_mode, reply))
++    }
++
++    fn unwatch(&mut self, path: &Path) -> Result<()> {
++        let path = absolute(path)?;
++        self.call(|reply| Command::Unwatch(path, reply))
++    }
++
++    fn configure(&mut self, _config: Config) -> Result<bool> {
++        Ok(false)
++    }
++
++    fn kind() -> WatcherKind {
++        WatcherKind::Fuchsia
++    }
++}
++
++fn absolute(path: &Path) -> Result<PathBuf> {
++    std::path::absolute(path).map_err(|e| Error::io(e).add_path(path.to_path_buf()))
++}
++
++/// What one `watch` asked for.
++#[derive(Debug)]
++enum Watch {
++    File,
++    Folder,
++    /// A recursive watch, with every folder found in it (itself included).
++    Tree(BTreeSet<PathBuf>),
++}
++
++/// A file's size and modification time.
++type Stamp = (u64, Option<SystemTime>);
++
++fn stamp(path: &Path) -> Option<Stamp> {
++    let metadata = std::fs::metadata(path).ok()?;
++    Some((metadata.len(), metadata.modified().ok()))
++}
++
++fn scan(folder: &Path) -> HashMap<OsString, Option<Stamp>> {
++    let Ok(entries) = std::fs::read_dir(folder) else { return HashMap::new() };
++    entries.flatten().map(|entry| (entry.file_name(), stamp(&entry.path()))).collect()
++}
++
++/// One folder held open.
++struct Folder {
++    /// The task forwarding its `Directory.Watch`; `None` when the folder
++    /// refused it (or its watch ended) and is polled whole instead.
++    task: Option<fasync::Task<()>>,
++    /// Its entries' stamps, kept while a folder watch covers it or it is
++    /// polled whole.
++    entries: Option<HashMap<OsString, Option<Stamp>>>,
++    /// When its entries are next re-read: every [`FILE_POLL`] when polled
++    /// whole, every [`FOLDER_POLL`] otherwise.
++    next_scan: Instant,
++}
++
++enum Message {
++    Entry(WatchMessage),
++    Ended(Option<WatcherStreamError>),
++}
++
++struct Backend {
++    handler: Box<dyn EventHandler>,
++    watches: HashMap<PathBuf, Watch>,
++    /// Watched files' last stamps.
++    files: HashMap<PathBuf, Option<Stamp>>,
++    /// When the watched files are next re-read. A stored deadline, so events
++    /// arriving more often than [`FILE_POLL`] never put it off.
++    next_file_poll: Instant,
++    folders: HashMap<PathBuf, Folder>,
++    sender: fmpsc::UnboundedSender<(PathBuf, Message)>,
++    receiver: Option<fmpsc::UnboundedReceiver<(PathBuf, Message)>>,
++}
++
++impl Backend {
++    fn new(handler: Box<dyn EventHandler>) -> Self {
++        let (sender, receiver) = fmpsc::unbounded();
++        Backend {
++            handler,
++            watches: HashMap::new(),
++            files: HashMap::new(),
++            next_file_poll: Instant::now(),
++            folders: HashMap::new(),
++            sender,
++            receiver: Some(receiver),
++        }
++    }
++
++    async fn run(mut self, mut commands: fmpsc::UnboundedReceiver<Command>) {
++        let mut messages = self.receiver.take().expect("run once");
++        loop {
++            let mut timer = std::pin::pin!(match self.next_poll() {
++                Some(at) => fasync::Timer::new(at).fuse(),
++                // Nothing to poll: block on commands and folder events alone.
++                None => fasync::Timer::new(Duration::from_secs(365 * 24 * 3600)).fuse(),
++            });
++            select! {
++                command = commands.next() => match command {
++                    // The watcher was dropped: every task ends with `self`.
++                    None => return,
++                    Some(Command::Watch(path, mode, reply)) => {
++                        let result = self.watch(path, mode).await;
++                        let _ = reply.send(result);
++                    }
++                    Some(Command::Unwatch(path, reply)) => {
++                        let result = match self.watches.remove(&path) {
++                            Some(_) => {
++                                self.files.remove(&path);
++                                self.reconcile().await;
++                                Ok(())
++                            }
++                            None => Err(Error::watch_not_found().add_path(path)),
++                        };
++                        let _ = reply.send(result);
++                    }
++                },
++                message = messages.next() => {
++                    if let Some((folder, message)) = message {
++                        self.on_message(folder, message).await;
++                    }
++                }
++                _ = timer => self.poll(),
++            }
++        }
++    }
++
++    async fn watch(&mut self, path: PathBuf, mode: RecursiveMode) -> Result<()> {
++        let metadata = std::fs::metadata(&path).map_err(|e| match e.kind() {
++            std::io::ErrorKind::NotFound => Error::path_not_found().add_path(path.clone()),
++            _ => Error::io(e).add_path(path.clone()),
++        })?;
++        let primary = if !metadata.is_dir() {
++            if self.files.is_empty() {
++                self.next_file_poll = Instant::now() + FILE_POLL;
++            }
++            self.files.insert(path.clone(), stamp(&path));
++            self.watches.insert(path.clone(), Watch::File);
++            path.parent().map(Path::to_path_buf).unwrap_or_else(|| path.clone())
++        } else {
++            let watch = match mode {
++                RecursiveMode::NonRecursive => Watch::Folder,
++                RecursiveMode::Recursive => Watch::Tree(walk(&path)),
++            };
++            self.files.remove(&path);
++            self.watches.insert(path.clone(), watch);
++            path.clone()
++        };
++        self.reconcile().await;
++        if self.folders.contains_key(&primary) {
++            Ok(())
++        } else {
++            self.watches.remove(&path);
++            self.files.remove(&path);
++            self.reconcile().await;
++            Err(Error::generic("could not open the folder to watch").add_path(primary))
++        }
++    }
++
++    /// Every folder the watches need, and whether a folder watch covers it.
++    fn wanted(&self) -> HashMap<PathBuf, bool> {
++        let mut out = HashMap::new();
++        for (path, watch) in &self.watches {
++            match watch {
++                Watch::File => {
++                    if let Some(parent) = path.parent() {
++                        out.entry(parent.to_path_buf()).or_insert(false);
++                    }
++                }
++                Watch::Folder => {
++                    out.insert(path.clone(), true);
++                }
++                Watch::Tree(folders) => {
++                    for folder in folders {
++                        out.insert(folder.clone(), true);
++                    }
++                }
++            }
++        }
++        out
++    }
++
++    /// Opens the folders newly wanted and closes those no longer wanted.
++    async fn reconcile(&mut self) {
++        let wanted = self.wanted();
++        self.folders.retain(|path, _| wanted.contains_key(path));
++        for (path, covered) in wanted {
++            if !self.folders.contains_key(&path) {
++                match self.open(&path).await {
++                    Ok(folder) => {
++                        self.folders.insert(path.clone(), folder);
++                    }
++                    Err(error) => {
++                        log::warn!("notify: cannot watch {}: {error}", path.display());
++                        continue;
++                    }
++                }
++            }
++            let folder = self.folders.get_mut(&path).expect("just inserted");
++            let keep = covered || folder.task.is_none();
++            match (keep, folder.entries.is_some()) {
++                (true, false) => folder.entries = Some(scan(&path)),
++                (false, true) => folder.entries = None,
++                _ => {}
++            }
++        }
++    }
++
++    async fn open(&self, path: &Path) -> std::result::Result<Folder, String> {
++        let name = path.to_str().ok_or("the path is not UTF-8")?;
++        let proxy = fuchsia_fs::directory::open_in_namespace(name, fio::PERM_READABLE)
++            .map_err(|e| e.to_string())?;
++        let task = match fuchsia_fs::directory::Watcher::new_with_mask(&proxy, watch_mask()).await {
++            Ok(watcher) => {
++                let sender = self.sender.clone();
++                let path = path.to_path_buf();
++                Some(fasync::Task::local(forward(path, watcher, sender)))
++            }
++            Err(WatcherCreateError::WatchError(status))
++                if status == zx_status::Status::NOT_SUPPORTED =>
++            {
++                log::info!("notify: {} cannot be watched; polling it", path.display());
++                None
++            }
++            Err(error) => return Err(error.to_string()),
++        };
++        // A folder polled whole needs its listing now, or its first poll would
++        // report every entry as new.
++        let entries = task.is_none().then(|| scan(path));
++        let every = if task.is_none() { FILE_POLL } else { FOLDER_POLL };
++        Ok(Folder { task, entries, next_scan: Instant::now() + every })
++    }
++
++    /// Whether an event naming `path` concerns any watch. A change found by a
++    /// folder's scan (`from_folder_scan`) is not a watched file's: that
++    /// file's own poll reports it.
++    fn matches(&self, path: &Path, from_folder_scan: bool) -> bool {
++        self.watches.iter().any(|(watched, watch)| match watch {
++            Watch::File => !from_folder_scan && watched == path,
++            Watch::Folder => watched == path || path.parent() == Some(watched.as_path()),
++            Watch::Tree(_) => path.starts_with(watched),
++        })
++    }
++
++    fn emit(&mut self, kind: EventKind, path: PathBuf, from_folder_scan: bool) {
++        if self.matches(&path, from_folder_scan) {
++            // A save seen by the folder watch need not be seen again by the
++            // file's own poll.
++            if let Some(last) = self.files.get_mut(&path) {
++                *last = stamp(&path);
++            }
++            self.handler.handle_event(Ok(Event::new(kind).add_path(path)));
++        }
++    }
++
++    async fn on_message(&mut self, folder: PathBuf, message: Message) {
++        match message {
++            Message::Entry(WatchMessage { event, filename }) => {
++                if event == WatchEvent::DELETED {
++                    self.folder_gone(folder).await;
++                    return;
++                }
++                let path = folder.join(&filename);
++                if event == WatchEvent::ADD_FILE {
++                    if let Some(entries) =
++                        self.folders.get_mut(&folder).and_then(|f| f.entries.as_mut())
++                    {
++                        entries.insert(filename.into_os_string(), stamp(&path));
++                    }
++                    // A folder joining a recursive watch is watched before it
++                    // is reported, so whatever the handler then makes in it
++                    // is seen; what was made in it before then is reported
++                    // after it.
++                    // A link to a folder is not followed, as `walk` does not.
++                    let is_dir = std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir());
++                    let joined = is_dir && self.grow_trees(&folder, &path);
++                    if joined {
++                        self.reconcile().await;
++                    }
++                    self.emit(EventKind::Create(CreateKind::Any), path.clone(), false);
++                    if joined {
++                        for inside in walk(&path) {
++                            let Ok(entries) = std::fs::read_dir(&inside) else { continue };
++                            for entry in entries.flatten() {
++                                let kind = EventKind::Create(CreateKind::Any);
++                                self.emit(kind, entry.path(), false);
++                            }
++                        }
++                    }
++                } else if event == WatchEvent::REMOVE_FILE {
++                    if let Some(entries) =
++                        self.folders.get_mut(&folder).and_then(|f| f.entries.as_mut())
++                    {
++                        entries.remove(filename.as_os_str());
++                    }
++                    self.emit(EventKind::Remove(RemoveKind::Any), path.clone(), false);
++                    if self.forget_tree(&path) {
++                        self.reconcile().await;
++                    }
++                }
++            }
++            Message::Ended(error) => {
++                // memfs closes a removed folder's watch without `DELETED`.
++                if !folder.exists() {
++                    self.folder_gone(folder).await;
++                    return;
++                }
++                let reason = match error {
++                    Some(error) => format!("the folder's watch failed: {error}"),
++                    None => "the folder's watch ended".to_string(),
++                };
++                log::warn!("notify: {}: {reason}; polling it", folder.display());
++                if let Some(f) = self.folders.get_mut(&folder) {
++                    // Polled whole from now on; never reopened in a loop.
++                    f.task = None;
++                    f.next_scan = Instant::now() + FILE_POLL;
++                    if f.entries.is_none() {
++                        f.entries = Some(scan(&folder));
++                    }
++                }
++                if self.matches(&folder, false) || self.watches.contains_key(&folder) {
++                    self.handler.handle_event(Err(Error::generic(&reason).add_path(folder)));
++                }
++            }
++        }
++    }
++
++    /// `folder` was removed: reported, and every watch of it ends.
++    async fn folder_gone(&mut self, folder: PathBuf) {
++        self.emit(EventKind::Remove(RemoveKind::Folder), folder.clone(), false);
++        self.watches.retain(|path, watch| !(path == &folder && !matches!(watch, Watch::File)));
++        self.forget_tree(&folder);
++        self.reconcile().await;
++    }
++
++    /// A folder was added inside `parent`: every recursive watch holding
++    /// `parent` now holds it and the folders in it. Whether any did.
++    fn grow_trees(&mut self, parent: &Path, added: &Path) -> bool {
++        let mut grew = false;
++        for watch in self.watches.values_mut() {
++            if let Watch::Tree(folders) = watch {
++                if folders.contains(parent) {
++                    folders.extend(walk(added));
++                    grew = true;
++                }
++            }
++        }
++        grew
++    }
++
++    /// `gone` and everything under it left every recursive watch. Whether it
++    /// was in any.
++    fn forget_tree(&mut self, gone: &Path) -> bool {
++        let mut shrank = false;
++        for watch in self.watches.values_mut() {
++            if let Watch::Tree(folders) = watch {
++                let before = folders.len();
++                folders.retain(|f| !f.starts_with(gone));
++                shrank |= folders.len() != before;
++            }
++        }
++        shrank
++    }
++
++    fn next_poll(&self) -> Option<Instant> {
++        let mut next: Option<Instant> = None;
++        let mut sooner = |at: Instant| next = Some(next.map_or(at, |n| n.min(at)));
++        if !self.files.is_empty() {
++            sooner(self.next_file_poll);
++        }
++        for folder in self.folders.values() {
++            if folder.task.is_none() || folder.entries.is_some() {
++                sooner(folder.next_scan);
++            }
++        }
++        next
++    }
++
++    fn poll(&mut self) {
++        let now = Instant::now();
++        let files: Vec<PathBuf> = if now >= self.next_file_poll {
++            self.next_file_poll = now + FILE_POLL;
++            self.files.keys().cloned().collect()
++        } else {
++            Vec::new()
++        };
++        for path in files {
++            let new = stamp(&path);
++            let old = self.files.insert(path.clone(), new).flatten();
++            let kind = match (old, new) {
++                (Some(old), Some(new)) if old != new => {
++                    EventKind::Modify(ModifyKind::Data(DataChange::Any))
++                }
++                (None, Some(_)) => EventKind::Create(CreateKind::File),
++                (Some(_), None) => EventKind::Remove(RemoveKind::File),
++                _ => continue,
++            };
++            self.handler.handle_event(Ok(Event::new(kind).add_path(path)));
++        }
++
++        let mut found = Vec::new();
++        for (path, folder) in &mut self.folders {
++            let whole = folder.task.is_none();
++            if (!whole && folder.entries.is_none()) || folder.next_scan > now {
++                continue;
++            }
++            folder.next_scan = now + if whole { FILE_POLL } else { FOLDER_POLL };
++            let new = scan(path);
++            let old = folder.entries.replace(new.clone()).unwrap_or_default();
++            for (name, stamp) in &new {
++                match old.get(name) {
++                    Some(before) if before != stamp => found.push((
++                        EventKind::Modify(ModifyKind::Data(DataChange::Any)),
++                        path.join(name),
++                    )),
++                    None if whole => {
++                        found.push((EventKind::Create(CreateKind::Any), path.join(name)))
++                    }
++                    _ => {}
++                }
++            }
++            if whole {
++                for name in old.keys().filter(|name| !new.contains_key(*name)) {
++                    found.push((EventKind::Remove(RemoveKind::Any), path.join(name)));
++                }
++            }
++        }
++        for (kind, path) in found {
++            let modify = matches!(kind, EventKind::Modify(_));
++            self.emit(kind, path, modify);
++        }
++    }
++}
++
++/// Every folder under `root`, itself included.
++fn walk(root: &Path) -> BTreeSet<PathBuf> {
++    walkdir::WalkDir::new(root)
++        .follow_links(false)
++        .into_iter()
++        .flatten()
++        .filter(|entry| entry.file_type().is_dir())
++        .map(|entry| entry.into_path())
++        .collect()
++}
++
++async fn forward(
++    folder: PathBuf,
++    mut watcher: fuchsia_fs::directory::Watcher,
++    sender: fmpsc::UnboundedSender<(PathBuf, Message)>,
++) {
++    while let Some(message) = watcher.next().await {
++        let message = match message {
++            Ok(message) => Message::Entry(message),
++            Err(error) => {
++                let _ = sender.unbounded_send((folder, Message::Ended(Some(error))));
++                return;
++            }
++        };
++        if sender.unbounded_send((folder.clone(), message)).is_err() {
++            return;
++        }
++    }
++    let _ = sender.unbounded_send((folder, Message::Ended(None)));
++}

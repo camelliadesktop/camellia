@@ -42,6 +42,7 @@ usage:
   wm-ctl hide <surface>      SetShellSurfaceVisible(name, false)
   wm-ctl toggle <surface>    ToggleShellSurface(name)
   wm-ctl settings            OpenSettings (the Settings application)
+  wm-ctl monitor             OpenMonitor (the System Monitor)
   wm-ctl windows             one WatchWindows snapshot
   wm-ctl activate <id>
   wm-ctl minimize <id>
@@ -72,6 +73,9 @@ async fn main() -> Result<(), Error> {
         // U7: the Settings application, as the panel's menu opens it.
         ["settings"] => {
             wm.open_settings().await?.map_err(|e| anyhow::anyhow!("OpenSettings: {e:?}"))?
+        }
+        ["monitor"] => {
+            wm.open_monitor().await?.map_err(|e| anyhow::anyhow!("OpenMonitor: {e:?}"))?
         }
         // P5: the Store, as the launcher's Store entry opens it.
         ["store"] => wm.open_store().await?.map_err(|e| anyhow::anyhow!("OpenStore: {e:?}"))?,

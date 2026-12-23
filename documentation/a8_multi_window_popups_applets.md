@@ -1921,6 +1921,14 @@ tokio's may touch it.** Here tokio is a compute-and-timer pool and nothing more.
 
 ### 14.2 Why `enable_all()` cannot work, one level lower than tokio
 
+> **Corrected 2026-12-21 (DEBT22, `debt22_tokio_io_driver.md` §6).** This
+> section describes the pre-F33 tree. F33 builds mio with `os-poll` on
+> Fuchsia, so the I/O driver uses mio's `poll(2)` selector, not the stub;
+> it failed with `EINVAL` (a wrong `EFD_CLOEXEC` in libc, now backported)
+> rather than panicking. The reactor then works and idles, but mio's own
+> socket constructors make blocking sockets and a half-closed stream loses
+> its reads. Camellia still enables only the time driver.
+
 Two facts, both checked:
 
 - **mio has no Fuchsia backend.** `mio-1.2.1/src/sys/` contains `unix`,
@@ -1961,6 +1969,10 @@ safer option, so **if timers were not needed, `thread-pool` would be the right
 choice.** Worth stating plainly so the trade is not misremembered later.
 
 ### 14.4 What we give up, and why it costs nothing here
+
+> **Note 2026-12-21 (DEBT22).** "`tokio::net` would panic" no longer
+> holds; what a port must do to use it is in `debt22_tokio_io_driver.md`
+> §6.3. The reasons below still stand.
 
 No IO driver means no `tokio::net`, `tokio::process`, `tokio::signal` or
 `AsyncFd`. Three reasons that is free:

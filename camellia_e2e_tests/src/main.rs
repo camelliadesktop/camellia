@@ -18,6 +18,7 @@
 //!       settings  local: serves `camellia.settings.Config` -- the shipped
 //!                 defaults under `test_overrides(scale)`
 //!       commands  local: one `camellia.test.puppet.Controller` per puppet (T5a)
+//!       intl      local: `fuchsia.intl.PropertyProvider`, when the case asks (N1)
 //!       a, b, ..  camellia_test_puppet (T5), as many as the case asks for
 //! ```
 //!
@@ -44,6 +45,7 @@ mod chooser;
 mod cursor;
 mod dialogs;
 mod helpers;
+mod locale;
 mod popups;
 mod realm;
 mod windows;

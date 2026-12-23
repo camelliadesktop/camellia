@@ -920,6 +920,9 @@ impl WindowRuntime {
                             self.visibility_policy.release_ms
                         );
                         self.visibility_metrics.parks_total.add(1);
+                        if self.koid == crate::views::main_koid() {
+                            crate::visibility::publish_main_window(false);
+                        }
                         // The standard winit signal. iced does not
                         // handle `Occluded` at all, so this provokes
                         // nothing today; parking is achieved entirely by
@@ -938,6 +941,9 @@ impl WindowRuntime {
                             self.koid,
                             winit_core::event::WindowEvent::Occluded(false),
                         );
+                        if self.koid == crate::views::main_koid() {
+                            crate::visibility::publish_main_window(true);
+                        }
                         // Keyed on the buffers actually being gone
                         // rather than on the state machine's word for
                         // it: a `Resize` can land between the release

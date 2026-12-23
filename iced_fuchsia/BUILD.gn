@@ -44,6 +44,9 @@ rustc_library("iced_fuchsia") {
     # Shared fuchsia.fonts.Provider client (ROADMAP_WM K2); feeds the same
     # iced_graphics global font system the renderer shapes against.
     "//src/camellia/camellia_fonts",
+
+    # N1: LANGUAGE, LC_*, TZ and TZDIR, set before `main`.
+    "//src/camellia/camellia_posix_locale",
     "//src/lib/diagnostics/inspect/rust",
 
     # Async + components + FIDL runtime.

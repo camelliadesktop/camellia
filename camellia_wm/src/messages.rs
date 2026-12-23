@@ -157,6 +157,13 @@ pub enum MessageInternal {
         /// U5: the session state; `LOGGED_OUT` and `LOCKED` raise the curtain.
         state: Option<fidl_camellia_accounts::SessionState>,
     },
+    /// G8a: the profile's locales (`fuchsia.intl.PropertyProvider`), at
+    /// start and on every `OnChange`.
+    IntlProfile {
+        locales: Vec<String>,
+    },
+    /// G8a: an account change's wait for its languages is over.
+    IntlDeadline,
     /// U5: look at the idle timer.
     IdleTick,
     /// F3: what `DisplayPower.SetPowerMode` came back with (`screen_power`).
@@ -164,6 +171,9 @@ pub enum MessageInternal {
     /// U5 fix 1: there is no accounts daemon to report a state (a test
     /// realm); the curtain, which waits for one, comes down.
     AccountsAbsent,
+    /// The accounts daemon went away after reporting: the session is most
+    /// likely ending (`shell::launch_hold`).
+    AccountsGone,
     WindowMinimize {
         id: u64,
         responder: fwin::WindowManagerMinimizeResponder,
@@ -198,6 +208,11 @@ pub enum MessageInternal {
     WindowOpenAbout {
         responder: fwin::WindowManagerOpenAboutResponder,
     },
+    /// M1: `WindowManager.OpenMonitor`, or the `monitor` chord (no
+    /// responder).
+    WindowOpenMonitor {
+        responder: Option<fwin::WindowManagerOpenMonitorResponder>,
+    },
     // A12: the keyboard layout, shell-only.
     WindowWatchLayout {
         conn: crate::window_service::ConnectionId,
@@ -206,9 +221,6 @@ pub enum MessageInternal {
     WindowSetLayout {
         name: String,
         responder: fwin::WindowManagerSetLayoutResponder,
-    },
-    WindowCycleLayout {
-        responder: fwin::WindowManagerCycleLayoutResponder,
     },
 
     // Application-facing surface (`WindowSelf`), scoped to the caller's own
@@ -502,6 +514,7 @@ impl MessageInternal {
             MessageInternal::IdleTick => "IdleTick",
             MessageInternal::DisplayPower(_) => "DisplayPower",
             MessageInternal::AccountsAbsent => "AccountsAbsent",
+            MessageInternal::AccountsGone => "AccountsGone",
             MessageInternal::WindowMinimize { .. } => "WindowMinimize",
             MessageInternal::WindowSwitchWorkspace { .. } => "WindowSwitchWorkspace",
             MessageInternal::WindowRegisterHostedSurface { .. } => "WindowRegisterHostedSurface",
@@ -511,9 +524,9 @@ impl MessageInternal {
             MessageInternal::WindowOpenSettings { .. } => "WindowOpenSettings",
             MessageInternal::WindowOpenStore { .. } => "WindowOpenStore",
             MessageInternal::WindowOpenAbout { .. } => "WindowOpenAbout",
+            MessageInternal::WindowOpenMonitor { .. } => "WindowOpenMonitor",
             MessageInternal::WindowWatchLayout { .. } => "WindowWatchLayout",
             MessageInternal::WindowSetLayout { .. } => "WindowSetLayout",
-            MessageInternal::WindowCycleLayout { .. } => "WindowCycleLayout",
             MessageInternal::WindowActivateSelf { .. } => "WindowActivateSelf",
             MessageInternal::WindowRequestState { .. } => "WindowRequestState",
             MessageInternal::WindowWatchFocused { .. } => "WindowWatchFocused",
@@ -556,6 +569,8 @@ impl MessageInternal {
             MessageInternal::ShellSurfaceViewRef { .. } => "ShellSurfaceViewRef",
             MessageInternal::ShellSurfaceDied { .. } => "ShellSurfaceDied",
             MessageInternal::ShellSurfaceRelaunch { .. } => "ShellSurfaceRelaunch",
+            MessageInternal::IntlProfile { .. } => "IntlProfile",
+            MessageInternal::IntlDeadline => "IntlDeadline",
             MessageInternal::ParentLayoutChanged(_) => "ParentLayoutChanged",
         }
     }
@@ -623,6 +638,7 @@ impl MessageInternal {
                 | MessageInternal::WindowOpenSettings { .. }
                 | MessageInternal::WindowOpenStore { .. }
                 | MessageInternal::WindowOpenAbout { .. }
+                | MessageInternal::WindowOpenMonitor { .. }
                 // A8 phase 2b: a window starting its closing fade.
                 | MessageInternal::WindowDismissSelf { .. }
                 // A8 phase 3: a popup appearing, moving or going away is a

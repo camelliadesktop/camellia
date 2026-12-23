@@ -85,6 +85,22 @@ async fn serve_app_storage(mut stream: ffiles::AppStorageRequestStream) -> Resul
                     app_storage::RemoveError::Io(_) => ffiles::AppStorageError::Io,
                 }))?;
             }
+            ffiles::AppStorageRequest::Usage { app_id, responder } => {
+                let app_id_bg = app_id.clone();
+                let result = fuchsia_async::unblock(move || {
+                    app_storage::usage(Path::new(USER_ROOT), &app_id_bg)
+                })
+                .await;
+                if let Err(e) = &result {
+                    log::warn!("M1: measuring {app_id}'s folders: {e:?}");
+                }
+                // `AppStorageUsage`, as the bindings flatten it: (data,
+                // documents).
+                responder.send(result.map_err(|e| match e {
+                    app_storage::RemoveError::Invalid => ffiles::AppStorageError::Invalid,
+                    app_storage::RemoveError::Io(_) => ffiles::AppStorageError::Io,
+                }))?;
+            }
             ffiles::AppStorageRequest::_UnknownMethod { ordinal, .. } => {
                 log::warn!("P3: unknown AppStorage method {ordinal}");
             }

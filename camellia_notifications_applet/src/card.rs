@@ -12,6 +12,7 @@
 
 use crate::Message;
 use crate::stack::{self, Notice, Urgency};
+use camellia_l10n::fl;
 use cosmic::Element;
 use cosmic::iced::{Alignment, Length};
 use cosmic::widget::{button, column, container, icon, mouse_area, row, text};
@@ -41,7 +42,7 @@ pub fn view(n: &Notice) -> Element<'_, Message> {
     if n.urgency != Urgency::Low && !n.app_icon.is_empty() {
         header = header.push(icon::from_name(n.app_icon.as_str()).size(16));
     }
-    let app = if n.app_name.is_empty() { "Notification" } else { n.app_name.as_str() };
+    let app = if n.app_name.is_empty() { fl!("notification") } else { n.app_name.clone() };
     header = header.push(text::caption(app).width(Length::Fill));
     header = header.push(close_button(Message::Dismiss(n.id)));
 

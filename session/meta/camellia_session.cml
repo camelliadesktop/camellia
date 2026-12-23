@@ -78,6 +78,13 @@
             startup: "eager",
         },
 
+        // N1: the time-zone files ported apps read local time from, as a
+        // read-only `tzdata-zoneinfo` directory (no program).
+        {
+            name: "camellia_zoneinfo",
+            url: "camellia_zoneinfo#meta/camellia_zoneinfo.cm",
+        },
+
         // K3: the bundled wallpapers, exposed as a read-only `wallpapers`
         // directory (see //src/camellia/camellia_wallpapers) for the G5
         // wallpaper layer and the Settings application.
@@ -607,6 +614,41 @@
             from: "#camellia_app_host",
             to: [ "#camellia_wm" ],
         },
+        {
+            // M1: the System Monitor's Quit and Force Quit (through the WM
+            // into its `#monitor` collection alone).
+            protocol: "camellia.apps.AppControl",
+            from: "#camellia_app_host",
+            to: [ "#camellia_wm" ],
+        },
+        {
+            // M1: the System Monitor's read-only statistics, through the WM
+            // into `#monitor` alone (documentation/m1_system_monitor.md §6).
+            // RootJobForInspect and MemoryMonitor reach the session only on
+            // a build with Camellia's core shard and session-manager patch
+            // (eng today). `fuchsia.net.interfaces.State` already reaches the
+            // WM (F4, the network applet).
+            protocol: [
+                "fuchsia.kernel.RootJobForInspect",
+                "fuchsia.kernel.Stats",
+                "fuchsia.memory.attribution.plugin.MemoryMonitor",
+                "fuchsia.memorypressure.Provider",
+            ],
+            from: "parent",
+            to: [ "#camellia_wm" ],
+            availability: "optional",
+        },
+        {
+            // M1: and archivist's accessor, from the `diagnostics-accessors`
+            // dictionary session-manager hands the session (archivist fills
+            // it; sl4f takes the same name from it). A plain
+            // `fuchsia.diagnostics.ArchiveAccessor` from the parent has no
+            // source in F33, and a read over it returns nothing, quietly.
+            protocol: "fuchsia.diagnostics.ArchiveAccessor",
+            from: "parent/diagnostics-accessors",
+            to: [ "#camellia_wm" ],
+            availability: "optional",
+        },
 
         // U2: the accounts protocols and the unlocked volume's root go to
         // the developer tool only, until U4 (the user layer), U5 (the
@@ -627,16 +669,43 @@
             rights: [ "rw*" ],
         },
 
-        // A20a: local time for the panel's clock applet, offered through the
-        // window manager and the panel. `session_manager` already offers both
-        // into `#session` (served by `core/intl`).
+        // The language, formats and time zone, for the shell and what the
+        // window manager starts. `session_manager` already offers it into
+        // `#session` (served by `core/intl`).
         {
-            protocol: [
-                "fuchsia.intl.PropertyProvider",
-                "fuchsia.intl.TimeZones",
-            ],
+            protocol: "fuchsia.intl.PropertyProvider",
             from: "parent",
             to: "#camellia_wm",
+            availability: "optional",
+        },
+
+        // N3: the language of the store's notifications.
+        {
+            protocol: "fuchsia.intl.PropertyProvider",
+            from: "parent",
+            to: "#camellia_store",
+            availability: "optional",
+        },
+
+        // N1: the time-zone files, for every app that links a client
+        // runtime (g8_n0_intl_design.md §6.3).
+        {
+            directory: "tzdata-zoneinfo",
+            from: "#camellia_zoneinfo",
+            to: [
+                "#camellia_wm",
+                "#user",
+            ],
+        },
+
+        // G8a: setui's language, region and time zone, to the settings
+        // service alone -- the one writer (g8_n0_intl_design.md §13); apps
+        // and the shell read the profile (`fuchsia.intl.PropertyProvider`).
+        // `session_manager` offers it.
+        {
+            protocol: [ "fuchsia.settings.Intl" ],
+            from: "parent",
+            to: "#camellia_settings",
             availability: "optional",
         },
 

@@ -15,6 +15,12 @@
 #[cfg_attr(not(test), allow(dead_code))]
 pub const DISPLAY_KEYS: &[&str] = &["scale.factor", "scale.content_mode", "display.corner_radius"];
 
+/// G8a: the device's time zone and the login screen's language (the
+/// language of every account that has not chosen its own). Settings rows in
+/// G8b; read-only to a standard account.
+#[cfg_attr(not(test), allow(dead_code))]
+pub const INTL_KEYS: &[&str] = &["intl.time_zone", "intl.login_language"];
+
 /// SEC1: what the window manager launches with privilege -- the shell
 /// surfaces (into `#shell`: `WindowManager`, `Session`) and the greeter
 /// (into `#greeter`: `camellia.accounts.Greeter`, every key typed behind
@@ -24,18 +30,26 @@ pub const DISPLAY_KEYS: &[&str] = &["scale.factor", "scale.content_mode", "displ
 #[cfg_attr(not(test), allow(dead_code))]
 pub const PRIVILEGED_KEYS: &[&str] = &["shell_surface", "greeter"];
 
-/// Every key the machine's layer alone supplies: [`DISPLAY_KEYS`] and
-/// [`PRIVILEGED_KEYS`].
-pub const MACHINE_KEYS: &[&str] =
-    &["scale.factor", "scale.content_mode", "display.corner_radius", "shell_surface", "greeter"];
+/// Every key the machine's layer alone supplies: [`DISPLAY_KEYS`],
+/// [`INTL_KEYS`] and [`PRIVILEGED_KEYS`].
+pub const MACHINE_KEYS: &[&str] = &[
+    "scale.factor",
+    "scale.content_mode",
+    "display.corner_radius",
+    "intl.time_zone",
+    "intl.login_language",
+    "shell_surface",
+    "greeter",
+];
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn machine_keys_are_the_display_and_privileged_keys() {
-        let both: Vec<&str> = DISPLAY_KEYS.iter().chain(PRIVILEGED_KEYS).copied().collect();
-        assert_eq!(MACHINE_KEYS, both.as_slice());
+    fn machine_keys_are_the_display_intl_and_privileged_keys() {
+        let all: Vec<&str> =
+            DISPLAY_KEYS.iter().chain(INTL_KEYS).chain(PRIVILEGED_KEYS).copied().collect();
+        assert_eq!(MACHINE_KEYS, all.as_slice());
     }
 }

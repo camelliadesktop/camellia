@@ -1,0 +1,39 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+
+# N3: what the Store and Settings both say about an app, translated
+# (documentation/g8_n0_intl_design.md §7).
+rustc_library("camellia_app_text") {
+  edition = "2024"
+  with_unit_tests = true
+  sources = [ "src/lib.rs" ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_app_text.ftl",
+    "i18n/el/camellia_app_text.ftl",
+    "i18n/en/camellia_app_text.ftl",
+    "i18n/es/camellia_app_text.ftl",
+    "i18n/fr/camellia_app_text.ftl",
+    "i18n/it/camellia_app_text.ftl",
+    "i18n/nl/camellia_app_text.ftl",
+    "i18n/pl/camellia_app_text.ftl",
+    "i18n/pt/camellia_app_text.ftl",
+    "i18n/ro/camellia_app_text.ftl",
+    "i18n/sv/camellia_app_text.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_app_text",
+  ]
+  deps = [ "//src/camellia/camellia_l10n" ]
+  test_deps = [ "//src/camellia/camellia_apps:schema" ]
+}
+
+fuchsia_unittest_package("camellia_app_text_tests") {
+  deps = [ ":camellia_app_text_test" ]
+}

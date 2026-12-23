@@ -5,15 +5,20 @@
 //! P7/P7b: Settings > Apps (documentation/p7b_apps_and_grants.md §1.4).
 //! Every app this account runs: its details, the file types it opens with
 //! the default for each, its permissions as switches, Restart after a
-//! change, and Uninstall or Remove update. Pure: each [`Request`] is sent by
-//! the caller (`camellia.apps.Permissions`, `AppRestarter`,
+//! change, and Uninstall or Remove update. M1 (m1_system_monitor.md §5.6):
+//! its sizes -- the package (the store's figure) and this account's data
+//! and documents (measured when the page loads). Pure: each [`Request`] is
+//! sent by the caller (`camellia.apps.Apps`, `AppRestarter`,
 //! `StoreInstaller`; `camellia.settings.AssociationsManager`).
 
+use camellia_l10n::fl;
 use std::collections::{BTreeMap, BTreeSet};
 
 use cosmic::Element;
 use cosmic::iced::Length;
 use cosmic::widget::{button, column, row, settings, text, toggler};
+
+use camellia_l10n::format;
 
 /// One permission of one app.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,7 +35,7 @@ pub struct Permission {
 /// the panel applet, when a change takes effect.
 pub fn describe(p: &Permission) -> String {
     if p.name == camellia_apps::permissions::PANEL_APPLET {
-        format!("{} Takes effect when you next log in.", p.reason)
+        format!("{} {}", p.reason, fl!("takes-effect-login"))
     } else {
         p.reason.clone()
     }
@@ -54,16 +59,58 @@ pub struct App {
     pub package: String,
     pub removal: Removal,
     pub permissions: Vec<Permission>,
+    /// M1: the package's size, uncompressed, and the part of it shared with
+    /// other apps' packages; `None` when the store could not read it.
+    pub package_bytes: Option<u64>,
+    pub shared_bytes: Option<u64>,
+}
+
+/// M1: what an app's folders hold for this account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Storage {
+    /// Its hidden folder: settings and private files.
+    pub data: u64,
+    /// Its visible folder in Application Data.
+    pub documents: u64,
+}
+
+/// A request's answer.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Answer {
+    Done,
+    /// `Load`'s.
+    Apps(Vec<App>),
+    /// `Sizes`': each app measured, by id (one that could not be is left
+    /// out).
+    Sizes(BTreeMap<String, Storage>),
 }
 
 /// What to ask for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     Load,
-    Set { app: String, permission: String, granted: bool },
-    SetDefault { mime: String, app: String },
-    Restart { app: String },
-    Uninstall { package: String, keep: bool },
+    Set {
+        app: String,
+        permission: String,
+        granted: bool,
+    },
+    SetDefault {
+        mime: String,
+        app: String,
+    },
+    Restart {
+        app: String,
+    },
+    Uninstall {
+        package: String,
+        keep: bool,
+    },
+    /// M1: measure these apps' folders (after each load; `load` counts
+    /// the loads, so an answer from an earlier one is dropped).
+    Sizes {
+        load: u64,
+        ids: Vec<String>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -83,8 +130,8 @@ pub enum Msg {
     AskUninstall(String),
     Uninstall(bool),
     CancelUninstall,
-    /// A request's answer; `Load`'s carries the apps.
-    Answered(Request, Result<Option<Vec<App>>, String>),
+    /// A request's answer.
+    Answered(Request, Result<Answer, String>),
 }
 
 #[derive(Default)]
@@ -98,6 +145,10 @@ pub struct Apps {
     pub changed: BTreeSet<String>,
     /// Asking "Uninstall ...?" for this app id.
     pub confirm: Option<String>,
+    /// M1: by app id, what its folders hold, measured at the last load.
+    pub storage: BTreeMap<String, Storage>,
+    /// M1: how many loads have been answered (`Request::Sizes`).
+    pub loads: u64,
     pub loaded: bool,
     pub error: Option<String>,
     pub notice: Option<String>,
@@ -156,17 +207,32 @@ impl Apps {
                 let package = self.app(&id)?.package.clone();
                 Some(Request::Uninstall { package, keep })
             }
-            Msg::Answered(Request::Load, Ok(apps)) => {
-                let mut apps = apps.unwrap_or_default();
+            Msg::Answered(Request::Load, Ok(answer)) => {
+                let mut apps = match answer {
+                    Answer::Apps(apps) => apps,
+                    _ => Vec::new(),
+                };
                 apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
                 self.apps = apps;
                 self.loaded = true;
+                // M1: the folders as they are now; none shown until measured.
+                self.storage.clear();
+                self.loads += 1;
+                let ids: Vec<String> = self.apps.iter().map(|a| a.id.clone()).collect();
+                (!ids.is_empty()).then_some(Request::Sizes { load: self.loads, ids })
+            }
+            Msg::Answered(Request::Sizes { load, .. }, Ok(Answer::Sizes(storage)))
+                if load == self.loads =>
+            {
+                self.storage = storage;
                 None
             }
+            // M1: sizes that could not be measured stay unshown; the page
+            // says nothing and does not reload (which would measure again).
+            // An earlier load's answer is dropped: the apps may have changed.
+            Msg::Answered(Request::Sizes { .. }, _) => None,
             Msg::Answered(Request::Restart { app }, Ok(_)) => {
-                self.notice = self
-                    .app(&app)
-                    .map(|a| format!("{} restarted with its new permissions.", a.name));
+                self.notice = self.app(&app).map(|a| fl!("app-restarted", app = a.name.as_str()));
                 self.changed.remove(&app);
                 None
             }
@@ -191,7 +257,7 @@ impl Apps {
             page = page.push(text::body(n.clone()));
         }
         if self.loaded && self.apps.is_empty() && self.error.is_none() {
-            page = page.push(text::body("No apps."));
+            page = page.push(text::body(fl!("no-apps")));
         }
         for app in &self.apps {
             page = page.push(self.app_section(app));
@@ -202,57 +268,61 @@ impl Apps {
     fn app_section<'a>(&'a self, app: &'a App) -> Element<'a, Msg> {
         let mut section = settings::section().title(app.name.clone());
         section = section.add(
-            settings::item::builder(format!("Version {}", app.version))
+            settings::item::builder(fl!("app-version", version = app.version.as_str()))
                 .description(app.developer.clone())
                 .control(text::caption(match app.removal {
-                    Removal::None => "Included with Camellia",
-                    Removal::RemoveUpdate => "Updated from the Store",
-                    Removal::Uninstall => "From the Store",
+                    Removal::None => fl!("app-included"),
+                    Removal::RemoveUpdate => fl!("app-updated"),
+                    Removal::Uninstall => fl!("app-from-store"),
                 })),
         );
         for p in &app.permissions {
             let (id, name) = (app.id.clone(), p.name.clone());
             section = section.add(
-                settings::item::builder(p.title.clone()).description(describe(p)).control(
-                    toggler(p.granted).on_toggle(move |on| Msg::Toggle {
+                settings::item::builder(camellia_app_text::permission_title(&p.name, &p.title))
+                    .description(describe(p))
+                    .control(toggler(p.granted).on_toggle(move |on| Msg::Toggle {
                         app: id.clone(),
                         permission: name.clone(),
                         granted: on,
-                    }),
-                ),
+                    })),
             );
         }
         for mime in self.types.get(&app.id).into_iter().flatten() {
             let control: Element<'_, Msg> = if self.defaults.get(mime) == Some(&app.id) {
-                text::caption("Default").into()
+                text::caption(fl!("app-default")).into()
             } else {
-                button::standard("Make default")
+                button::standard(fl!("make-default"))
                     .on_press(Msg::MakeDefault { mime: mime.clone(), app: app.id.clone() })
                     .into()
             };
-            section =
-                section.add(settings::item::builder(format!("Opens {mime}")).control(control));
+            section = section.add(
+                settings::item::builder(fl!("opens-type", mime = mime.as_str())).control(control),
+            );
         }
         let mut actions = row::with_capacity(2).spacing(cosmic::theme::spacing().space_s);
         if self.changed.contains(&app.id) {
             actions = actions.push(
-                button::suggested(format!("Restart {}", app.name))
+                button::suggested(fl!("restart-app", app = app.name.as_str()))
                     .on_press(Msg::Restart(app.id.clone())),
             );
         }
         match app.removal {
             Removal::Uninstall => {
                 actions = actions.push(
-                    button::destructive("Uninstall").on_press(Msg::AskUninstall(app.id.clone())),
+                    button::destructive(fl!("uninstall"))
+                        .on_press(Msg::AskUninstall(app.id.clone())),
                 );
             }
             Removal::RemoveUpdate => {
                 actions = actions.push(
-                    button::standard("Remove update").on_press(Msg::AskUninstall(app.id.clone())),
+                    button::standard(fl!("remove-update"))
+                        .on_press(Msg::AskUninstall(app.id.clone())),
                 );
             }
             Removal::None => {}
         }
+        section = self.size_items(app, section);
         let changed = self.changed.contains(&app.id);
         let mut col =
             column::with_capacity(3).spacing(cosmic::theme::spacing().space_xs).push(section);
@@ -260,9 +330,47 @@ impl Apps {
             col = col.push(actions);
         }
         if changed {
-            col = col.push(text::caption("A change applies when the app restarts."));
+            col = col.push(text::caption(fl!("app-restart-note")));
         }
         col.width(Length::Fill).into()
+    }
+
+    /// M1: the app's sizes, each figure in its row's control.
+    fn size_items<'a>(
+        &self,
+        app: &'a App,
+        mut section: settings::Section<'a, Msg>,
+    ) -> settings::Section<'a, Msg> {
+        let figure = |bytes: Option<u64>| {
+            text::caption(bytes.map_or_else(|| "\u{2013}".into(), format::bytes))
+        };
+        section = section.add(
+            settings::item::builder(fl!("app-size"))
+                .description(if app.removal == Removal::None {
+                    fl!("app-size-system")
+                } else {
+                    fl!("app-size-description")
+                })
+                .control(figure(app.package_bytes)),
+        );
+        if app.removal != Removal::None && app.shared_bytes.is_some_and(|b| b > 0) {
+            section = section.add(
+                settings::item::builder(fl!("shared-size"))
+                    .description(fl!("shared-size-description"))
+                    .control(figure(app.shared_bytes)),
+            );
+        }
+        let storage = self.storage.get(&app.id);
+        section = section.add(
+            settings::item::builder(fl!("app-data"))
+                .description(fl!("app-data-description"))
+                .control(figure(storage.map(|s| s.data))),
+        );
+        section.add(
+            settings::item::builder(fl!("app-documents"))
+                .description(fl!("app-documents-description"))
+                .control(figure(storage.map(|s| s.documents))),
+        )
     }
 
     /// The uninstall question, while asked.
@@ -271,23 +379,22 @@ impl Apps {
         let name = app.name.clone();
         Some(if app.removal == Removal::RemoveUpdate {
             cosmic::widget::dialog()
-                .title(format!("Remove the update to {name}?"))
-                .body(format!(
-                    "{name} goes back to the version included with Camellia. Its files are kept."
-                ))
-                .primary_action(button::standard("Remove update").on_press(Msg::Uninstall(true)))
-                .secondary_action(button::text("Cancel").on_press(Msg::CancelUninstall))
+                .title(fl!("remove-update-question", app = name.as_str()))
+                .body(fl!("remove-update-description", app = name.as_str()))
+                .primary_action(
+                    button::standard(fl!("remove-update")).on_press(Msg::Uninstall(true)),
+                )
+                .secondary_action(button::text(fl!("cancel")).on_press(Msg::CancelUninstall))
                 .into()
         } else {
             cosmic::widget::dialog()
-                .title(format!("Uninstall {name}?"))
-                .body(format!(
-                    "Keep {name}'s files in Application Data > Uninstalled, or delete them. Its settings are \
-                     removed either way."
-                ))
-                .primary_action(button::standard("Keep its files").on_press(Msg::Uninstall(true)))
-                .secondary_action(button::destructive("Delete its files").on_press(Msg::Uninstall(false)))
-                .tertiary_action(button::text("Cancel").on_press(Msg::CancelUninstall))
+                .title(fl!("uninstall-question", app = name.as_str()))
+                .body(fl!("uninstall-description", app = name.as_str()))
+                .primary_action(button::standard(fl!("keep-files")).on_press(Msg::Uninstall(true)))
+                .secondary_action(
+                    button::destructive(fl!("delete-files")).on_press(Msg::Uninstall(false)),
+                )
+                .tertiary_action(button::text(fl!("cancel")).on_press(Msg::CancelUninstall))
                 .into()
         })
     }
@@ -311,12 +418,14 @@ mod tests {
                 reason: "Play it".into(),
                 granted: true,
             }],
+            package_bytes: Some(1 << 20),
+            shared_bytes: Some(0),
         }
     }
 
     fn loaded(apps: Vec<App>) -> Apps {
         let mut a = Apps::default();
-        a.update(Msg::Answered(Request::Load, Ok(Some(apps))));
+        a.update(Msg::Answered(Request::Load, Ok(Answer::Apps(apps))));
         a
     }
 
@@ -339,7 +448,7 @@ mod tests {
         );
         assert!(a.changed.contains("b"));
         assert_eq!(a.update(Msg::Restart("b".into())), Some(Request::Restart { app: "b".into() }));
-        a.update(Msg::Answered(Request::Restart { app: "b".into() }, Ok(None)));
+        a.update(Msg::Answered(Request::Restart { app: "b".into() }, Ok(Answer::Done)));
         assert!(!a.changed.contains("b"), "restarted: nothing left to apply");
         assert!(a.notice.is_some());
     }
@@ -356,7 +465,7 @@ mod tests {
         assert_eq!(
             a.update(Msg::Answered(
                 Request::Uninstall { package: "pkg_s".into(), keep: false },
-                Ok(None)
+                Ok(Answer::Done)
             )),
             Some(Request::Load)
         );
@@ -393,6 +502,48 @@ mod tests {
         assert_eq!(a.error.as_deref(), Some("Close A first"));
         // A failed load does not loop.
         assert_eq!(a.update(Msg::Answered(Request::Load, Err("No".into()))), None);
+    }
+
+    fn sizes(load: u64) -> Request {
+        Request::Sizes { load, ids: vec![] }
+    }
+
+    #[test]
+    fn a_load_measures_every_app_and_a_failure_is_quiet() {
+        let mut a = Apps::default();
+        let r = a.update(Msg::Answered(
+            Request::Load,
+            Ok(Answer::Apps(vec![app("b", Removal::None), app("a", Removal::Uninstall)])),
+        ));
+        assert_eq!(r, Some(Request::Sizes { load: 1, ids: vec!["a".into(), "b".into()] }));
+        let sized = BTreeMap::from([("a".to_string(), Storage { data: 10, documents: 20 })]);
+        let r = a.update(Msg::Answered(sizes(1), Ok(Answer::Sizes(sized.clone()))));
+        assert_eq!(r, None);
+        assert_eq!(a.storage, sized);
+        // A failed measurement neither says so nor reloads (no loop).
+        assert_eq!(a.update(Msg::Answered(sizes(1), Err("x".into()))), None);
+        assert_eq!(a.error, None);
+        // The next load forgets the last measurement until it measures again.
+        a.update(Msg::Answered(Request::Load, Ok(Answer::Apps(vec![app("a", Removal::None)]))));
+        assert!(a.storage.is_empty());
+        // No apps, nothing to measure.
+        assert_eq!(a.update(Msg::Answered(Request::Load, Ok(Answer::Apps(vec![])))), None);
+    }
+
+    #[test]
+    fn an_earlier_loads_sizes_are_dropped() {
+        let mut a = Apps::default();
+        let apps = || Ok(Answer::Apps(vec![app("a", Removal::Uninstall)]));
+        a.update(Msg::Answered(Request::Load, apps()));
+        // Uninstalling (or reopening the page) loads again before load 1's
+        // sizes arrive: they are stale, and dropped.
+        a.update(Msg::Answered(Request::Load, apps()));
+        let old = BTreeMap::from([("a".to_string(), Storage { data: 1, documents: 1 })]);
+        a.update(Msg::Answered(sizes(1), Ok(Answer::Sizes(old))));
+        assert!(a.storage.is_empty());
+        let new = BTreeMap::from([("a".to_string(), Storage { data: 2, documents: 2 })]);
+        a.update(Msg::Answered(sizes(2), Ok(Answer::Sizes(new.clone()))));
+        assert_eq!(a.storage, new);
     }
 
     /// SEC3 §8: the panel applet's row says when a change applies.

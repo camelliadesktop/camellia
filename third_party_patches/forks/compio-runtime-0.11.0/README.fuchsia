@@ -5,4 +5,12 @@ Upstream: https://crates.io/crates/compio-runtime
 
 Camellia (S3.1): `impl AsRawFd for Runtime` (src/runtime/mod.rs) is gated off
 on Fuchsia, following compio-driver's (see its README.fuchsia).
+Camellia (DEBT10): the current-runtime slot (`CURRENT_RUNTIME` in
+src/runtime/mod.rs) is a `thread_local!` holding a clone of the runtime's
+`Rc` handle, in place of scoped-tls's `scoped_thread_local!` (a raw pointer),
+and the scoped-tls dependency is gone from Cargo.toml: scoped-tls carries
+the tree's non-production tag, which reached every package built on
+cosmic-files. Same behaviour; no `unsafe`. Upstream (0.12) still uses
+scoped-tls. See //src/camellia/documentation/debt10_compio_scoped_tls.md.
+
 Blessed copy: //src/camellia/third_party_patches/forks/compio-runtime-0.11.0.

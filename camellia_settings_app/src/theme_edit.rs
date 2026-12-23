@@ -14,6 +14,7 @@
 //!
 //! Pure: no widgets, no FIDL.
 
+use camellia_l10n::fl;
 use cosmic_theme::palette::{Srgb, Srgba};
 use cosmic_theme::{CornerRadii, Density, Roundness, Spacing, ThemeBuilder};
 
@@ -103,13 +104,13 @@ impl ColorField {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            ColorField::Accent => "Accent colour",
-            ColorField::TextTint => "Interface text",
-            ColorField::WindowHint => "Window hint",
-            ColorField::BgColor => "Application background",
-            ColorField::PrimaryContainerBg => "Container background",
+            ColorField::Accent => fl!("accent-colour"),
+            ColorField::TextTint => fl!("interface-text"),
+            ColorField::WindowHint => fl!("window-hint"),
+            ColorField::BgColor => fl!("app-background"),
+            ColorField::PrimaryContainerBg => fl!("container-background"),
         }
     }
 
@@ -148,10 +149,14 @@ impl ColorField {
 /// The corner-style presets, in cosmic-settings' order.
 pub const ROUNDNESS: [Roundness; 3] =
     [Roundness::Round, Roundness::SlightlyRound, Roundness::Square];
-pub const ROUNDNESS_LABELS: [&str; 3] = ["Round", "Slightly round", "Square"];
+pub fn roundness_labels() -> Vec<String> {
+    vec![fl!("corners-round"), fl!("corners-slightly-round"), fl!("corners-square")]
+}
 
 pub const DENSITY: [Density; 3] = [Density::Compact, Density::Standard, Density::Spacious];
-pub const DENSITY_LABELS: [&str; 3] = ["Compact", "Standard", "Spacious"];
+pub fn density_labels() -> Vec<String> {
+    vec![fl!("density-compact"), fl!("density-standard"), fl!("density-spacious")]
+}
 
 pub fn roundness_index(b: &ThemeBuilder) -> Option<usize> {
     // `Roundness::from(CornerRadii)` only matches COSMIC's exact `CornerRadii`

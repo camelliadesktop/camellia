@@ -5,6 +5,7 @@
 //! F3: what the applet shows, from battery_manager's `BatteryInfo` (f3 §4.1).
 //! Pure.
 
+use camellia_l10n::fl;
 use fidl_fuchsia_power_battery as battery;
 use std::time::Duration;
 
@@ -98,29 +99,29 @@ impl Battery {
     /// The popup's second line.
     pub fn state_line(&self) -> String {
         let time = match (self.charge, self.remaining) {
-            (Charge::Full, _) => return "Fully charged".into(),
+            (Charge::Full, _) => return fl!("fully-charged"),
             (Charge::Charging, Remaining::ToFull(d)) => {
-                return format!("Charging -- {} until full", duration(d));
+                return fl!("charging-until-full", time = duration(d));
             }
-            (Charge::Charging, _) => return "Charging".into(),
+            (Charge::Charging, _) => return fl!("charging"),
             (_, Remaining::ToEmpty(d)) => Some(duration(d)),
             _ => None,
         };
         match (self.charge, time) {
-            (Charge::NotCharging, _) => "Plugged in, not charging".into(),
-            (_, Some(t)) => format!("{t} left"),
-            _ => "On battery".into(),
+            (Charge::NotCharging, _) => fl!("plugged-in"),
+            (_, Some(t)) => fl!("time-left", time = t),
+            _ => fl!("on-battery"),
         }
     }
 
     /// The popup's third line.
-    pub fn source_line(&self) -> &'static str {
+    pub fn source_line(&self) -> String {
         match self.source {
-            Source::AcAdapter => "Power source: AC adapter",
-            Source::Usb => "Power source: USB",
-            Source::Wireless => "Power source: wireless charger",
-            Source::None => "Power source: battery",
-            Source::Unknown => "",
+            Source::AcAdapter => fl!("source-ac-adapter"),
+            Source::Usb => fl!("source-usb"),
+            Source::Wireless => fl!("source-wireless"),
+            Source::None => fl!("source-battery"),
+            Source::Unknown => String::new(),
         }
     }
 }
@@ -129,15 +130,16 @@ impl Battery {
 pub fn duration(d: Duration) -> String {
     let minutes = d.as_secs() / 60;
     match (minutes / 60, minutes % 60) {
-        (0, 0) => "less than a minute".into(),
-        (0, m) => format!("{m} min"),
-        (h, m) => format!("{h} h {m:02} min"),
+        (0, 0) => fl!("under-a-minute"),
+        (0, m) => fl!("minutes", minutes = m.to_string()),
+        (h, m) => fl!("hours-minutes", hours = h.to_string(), minutes = format!("{m:02}")),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use camellia_l10n::plain;
 
     fn info(
         level: f32,
@@ -181,7 +183,7 @@ mod tests {
         ));
         let Power::Battery(b) = of(Some(&i)) else { panic!("a battery") };
         assert_eq!(b.percent(), 54);
-        assert_eq!(b.state_line(), "3 h 05 min left");
+        assert_eq!(plain(&b.state_line()), "3 h 05 min left");
         assert_eq!(b.source_line(), "Power source: battery");
         assert!(!b.low());
 
@@ -190,7 +192,7 @@ mod tests {
             Duration::from_secs(80 * 60).as_nanos() as i64,
         ));
         let Power::Battery(b) = of(Some(&c)) else { panic!() };
-        assert_eq!(b.state_line(), "Charging -- 1 h 20 min until full");
+        assert_eq!(plain(&b.state_line()), "Full in 1 h 20 min");
         assert_eq!(b.source_line(), "Power source: AC adapter");
 
         let Power::Battery(b) =
@@ -198,7 +200,7 @@ mod tests {
         else {
             panic!()
         };
-        assert_eq!(b.state_line(), "Fully charged");
+        assert_eq!(plain(&b.state_line()), "Fully charged");
     }
 
     #[test]
@@ -219,9 +221,9 @@ mod tests {
 
     #[test]
     fn durations_read_naturally() {
-        assert_eq!(duration(Duration::from_secs(30)), "less than a minute");
-        assert_eq!(duration(Duration::from_secs(45 * 60)), "45 min");
-        assert_eq!(duration(Duration::from_secs(2 * 3600)), "2 h 00 min");
+        assert_eq!(plain(&duration(Duration::from_secs(30))), "less than a minute");
+        assert_eq!(plain(&duration(Duration::from_secs(45 * 60))), "45 min");
+        assert_eq!(plain(&duration(Duration::from_secs(2 * 3600))), "2 h 00 min");
     }
 
     #[test]
@@ -231,7 +233,7 @@ mod tests {
         else {
             panic!()
         };
-        assert_eq!(b.state_line(), "On battery");
+        assert_eq!(plain(&b.state_line()), "On battery");
         let Power::Battery(b) = of(Some(&info(
             80.0,
             battery::ChargeStatus::NotCharging,
@@ -239,6 +241,6 @@ mod tests {
         ))) else {
             panic!()
         };
-        assert_eq!(b.state_line(), "Plugged in, not charging");
+        assert_eq!(plain(&b.state_line()), "Plugged in, not charging");
     }
 }

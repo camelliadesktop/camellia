@@ -1,5 +1,5 @@
 diff --git a/third_party/rust_crates/Cargo.toml b/third_party/rust_crates/Cargo.toml
-index e1f46af0654..d15a48563ea 100644
+index e1f46af0654..14d3ed44a78 100644
 --- a/third_party/rust_crates/Cargo.toml
 +++ b/third_party/rust_crates/Cargo.toml
 @@ -35,6 +35,7 @@ arbitrary = { version = "1.4.2", features = ["derive"] }
@@ -159,7 +159,17 @@ index e1f46af0654..d15a48563ea 100644
  indexmap = { version = "2.14.0", features = ["serde"] }
  iota = "0.2.3"
  itertools = "0.14"
-@@ -203,6 +339,7 @@ range-alloc = "0.1.5"
+@@ -188,6 +324,9 @@ pin-project = "1.1"
+ pin-project-lite = "0.2.17"
+ pin-weak = "1.1.0"
+ png = "0.18" # saved for future use
++# Camellia DEBT19: compio's reactor, named here so gnaw emits its public group
++# for //src/camellia/camellia_polling_tests.
++polling = "3.11"
+ pretty = "0.12.5"
+ pretty_assertions = "1.4.1"
+ prettytable-rs = "0.10.0"
+@@ -203,6 +342,7 @@ range-alloc = "0.1.5"
  # NOTE: Use caution when updating to a new major version of `rapidhash` as this may cause hash
  # values to change. We rely on this crate for stable hashes.
  rapidhash = { version = "1.4.0", features = ["unsafe"] }
@@ -167,7 +177,7 @@ index e1f46af0654..d15a48563ea 100644
  rayon = "1.12.0"
  ref-cast = "1.0.26"
  regex = "1.13.1"
-@@ -237,6 +374,7 @@ serde_repr = "0.1.21"
+@@ -237,6 +377,7 @@ serde_repr = "0.1.21"
  sha1 = "0.11.0"
  sha1-0_10 = { package = "sha1", version = "0.10.7" }
  sha2 = "0.11.0"
@@ -175,7 +185,7 @@ index e1f46af0654..d15a48563ea 100644
  sha2-0_10 = { package = "sha2", version = "0.10.9" }
  # TODO(https://fxbug.dev/385403698): add a visibility allowlist to prevent unintended usage when
  # targetting fuchsia.
-@@ -256,6 +394,10 @@ termion = "4.0.6"
+@@ -256,6 +397,10 @@ termion = "4.0.6"
  test-case = "3.3.1"
  textwrap = { version = "0.16.2", default-features = false }
  thiserror = "2.0.21"
@@ -186,7 +196,7 @@ index e1f46af0654..d15a48563ea 100644
  tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
  toml = "1.1.6"
  toml_edit = "0.24.0"
-@@ -334,6 +476,22 @@ sec1-0_7_3 = { package = "sec1", version = "0.7.3", features = ["alloc", "der",
+@@ -334,6 +479,22 @@ sec1-0_7_3 = { package = "sec1", version = "0.7.3", features = ["alloc", "der",
  spki = { version = "0.8.0", features = ["alloc"] }
  spki-0_7_3 = { package = "spki", version = "0.7.3", features = ["alloc"] }
  tokio = { version = "=1.53.1", default-features = false }
@@ -209,7 +219,7 @@ index e1f46af0654..d15a48563ea 100644
  trust-dns-proto = { version = "0.22.0", default-features = false, features = ["testing"] }
  trust-dns-resolver = { version = "0.22.0", default-features = false, features = ["testing"] }
  ttf-parser = "0.25.1"
-@@ -387,7 +545,7 @@ term_grid = "0.2.0"
+@@ -387,7 +548,7 @@ term_grid = "0.2.0"
  tokio = { version = "=1.53.1", default-features = false }
  tokio-stream = "0.1.19"
  xattr = "1.6.1"
@@ -218,7 +228,7 @@ index e1f46af0654..d15a48563ea 100644
  # keep-sorted end
  
  # For crates we don't want to vendor, follow instructions at
-@@ -454,6 +612,8 @@ wasm-bindgen-125 = { package = "wasm-bindgen", path = "empty/wasm-bindgen-125" }
+@@ -454,6 +615,8 @@ wasm-bindgen-125 = { package = "wasm-bindgen", path = "empty/wasm-bindgen-125" }
  winapi = { path = "empty/winapi" }
  winapi-util = { path = "empty/winapi-util" }
  windows-0_61_3 = { package = "windows", path = "empty/windows-0.61.3" }
@@ -227,7 +237,7 @@ index e1f46af0654..d15a48563ea 100644
  windows-core-0_62_2 = { package = "windows-core", path = "empty/windows-core-0.62.2" }
  windows-link-0_2_1 = { package = "windows-link", path = "empty/windows-link-0.2.1" }
  windows-sys-0_52_0 = { package = "windows-sys", path = "empty/windows-sys-0.52.0" }
-@@ -488,6 +648,11 @@ prettytable-rs = { path = "forks/prettytable-rs" }
+@@ -488,6 +651,11 @@ prettytable-rs = { path = "forks/prettytable-rs" }
  #pulldown-cmark = { path = "forks/pulldown-cmark" }
  # Fork of `rapidhash` has quality benchmarks removed; see forks/rapidhash-1.4.0/README.fuchsia.
  rapidhash = { path = "forks/rapidhash-1.4.0" }
@@ -239,7 +249,7 @@ index e1f46af0654..d15a48563ea 100644
  semver = { path = "forks/semver-1.0.28" }
  tokio = { path = "forks/tokio-1.53.1" }
  tracing-core = { path = "forks/tracing-core" }
-@@ -499,12 +664,74 @@ valico = { path = "forks/valico-4.0.0" }
+@@ -499,12 +667,76 @@ valico = { path = "forks/valico-4.0.0" }
  vt100 = { path = "forks/vt100-0.16.2" }
  zeroize = { path = "forks/zeroize" }
  zstd-sys = { path = "forks/zstd-sys" }
@@ -255,9 +265,11 @@ index e1f46af0654..d15a48563ea 100644
 +iced_widget = { path = "forks/libcosmic/iced/widget" }
 +iced_wgpu = { path = "forks/libcosmic/iced/wgpu" }
 +iced_winit = { path = "forks/libcosmic/iced/winit" }
-+# Camellia S3.1: `impl AsRawFd` gated off on Fuchsia (poll(2) backend); see README.fuchsia.
++# Camellia S3.1: `impl AsRawFd` gated off on Fuchsia (polling waits on a Zircon port); see README.fuchsia.
 +compio-driver = { path = "forks/compio-driver-0.11.4" }
 +compio-runtime = { path = "forks/compio-runtime-0.11.0" }
++# Camellia DEBT19: a Zircon-port backend (src/fuchsia.rs); see README.fuchsia.
++polling = { path = "forks/polling-3.11.0" }
 +# Camellia S3.6: syntect without Oniguruma; see README.fuchsia.
 +cosmic-text = { path = "forks/cosmic-text-0.19.0" }
 +# Camellia S6b: recents under $XDG_DATA_HOME; see README.fuchsia.
@@ -314,7 +326,7 @@ index e1f46af0654..d15a48563ea 100644
  #################################################################################
  ###                            Cargo GNaw Configs                             ###
  ###                                                                           ###
-@@ -601,6 +828,221 @@ configs = [
+@@ -601,6 +833,221 @@ configs = [
    "//third_party/rust_crates/configs/balanced:optimize_moderate"
  ]
  
@@ -536,7 +548,7 @@ index e1f46af0654..d15a48563ea 100644
  [gn.package.basic-toml."0.1.10"]
  env_vars = [
    "CARGO_PKG_VERSION_MAJOR=0",
-@@ -627,8 +1069,13 @@ existing_gn_target = "//third_party/boringssl/rust:bssl-macros"
+@@ -627,8 +1074,13 @@ existing_gn_target = "//third_party/boringssl/rust:bssl-macros"
  existing_gn_target = "//third_party/boringssl/rust:bssl-sys"
  
  # The unicode feature is excluded so we don't need to spend time auditing it.
@@ -551,7 +563,7 @@ index e1f46af0654..d15a48563ea 100644
  
  [gn.package.camino."1.2.6"]
  rustflags = [
-@@ -784,6 +1231,36 @@ rustflags = [
+@@ -784,6 +1236,36 @@ rustflags = [
  
  [gn.package.icu_properties_data."2.3.0"]
  
@@ -588,7 +600,26 @@ index e1f46af0654..d15a48563ea 100644
  [gn.package.indexmap."1.9.2"]
  rustflags = ["--cfg=has_std"]
  
-@@ -1210,8 +1687,37 @@ visibility = [
+@@ -910,6 +1392,18 @@ rustflags = [
+   "--cfg=macos",
+ ]
+ 
++# Camellia DEBT20: notify's Fuchsia backend (forks/notify/src/fuchsia.rs)
++# watches folders over fuchsia.io's Directory.Watch. Fuchsia only, so host
++# builds of notify (ffx) take none of these.
++[gn.package.notify."8.2.0".platform."cfg(target_os = \"fuchsia\")"]
++deps = [
++  "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
++  "//sdk/rust/zx-status",
++  "//src/lib/fuchsia-async",
++  "//src/lib/fuchsia-fs",
++  "//third_party/rust_crates:futures",
++]
++
+ [gn.package.num-bigint-dig."0.8.6"]
+ rustflags = ["--cfg=has_i128"]
+ 
+@@ -1210,8 +1704,29 @@ visibility = [
    ":loom-v0_7_2.aux.deps.deps",
    ":loom-v0_7_2.aux.deps.transdeps",
    ":loom-v0_7_2.actual.rust_compilation_deps",
@@ -605,17 +636,9 @@ index e1f46af0654..d15a48563ea 100644
 +  ":wayland-backend-v0_3_16.aux.deps.deps",
 +  ":wayland-backend-v0_3_16.aux.deps.transdeps",
 +  ":wayland-backend-v0_3_16.actual.rust_compilation_deps",
-+  # Camellia S3.1: compio-runtime (cosmic-files' file operations) keeps its
-+  # thread-local runtime in scoped-tls. Unlike wayland-backend this one is
-+  # built and linked on Fuchsia, so camellia_files carries the
-+  # non_production_tag: fine for workbench_eng, a blocker for a production
-+  # product until scoped-tls is reviewed or compio replaced
-+  # (documentation/tech_debt.md).
-+  ":compio-runtime-v0_11_0.actual",
-+  ":compio-runtime-v0_11_0.rustdoc",
-+  ":compio-runtime-v0_11_0.aux.deps.deps",
-+  ":compio-runtime-v0_11_0.aux.deps.transdeps",
-+  ":compio-runtime-v0_11_0.actual.rust_compilation_deps",
++  # Camellia DEBT10: compio-runtime no longer uses scoped-tls (its fork keeps
++  # the current runtime in a std thread_local), so it is not listed here and
++  # no Camellia package carries the non_production_tag.
  ]
 -testonly = true
 +# Carmine: testonly removed because wayland-backend (a non-testonly transitive
@@ -627,7 +650,7 @@ index e1f46af0654..d15a48563ea 100644
  
  [gn.package.sec1."0.7.3"]
  groups = [
-@@ -1265,7 +1771,8 @@ groups = [
+@@ -1265,7 +1780,8 @@ groups = [
  group_visibility = { import = "//third_party/rust_crates/visibility.gni", variable = "sha1_visibility" }
  
  [gn.package.sha2."0.10.9"]
@@ -637,7 +660,7 @@ index e1f46af0654..d15a48563ea 100644
  
  [gn.package.signal-hook."0.3.18"]
  rustflags = []
-@@ -1396,6 +1903,15 @@ rustflags = [
+@@ -1396,6 +1912,15 @@ rustflags = [
    "--cfg=tokio_unstable",
  ]
  

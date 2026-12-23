@@ -34,6 +34,6 @@ device shell.
 | `role <account> admin\|standard <admin passphrase>` | never leaves no admin |
 | `remove <account> <admin passphrase>` | crypto-shreds the account |
 | `check <name> <passphrase>` | the passphrase policy, without setting anything |
-| `ls [<path>]`, `put <path> <text>`, `cat <path>`, `rm <path>` (a file or an empty folder, S3.1) | in the unlocked volume (`files/`, `apps/`, `state/`; U6: `state/system/<component>/` is each system component's per-user state) |
+| `ls [<path>]`, `put <path> <text>`, `replace <path> <text>` (DEBT20: written beside it and renamed over it, as an editor saves), `cat <path>`, `rm <path>` (a file or an empty folder, S3.1) | in the unlocked volume (`files/`, `apps/`, `state/`; U6: `state/system/<component>/` is each system component's per-user state) |
 
 See `documentation/u2_accounts_daemon.md` and `u1_accounts_design.md`.

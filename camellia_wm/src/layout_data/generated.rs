@@ -195,7 +195,7 @@ pub static LAYOUTS: &[Layout] = &[
         (0x38, [C('/'), C('?'), C('\u{00f7}'), C('\u{00bf}'), C('/'), C('?'), C('\u{00f7}'), C('\u{00bf}')]),
         (0x64, [C('\\'), C('|'), D(Grave), D(Acute), C('\\'), C('|'), D(Grave), D(Acute)]),
     ] },
-    Layout { name: "gr", label: "EL", keys: &[
+    Layout { name: "gr", label: "GR", keys: &[
         (0x04, [C('\u{03b1}'), C('\u{0391}'), C('\u{03b1}'), C('\u{0391}'), C('\u{0391}'), C('\u{03b1}'), C('\u{0391}'), C('\u{03b1}')]),
         (0x05, [C('\u{03b2}'), C('\u{0392}'), C('\u{03d0}'), N, C('\u{0392}'), C('\u{03b2}'), C('\u{0392}'), N]),
         (0x06, [C('\u{03c8}'), C('\u{03a8}'), C('\u{00a9}'), N, C('\u{03a8}'), C('\u{03c8}'), C('\u{00a9}'), N]),
@@ -1215,7 +1215,7 @@ pub static LAYOUTS: &[Layout] = &[
         (0x38, [C('-'), C('_'), D(BelowDot), D(AboveDot), C('-'), C('_'), D(BelowDot), D(AboveDot)]),
         (0x64, [C('<'), C('>'), C('|'), C('\u{00a6}'), C('<'), C('>'), C('|'), C('\u{00a6}')]),
     ] },
-    Layout { name: "si", label: "SL", keys: &[
+    Layout { name: "si", label: "SI", keys: &[
         (0x04, [C('a'), C('A'), C('\u{00e6}'), C('\u{00c6}'), C('A'), C('a'), C('\u{00c6}'), C('\u{00e6}')]),
         (0x05, [C('b'), C('B'), C('{'), C('\''), C('B'), C('b'), C('{'), C('\'')]),
         (0x06, [C('c'), C('C'), C('\u{00a2}'), C('\u{00a9}'), C('C'), C('c'), C('\u{00a2}'), C('\u{00a9}')]),

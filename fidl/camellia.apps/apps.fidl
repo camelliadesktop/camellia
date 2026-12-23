@@ -129,6 +129,9 @@ type InstallError = flexible enum {
     ID_TAKEN = 11;
     /// P3b: the app declined to close (unsaved work); nothing changed.
     APP_BUSY = 12;
+    /// M1: the disk has less free space than the critical level (500 MiB);
+    /// nothing was fetched.
+    NO_SPACE = 13;
 };
 
 /// P2: why the catalogue could not be refreshed or read.
@@ -231,6 +234,38 @@ open protocol Installer {
     /// newer than the running one, and notify the updated apps. Fails only
     /// if the catalogue could not be refreshed.
     flexible CheckForUpdates() -> (UpdateCheck) error CatalogError;
+
+    /// M1 (m1_system_monitor.md §5.7): check free space now, as the store's
+    /// update timer and every install do: the logged-in account's volume
+    /// (the store's own data with nobody logged in), its level, and a
+    /// notification if it crossed one. `STORAGE` if no volume could be read.
+    flexible CheckDiskSpace() -> (DiskSpace) error InstallError;
+
+    /// M1, for tests: read `free_bytes` as the free space from now on (the
+    /// total stays the real one), or the real free space again when it is
+    /// absent. Held in memory; a restarted store reads the real one.
+    flexible SimulateFreeSpace(table {
+        1: free_bytes uint64;
+    }) -> ();
+};
+
+/// M1: how full the disk is (§5.7). A level is cleared only once free space
+/// is 10% above its threshold, so a reading near one does not flap.
+type DiskSpaceLevel = flexible enum {
+    OK = 1;
+    /// Below the smaller of 10% of the disk and 2 GiB free.
+    LOW = 2;
+    /// Below 500 MiB free: installs and updates are refused (`NO_SPACE`).
+    CRITICAL = 3;
+};
+
+/// M1: one free-space reading.
+type DiskSpace = struct {
+    total_bytes uint64;
+    free_bytes uint64;
+    level DiskSpaceLevel;
+    /// The free space is `SimulateFreeSpace`'s, not the volume's.
+    simulated bool;
 };
 
 /// P6b: the Store's part of `Installer`, and nothing more: it installs only
@@ -343,6 +378,14 @@ open protocol AppRemover {
         name string:255;
         documents camellia.files.AppDocuments;
     }) -> () error RemoveAppError;
+
+    /// M1: for `account` only (the same check as `RemoveApp`), what
+    /// `app_id`'s folders hold, as `camellia.files.AppStorage.Usage`
+    /// measures it. For `Apps.GetStorage`.
+    flexible StorageUsage(struct {
+        account string:255;
+        app_id string:255;
+    }) -> (camellia.files.AppStorageUsage) error RemoveAppError;
 };
 
 /// P1: the applications the store has pinned, each with its own metadata
@@ -402,6 +445,13 @@ type AppInfo = table {
     /// The package (`StoreInstaller.Uninstall`'s name for it).
     6: package string:255;
     7: removal AppRemoval;
+    /// M1 (documentation/m1_system_monitor.md §5.6): the running package's
+    /// files, each counted once, uncompressed (the system stores them
+    /// compressed, so the disk holds less).
+    8: package_bytes uint64;
+    /// M1: the part of `package_bytes` in files another app's package also
+    /// has: stored once, so not freed by removing this app alone.
+    9: shared_bytes uint64;
 };
 
 /// Why an `Apps` call failed.
@@ -413,6 +463,8 @@ type AppsError = flexible enum {
     NOT_DECLARED = 3;
     /// The decision could not be saved; nothing changed.
     STORAGE = 4;
+    /// M1: the app's folders could not be measured.
+    UNAVAILABLE = 5;
 };
 
 /// P7c: the apps the logged-in account runs, and its permission decisions
@@ -432,6 +484,13 @@ open protocol Apps {
         permission string:64;
         granted bool;
     }) -> () error AppsError;
+
+    /// M1: what one app's folders hold for this account (its data and its
+    /// documents), measured now. Asked when Settings > Apps opens, never on
+    /// a timer.
+    flexible GetStorage(struct {
+        app_id string:255;
+    }) -> (camellia.files.AppStorageUsage) error AppsError;
 };
 
 /// P7: what an app is granted, read by the app host at each launch to route
@@ -465,5 +524,40 @@ type RestartError = flexible enum {
     /// Asked to close, the app said no (unsaved work).
     APP_BUSY = 2;
     /// It could not be stopped or started again.
+    FAILED = 3;
+};
+
+/// M1: quit and force-quit a running application by app id, for the System
+/// Monitor. Served by the app host; routed to the System Monitor alone
+/// (documentation/m1_system_monitor.md §3.2). It acts only on the logged-in
+/// account's user layer: an app id never names a system component, a shell
+/// surface or a privileged app (Settings, the Store, About, the monitor).
+@discoverable
+open protocol AppControl {
+    /// Closes the app as the title bar's close does, for every one of its
+    /// windows (`camellia.window.AppActivator.CloseApp`), then ends what is
+    /// left of it (its element, its panel applet). `declined`: the app said
+    /// no (unsaved work) and is still running; nothing was ended.
+    flexible Quit(struct {
+        app_id string:255;
+    }) -> (struct {
+        declined bool;
+    }) error AppControlError;
+
+    /// Ends the app now, without asking: its element is removed through
+    /// `element_manager` and its component destroyed, and its panel applet
+    /// too. A hung app cannot delay it. Unsaved work is lost.
+    flexible ForceQuit(struct {
+        app_id string:255;
+    }) -> () error AppControlError;
+};
+
+/// Why an `AppControl` call failed.
+type AppControlError = flexible enum {
+    NOT_LOGGED_IN = 1;
+    /// Neither the app nor its panel applet is running (or `app_id` is not
+    /// an app id).
+    NOT_RUNNING = 2;
+    /// It could not be ended.
     FAILED = 3;
 };

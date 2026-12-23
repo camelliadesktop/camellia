@@ -1,0 +1,93 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# M1: the System Monitor, launched by the window manager into its `#monitor`
+# collection (`WindowManager.OpenMonitor`, the `monitor` chord).
+# See //src/camellia/documentation/m1_system_monitor.md.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+rustc_binary("camellia_monitor_app_bin") {
+  edition = "2024"
+  source_root = "src/main.rs"
+  with_unit_tests = true
+  sources = [
+    "src/graph.rs",
+    "src/main.rs",
+    "src/pages.rs",
+    "src/routing.rs",
+    "src/rows.rs",
+    "src/sampler.rs",
+  ]
+  test_deps = [ "//src/camellia/testing/camellia_cml" ]
+
+  # The routing test holds the whole chain, core to the monitor, to M1 §6.
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_monitor_app.ftl",
+    "i18n/el/camellia_monitor_app.ftl",
+    "i18n/en/camellia_monitor_app.ftl",
+    "i18n/es/camellia_monitor_app.ftl",
+    "i18n/fr/camellia_monitor_app.ftl",
+    "i18n/it/camellia_monitor_app.ftl",
+    "i18n/nl/camellia_monitor_app.ftl",
+    "i18n/pl/camellia_monitor_app.ftl",
+    "i18n/pt/camellia_monitor_app.ftl",
+    "i18n/ro/camellia_monitor_app.ftl",
+    "i18n/sv/camellia_monitor_app.ftl",
+    "meta/camellia_monitor.core_shard.cml",
+    "meta/camellia_monitor_app.cml",
+    "../session/meta/camellia_session.cml",
+    "../camellia_wm/meta/camellia_wm.cml",
+    "../camellia_app_host/meta/camellia_app_host.cml",
+    "../camellia_panel/meta/camellia_panel.cml",
+    "../camellia_monitor_applet/meta/camellia_monitor_applet.cml",
+    "//src/session/bin/session_manager/meta/session_manager.cml",
+    "//src/security/policy/component_manager_policy_eng.json5",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_monitor_app",
+  ]
+  deps = [
+    "//sdk/fidl/fuchsia.diagnostics:fuchsia.diagnostics_rust",
+    "//sdk/fidl/fuchsia.kernel:fuchsia.kernel_rust",
+    "//sdk/fidl/fuchsia.memory.attribution.plugin:fuchsia.memory.attribution.plugin_rust",
+    "//sdk/fidl/fuchsia.memorypressure:fuchsia.memorypressure_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/camellia_apps",
+    "//src/camellia/camellia_l10n",
+    "//src/camellia/camellia_monitor",
+    "//src/camellia/camellia_session_client",
+    "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
+    "//src/camellia/winit_fuchsia_runtime",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/diagnostics/reader/rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:libcosmic",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_component("camellia_monitor_app_component") {
+  component_name = "camellia_monitor_app"
+  manifest = "meta/camellia_monitor_app.cml"
+  deps = [ ":camellia_monitor_app_bin" ]
+}
+
+fuchsia_package("camellia_monitor_app") {
+  package_name = "camellia_monitor_app"
+  deps = [ ":camellia_monitor_app_component" ]
+}
+
+fuchsia_unittest_package("camellia_monitor_app_tests") {
+  deps = [ ":camellia_monitor_app_bin_test" ]
+}

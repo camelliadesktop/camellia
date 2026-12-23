@@ -16,6 +16,7 @@ use fidl_camellia_test_puppet as fpuppet;
 use fidl_camellia_window as fwin;
 use fidl_fuchsia_element as felement;
 use fidl_fuchsia_input as input;
+use fidl_fuchsia_intl as fintl;
 use fidl_fuchsia_mem as fmem;
 use fidl_fuchsia_scheduler::RoleManagerMarker;
 use fidl_fuchsia_session_scene as scene;
@@ -57,6 +58,8 @@ pub(crate) const SETTINGS: &str = "settings";
 pub(crate) const COMMANDS: &str = "commands";
 
 pub(crate) const PICKER: &str = "picker";
+
+pub(crate) const INTL: &str = "intl";
 
 pub(crate) const UI_URL: &str = "flatland-scene-manager-test-ui-stack#meta/test-ui-stack.cm";
 
@@ -181,6 +184,28 @@ pub(crate) async fn serve_config(mut stream: fsettings::ConfigRequestStream, doc
     }
 }
 
+/// `intl`: `fuchsia.intl.PropertyProvider`, always answering `profile`.
+pub(crate) async fn intl_provider(
+    handles: LocalComponentHandles,
+    profile: fintl::Profile,
+) -> Result<(), Error> {
+    let mut fs = ServiceFs::new();
+    fs.dir("svc").add_fidl_service(|stream: fintl::PropertyProviderRequestStream| stream);
+    fs.serve_connection(handles.outgoing_dir)?;
+    fs.for_each_concurrent(None, |mut stream| {
+        let profile = profile.clone();
+        async move {
+            while let Ok(Some(fintl::PropertyProviderRequest::GetProfile { responder })) =
+                stream.try_next().await
+            {
+                let _ = responder.send(&profile);
+            }
+        }
+    })
+    .await;
+    Ok(())
+}
+
 /// The queue each puppet's `Controller` drains, by puppet name.
 type CommandQueues = Arc<Mutex<HashMap<String, mpsc::UnboundedReceiver<fpuppet::Command>>>>;
 
@@ -249,19 +274,29 @@ impl Desktop {
     }
 
     pub(crate) async fn with_scale(puppets: &[&str], scale: f32) -> Result<Self, Error> {
-        Self::build(puppets, scale, false).await
+        Self::build(puppets, scale, false, None).await
     }
 
     /// S3.4: a realm with the system file chooser, routed as the user layer
     /// routes it, and its `FileChooser` offered to every puppet.
     pub(crate) async fn with_picker(puppets: &[&str]) -> Result<Self, Error> {
-        Self::build(puppets, 1.0, true).await
+        Self::build(puppets, 1.0, true, None).await
+    }
+
+    /// N1: a realm whose puppets read `profile` before `main`. The WM does
+    /// not: its gate is G8a's, unit-tested.
+    pub(crate) async fn with_profile(
+        puppets: &[&str],
+        profile: fintl::Profile,
+    ) -> Result<Self, Error> {
+        Self::build(puppets, 1.0, false, Some(profile)).await
     }
 
     pub(crate) async fn build(
         puppets: &[&str],
         scale: f32,
         with_picker: bool,
+        profile: Option<fintl::Profile>,
     ) -> Result<Self, Error> {
         let builder = RealmBuilder::new().await?;
         let ui = builder.add_child(UI, UI_URL, ChildOptions::new()).await?;
@@ -439,6 +474,23 @@ impl Desktop {
                         .to(Ref::parent()),
                 )
                 .await?;
+        }
+
+        if let Some(profile) = profile {
+            let intl = builder
+                .add_local_child(
+                    INTL,
+                    move |h| Box::pin(intl_provider(h, profile.clone())),
+                    ChildOptions::new(),
+                )
+                .await?;
+            let mut route = Route::new()
+                .capability(Capability::protocol::<fintl::PropertyProviderMarker>())
+                .from(&intl);
+            for p in &children {
+                route = route.to(p);
+            }
+            builder.add_route(route).await?;
         }
 
         // What an element gets from the WM, as `camellia_session` routes it

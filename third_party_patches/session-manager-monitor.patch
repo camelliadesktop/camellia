@@ -1,0 +1,50 @@
+--- a/src/session/bin/session_manager/meta/session_manager.cml
++++ b/src/session/bin/session_manager/meta/session_manager.cml
+@@ -107,6 +107,22 @@
+     ],
+     offer: [
+         {
++            // Camellia (M1): read-only statistics for the System Monitor.
++            // RootJobForInspect enumerates tasks and reads their CPU time
++            // and memory statistics; it cannot kill a task or read a
++            // process's memory. MemoryMonitor is memory_monitor2's
++            // per-component attribution. Routed to session-manager by
++            // Camellia's //local core shard on eng builds; camellia_session
++            // offers them to the monitor's collection alone.
++            protocol: [
++                "fuchsia.kernel.RootJobForInspect",
++                "fuchsia.memory.attribution.plugin.MemoryMonitor",
++            ],
++            from: "parent",
++            to: "#session",
++            availability: "optional",
++        },
++        {
+             // Routed to session-manager via core realm shards.
+             // These protocols are not available on all products.
+             protocol: [
+--- a/src/session/bin/session_manager/meta/session_manager.cml.golden
++++ b/src/session/bin/session_manager/meta/session_manager.cml.golden
+@@ -107,6 +107,22 @@
+     ],
+     offer: [
+         {
++            // Camellia (M1): read-only statistics for the System Monitor.
++            // RootJobForInspect enumerates tasks and reads their CPU time
++            // and memory statistics; it cannot kill a task or read a
++            // process's memory. MemoryMonitor is memory_monitor2's
++            // per-component attribution. Routed to session-manager by
++            // Camellia's //local core shard on eng builds; camellia_session
++            // offers them to the monitor's collection alone.
++            protocol: [
++                "fuchsia.kernel.RootJobForInspect",
++                "fuchsia.memory.attribution.plugin.MemoryMonitor",
++            ],
++            from: "parent",
++            to: "#session",
++            availability: "optional",
++        },
++        {
+             // Routed to session-manager via core realm shards.
+             // These protocols are not available on all products.
+             protocol: [

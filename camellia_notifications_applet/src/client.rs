@@ -116,6 +116,9 @@ pub fn start() {
     *inbox().lock().unwrap() = Some(rx);
     *outbox().lock().unwrap() = Some(tx);
 
+    // N4: the zone and the 24-hour setting, for the history's times (read when
+    // it opens).
+    let _ = winit_fuchsia_runtime::shell::run_on_worker(|| camellia_l10n::format::follow(|| {}));
     let _ = winit_fuchsia_runtime::shell::run_on_worker(|| async {
         let mut backoff = std::time::Duration::from_millis(500);
         let mut connected_once = false;

@@ -652,13 +652,6 @@ impl CamelliaWm {
                 }
                 Ok(())
             }
-            MessageInternal::WindowCycleLayout { responder } => {
-                self.cycle_layout();
-                if let Err(e) = responder.send() {
-                    error!("Failed to respond to camellia.window CycleLayout: {e}");
-                }
-                Ok(())
-            }
             MessageInternal::WindowOpenSettings { responder } => {
                 let result = match self.open_settings().await {
                     Ok(()) => Ok(()),
@@ -695,6 +688,21 @@ impl CamelliaWm {
                 };
                 if let Err(e) = responder.send(result) {
                     error!("Failed to respond to camellia.window OpenAbout: {e}");
+                }
+                Ok(())
+            }
+            MessageInternal::WindowOpenMonitor { responder } => {
+                let result = match self.open_monitor().await {
+                    Ok(()) => Ok(()),
+                    Err(e) => {
+                        error!("M1: OpenMonitor failed: {e:?}");
+                        Err(fwin::OpenSettingsError::LaunchFailed)
+                    }
+                };
+                if let Some(responder) = responder {
+                    if let Err(e) = responder.send(result) {
+                        error!("Failed to respond to camellia.window OpenMonitor: {e}");
+                    }
                 }
                 Ok(())
             }
@@ -993,8 +1001,11 @@ impl CamelliaWm {
                 // account's state in place.
                 self.switch_user_state(account.clone());
                 if previous.is_some_and(|p| p != account) {
+                    self.close_privileged_windows();
+                    // G8a: once the profile holds the account's languages
+                    // (`layout/intl_gate.rs`).
                     info!("U4: the account changed; relaunching the shell");
-                    self.relaunch_shell_fleet().await;
+                    self.on_intl_account_changed(account.is_some()).await;
                 }
                 if self.session.session_state != state {
                     self.session.session_state = state;
@@ -1002,6 +1013,22 @@ impl CamelliaWm {
                     self.session.last_input = zx::MonotonicInstant::get();
                     self.apply_curtain()?;
                 }
+                Ok(())
+            }
+            MessageInternal::IntlProfile { locales } => {
+                // N5: titles take the language's Han shapes, live.
+                let language = crate::layout::intl_gate::key_of(&locales).into_iter().next();
+                self.on_intl_profile(locales).await;
+                if language.is_some_and(|l| self.visuals.chrome_fonts.set_language(&l)) {
+                    self.visuals.chrome_fonts.on_style_changed();
+                    self.visuals.chrome_restyle_pending = true;
+                    self.layout_tiles()?;
+                    self.redraw_chrome()?;
+                }
+                Ok(())
+            }
+            MessageInternal::IntlDeadline => {
+                self.on_intl_deadline().await;
                 Ok(())
             }
             MessageInternal::IdleTick => self.idle_tick(),
@@ -1015,6 +1042,10 @@ impl CamelliaWm {
                     self.session.accounts_absent = true;
                     self.apply_curtain()?;
                 }
+                Ok(())
+            }
+            MessageInternal::AccountsGone => {
+                self.session.accounts_gone_at = Some(zx::MonotonicInstant::get());
                 Ok(())
             }
             other => Err(anyhow::anyhow!("{} was routed to handle_shell_surfaces", other.kind())),
@@ -1032,6 +1063,7 @@ impl CamelliaWm {
                         // after a successful re-read, now on push.
                         self.layout_tiles()?;
                         self.redraw_chrome()?;
+                        self.on_intl_config(&text).await;
                     }
                     Err(e) => error!("G3: configuration generation {generation} rejected: {e:?}"),
                 }

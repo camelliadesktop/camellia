@@ -12,9 +12,12 @@
 //! `camellia.accounts` (`Greeter`, `Session`), which only it is offered.
 //! See //src/camellia/documentation/u5_greeter_lock.md.
 
+camellia_l10n::catalogue!();
+
 mod flow;
 mod service;
 
+use camellia_l10n::fl;
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::core::widget::Id;
 use cosmic::iced::{Alignment, Length, Subscription};
@@ -210,7 +213,7 @@ impl Greeter {
         service::wipe_string(&mut self.first);
         service::wipe_string(&mut self.second);
         wipe_opt(&mut self.temporary);
-        self.message = Some(flow::message(error).to_string());
+        self.message = Some(flow::message(error));
         if matches!(error, AccountError::WrongCredential | AccountError::Throttled) {
             if let Some(id) = id {
                 service::send(Command::Attempts { id });
@@ -241,7 +244,7 @@ impl Greeter {
         match self.screen.clone() {
             Screen::Setup => {
                 if self.name.trim().is_empty() {
-                    self.message = Some(flow::message(AccountError::InvalidName).into());
+                    self.message = Some(flow::message(AccountError::InvalidName));
                 } else if self.form_complete() {
                     self.busy = true;
                     // Kept now, not from the reply: the fields may be gone
@@ -391,7 +394,7 @@ impl Greeter {
             Event::Power(Err(e)) => {
                 log::warn!("F7: the greeter's power request was refused: {e:?}");
                 self.powering = false;
-                self.message = Some("The computer could not restart or shut down.".into());
+                self.message = Some(fl!("power-failed"));
             }
             Event::PowerButton => {
                 // Where the band offers Shut Down at all (f7: never over a
@@ -403,7 +406,7 @@ impl Greeter {
             }
             Event::Unavailable(why) => {
                 log::warn!("U5: the accounts daemon is not reachable: {why}");
-                self.message = Some("Accounts are not available. Try again shortly.".into());
+                self.message = Some(fl!("accounts-unavailable"));
             }
         }
         Task::none()
@@ -433,7 +436,7 @@ impl Greeter {
 
     fn secret<'a>(
         &self,
-        placeholder: &'a str,
+        placeholder: String,
         value: &'a str,
         on: fn(String) -> Message,
         first: bool,
@@ -447,7 +450,7 @@ impl Greeter {
 
     /// The confirmation field, with its own id so Enter can move to it.
     fn again<'a>(&self, value: &'a str) -> Element<'a, Message> {
-        cosmic::widget::secure_input("The same passphrase again", value, None, true)
+        cosmic::widget::secure_input(fl!("same-again"), value, None, true)
             .on_input(Message::Second)
             .id(again_field(&self.screen))
             .width(Length::Fill)
@@ -458,7 +461,7 @@ impl Greeter {
     /// form can be submitted, and nothing is in flight or throttled.
     fn continue_button(&self) -> Element<'static, Message> {
         let ready = !self.busy && self.throttled().is_none() && self.form_complete();
-        button::suggested("Continue").on_press_maybe(ready.then_some(Message::Submit)).into()
+        button::suggested(fl!("continue")).on_press_maybe(ready.then_some(Message::Submit)).into()
     }
 
     fn form_complete(&self) -> bool {
@@ -479,10 +482,10 @@ impl Greeter {
         let text_of = match self.policy {
             Some(Err(e)) => flow::message(e),
             Some(Ok(())) if !self.second.is_empty() && self.first != self.second => {
-                "The passphrases differ."
+                fl!("passphrases-differ")
             }
-            Some(Ok(())) => "A good passphrase.",
-            None => "Checking...",
+            Some(Ok(())) => fl!("passphrase-good"),
+            None => fl!("checking"),
         };
         Some(text::caption(text_of).into())
     }
@@ -672,47 +675,37 @@ impl Application for Greeter {
             }
             Screen::Setup => {
                 let mut body = vec![
-                    text::body("Create the administrator account for this computer.").into(),
-                    cosmic::widget::text_input("Your name", &self.name)
+                    text::body(fl!("setup-body")).into(),
+                    cosmic::widget::text_input(fl!("your-name"), &self.name)
                         .id(first_field(&self.screen))
                         .on_input(Message::Name)
                         .width(Length::Fill)
                         .into(),
-                    self.secret(
-                        "Passphrase (12 characters or more)",
-                        &self.first,
-                        Message::First,
-                        false,
-                    ),
+                    self.secret(fl!("passphrase-new"), &self.first, Message::First, false),
                     self.again(&self.second),
                 ];
                 if let Some(line) = self.policy_line() {
                     body.push(line);
                 }
                 body.push(self.continue_button().into());
-                self.card("Welcome to Camellia", body)
+                self.card(fl!("setup-title"), body)
             }
             Screen::RecoveryKey { key, .. } => {
                 let mut actions = cosmic::widget::row::with_capacity(2).spacing(12);
                 actions = actions.push(
-                    button::suggested("I have saved it")
+                    button::suggested(fl!("recovery-key-saved"))
                         .on_press_maybe((!self.busy).then_some(Message::Saved)),
                 );
                 if self.message.is_some() {
                     actions = actions.push(
-                        button::text("Sign in manually")
+                        button::text(fl!("log-in-manually"))
                             .on_press_maybe((!self.busy).then_some(Message::Back)),
                     );
                 }
                 self.card(
-                    "Your recovery key",
+                    fl!("recovery-key-title"),
                     vec![
-                        text::body(
-                            "If you forget your passphrase, this key is the only way back into \
-                             your files. Write it down and keep it somewhere safe. It is shown \
-                             once.",
-                        )
-                        .into(),
+                        text::body(fl!("recovery-key-body")).into(),
                         text::title3(key.as_str()).font(cosmic::font::mono()).into(),
                         actions.into(),
                     ],
@@ -734,19 +727,20 @@ impl Application for Greeter {
                             .width(Length::Fill),
                     );
                 }
-                self.card("Choose an account", vec![list.into()])
+                self.card(fl!("choose-account"), vec![list.into()])
             }
             Screen::Passphrase(a) => {
-                let mut body = vec![self.secret("Passphrase", &self.first, Message::First, true)];
+                let mut body =
+                    vec![self.secret(fl!("passphrase"), &self.first, Message::First, true)];
                 let mut actions = cosmic::widget::row::with_capacity(2).spacing(12);
                 if self.accounts.len() > 1 {
                     actions = actions.push(
-                        button::text("Other account")
+                        button::text(fl!("other-account"))
                             .on_press_maybe((!self.busy).then_some(Message::Back)),
                     );
                 }
                 actions = actions.push(
-                    button::text("Forgot passphrase?")
+                    button::text(fl!("forgot-passphrase"))
                         .on_press_maybe((!self.busy).then_some(Message::Forgot)),
                 );
                 body.push(actions.into());
@@ -754,13 +748,13 @@ impl Application for Greeter {
             }
             Screen::Recover(a) => {
                 let mut body = vec![
-                    text::body("Enter your recovery key and choose a new passphrase.").into(),
-                    cosmic::widget::text_input("Recovery key", &self.recovery)
+                    text::body(fl!("recover-body")).into(),
+                    cosmic::widget::text_input(fl!("recovery-key"), &self.recovery)
                         .id(first_field(&self.screen))
                         .on_input(Message::Recovery)
                         .width(Length::Fill)
                         .into(),
-                    self.secret("New passphrase", &self.first, Message::First, false),
+                    self.secret(fl!("new-passphrase"), &self.first, Message::First, false),
                     self.again(&self.second),
                 ];
                 if let Some(line) = self.policy_line() {
@@ -770,7 +764,7 @@ impl Application for Greeter {
                     cosmic::widget::row::with_capacity(2)
                         .spacing(12)
                         .push(
-                            button::text("Back")
+                            button::text(fl!("back"))
                                 .on_press_maybe((!self.busy).then_some(Message::Back)),
                         )
                         .push(self.continue_button())
@@ -780,30 +774,21 @@ impl Application for Greeter {
             }
             Screen::FirstPassphrase(a) => {
                 let mut body = vec![
-                    text::body(
-                        "Choose your own passphrase. The one you were given stops working, \
-                         and you will be shown your recovery key.",
-                    )
-                    .into(),
-                    self.secret(
-                        "Your passphrase (12 characters or more)",
-                        &self.first,
-                        Message::First,
-                        true,
-                    ),
+                    text::body(fl!("first-body")).into(),
+                    self.secret(fl!("first-passphrase"), &self.first, Message::First, true),
                     self.again(&self.second),
                 ];
                 if let Some(line) = self.policy_line() {
                     body.push(line);
                 }
                 body.push(self.continue_button().into());
-                self.card(format!("Welcome, {}", a.name), body)
+                self.card(fl!("first-title", name = a.name.clone()), body)
             }
             Screen::Unlock(a) => self.card(
                 a.name.as_str(),
                 vec![
-                    text::body("This computer is locked.").into(),
-                    self.secret("Passphrase", &self.first, Message::First, true),
+                    text::body(fl!("locked")).into(),
+                    self.secret(fl!("passphrase"), &self.first, Message::First, true),
                 ],
             ),
         };
@@ -822,10 +807,10 @@ impl Application for Greeter {
                     .spacing(8)
                     .align_y(Alignment::Center)
                     .push(cosmic::widget::Space::new().width(Length::Fill))
-                    .push(text::body("Shut down now?"))
-                    .push(button::text("Cancel").on_press(Message::PowerConfirm(false)))
+                    .push(text::body(fl!("shut-down-question")))
+                    .push(button::text(fl!("cancel")).on_press(Message::PowerConfirm(false)))
                     .push(
-                        button::destructive("Shut Down")
+                        button::destructive(fl!("shut-down"))
                             .leading_icon(cosmic::widget::icon::from_name(
                                 "system-shutdown-symbolic",
                             ))
@@ -835,7 +820,7 @@ impl Application for Greeter {
             )
             .into()
         } else if flow::shows_power(&self.screen) {
-            let action = |icon: &'static str, label: &'static str, restart: bool| {
+            let action = |icon: &'static str, label: String, restart: bool| {
                 let mut b = button::text(label).leading_icon(cosmic::widget::icon::from_name(icon));
                 if !self.busy && !self.powering {
                     b = b.on_press(Message::Power(restart));
@@ -846,8 +831,8 @@ impl Application for Greeter {
                 cosmic::widget::row::with_capacity(3)
                     .spacing(8)
                     .push(cosmic::widget::Space::new().width(Length::Fill))
-                    .push(action("system-reboot-symbolic", "Restart", true))
-                    .push(action("system-shutdown-symbolic", "Shut Down", false))
+                    .push(action("system-reboot-symbolic", fl!("restart"), true))
+                    .push(action("system-shutdown-symbolic", fl!("shut-down"), false))
                     .into(),
             )
             .into()

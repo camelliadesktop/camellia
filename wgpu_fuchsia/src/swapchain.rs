@@ -140,6 +140,14 @@ impl GpuSwapchain {
         self.images.images.len()
     }
 
+    /// M1: the device memory the images hold, summed: the window's own
+    /// figure, for its Inspect. (The System Monitor reads sysmem's account
+    /// instead since step 5, which covers every buffer an app allocates;
+    /// memory attribution charges these pages to sysmem's pool.)
+    pub fn buffer_bytes(&self) -> u64 {
+        self.images.images.iter().map(|i| i.bytes).sum()
+    }
+
     pub fn format(&self) -> wgpu::TextureFormat {
         self.images.format
     }

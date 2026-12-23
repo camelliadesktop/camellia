@@ -9,6 +9,7 @@
 //! user is asked with a "Restart to update" notification.
 
 use anyhow::{Context, Error};
+use camellia_l10n::fl;
 use fidl_camellia_accounts as faccounts;
 use fidl_camellia_notifications as fnotify;
 use fidl_fuchsia_pkg as fpkg;
@@ -138,33 +139,21 @@ pub async fn follow(
 /// app declined to close.
 fn restart_notification(apps_still_open: bool, replaces: Option<u32>) -> fnotify::Notification {
     let (summary, body, label) = if apps_still_open {
-        (
-            "Some apps did not close",
-            "Save your work in them, then choose Restart anyway. Anything still unsaved is lost.",
-            "Restart anyway",
-        )
+        (fl!("apps-open"), fl!("apps-open-body"), fl!("restart-anyway"))
     } else {
-        (
-            "Restart to update",
-            "A Camellia update is ready. Restart to finish installing it.",
-            "Restart now",
-        )
+        (fl!("restart-to-update"), fl!("restart-to-update-body"), fl!("restart-now"))
     };
     fnotify::Notification {
-        summary: Some(summary.into()),
-        body: Some(body.into()),
+        summary: Some(summary),
+        body: Some(body),
         app_name: Some("Camellia".into()),
         app_icon: Some("system-software-update-symbolic".into()),
         urgency: Some(fnotify::Urgency::Critical),
         actions: Some(vec![
-            fnotify::Action {
-                key: Some(RESTART.into()),
-                label: Some(label.into()),
-                ..Default::default()
-            },
+            fnotify::Action { key: Some(RESTART.into()), label: Some(label), ..Default::default() },
             fnotify::Action {
                 key: Some("later".into()),
-                label: Some("Later".into()),
+                label: Some(fl!("later")),
                 ..Default::default()
             },
         ]),

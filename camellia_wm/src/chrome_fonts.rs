@@ -23,15 +23,10 @@ use crate::render::title_text::{self, ShapedTitle, TitleStyle};
 use cosmic_text::{FontSystem, SwashCache, fontdb};
 use std::sync::Arc;
 
-/// cosmic-text asks the platform for a locale via `sys-locale`, which has
-/// nothing to answer with on Fuchsia and logs a warning for its trouble. The
-/// WM has no locale plumbing yet either (that arrives with `fuchsia.intl` when
-/// a task needs it), so pin the value rather than provoke the warning on every
-/// launch.
-///
-/// The locale matters for exactly one thing here: Han unification, i.e. which
-/// of Noto Sans CJK's per-language faces a CJK title shapes with. "en-US"
-/// takes cosmic-text's default branch, Simplified Chinese.
+/// The locale the font system starts with. It matters for one thing here: Han
+/// unification, i.e. which language's letter shapes a Chinese, Japanese or
+/// Korean title gets. N5: [`ChromeFonts::set_language`] follows the user's
+/// language from the first `fuchsia.intl` profile on.
 const WM_LOCALE: &str = "en-US";
 
 /// The chrome's interface family when the settings name none: Camellia's
@@ -441,18 +436,37 @@ impl ChromeFonts {
         // around the same database.
         let wanted = camellia_fonts::companions_of(Some(family));
         if self.companions != wanted {
-            let placeholder =
-                FontSystem::new_with_locale_and_db(String::new(), fontdb::Database::new());
-            let (locale, db) =
-                std::mem::replace(&mut self.font_system, placeholder).into_locale_and_db();
-            self.font_system = FontSystem::new_with_locale_and_db_and_fallback(
-                locale,
-                db,
-                camellia_fonts::CompanionFallback::for_interface(Some(family)),
-            );
             log::info!("camellia_wm fonts: {} companion font(s) for {family:?}", wanted.len());
-            self.companions = wanted;
+            let locale = self.font_system.locale().to_string();
+            self.rebuild(locale);
         }
+    }
+
+    /// N5: shape titles for this language (a BCP-47 tag). Returns whether it
+    /// changed; the caller then restyles, as for [`Self::refresh_library`].
+    pub fn set_language(&mut self, language: &str) -> bool {
+        if self.font_system.locale() == language {
+            return false;
+        }
+        log::info!("camellia_wm fonts: language -> {language:?}");
+        self.rebuild(language.to_string());
+        true
+    }
+
+    /// A font system for `locale` and the interface family's companions, both
+    /// of which cosmic-text reads only at construction, around the same
+    /// database.
+    fn rebuild(&mut self, locale: String) {
+        let placeholder =
+            FontSystem::new_with_locale_and_db(String::new(), fontdb::Database::new());
+        let (_, db) = std::mem::replace(&mut self.font_system, placeholder).into_locale_and_db();
+        let family = db.family_name(&fontdb::Family::SansSerif).to_string();
+        self.companions = camellia_fonts::companions_of(Some(&family));
+        self.font_system = FontSystem::new_with_locale_and_db_and_fallback(
+            locale,
+            db,
+            camellia_fonts::CompanionFallback::for_interface(Some(&family)),
+        );
     }
 
     /// K5: hint title glyphs or not. Like `set_ui_family`, the caller follows
@@ -563,6 +577,24 @@ mod tests {
         assert!(fonts.has_faces());
         assert_eq!(fonts.face_count(), 1);
         // "Camellia" is 8 characters, all covered by a Latin face.
+        assert_eq!(resolved_glyphs(&mut fonts, "Camellia"), 8);
+    }
+
+    /// N5: a language change rebuilds the font system once, around the same
+    /// faces, and keeps the interface family and its companions.
+    #[fuchsia::test]
+    fn the_language_changes_and_the_faces_stay() {
+        let mut fonts = ChromeFonts::new(vec![test_face()]);
+        fonts.set_ui_family(Some("IBM Plex Sans"));
+        let faces = fonts.font_system().db().len();
+        assert!(fonts.set_language("ja"));
+        assert!(!fonts.set_language("ja"), "the same language is no change");
+        assert_eq!(fonts.font_system().locale(), "ja");
+        assert_eq!(fonts.ui_family(), "IBM Plex Sans");
+        assert_eq!(fonts.font_system().db().len(), faces);
+        // And a font change keeps the language.
+        fonts.set_ui_family(Some("Roboto"));
+        assert_eq!(fonts.font_system().locale(), "ja");
         assert_eq!(resolved_glyphs(&mut fonts, "Camellia"), 8);
     }
 

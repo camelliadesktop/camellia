@@ -1,39 +1,16 @@
 # Technical debt register
 
-Structural work that is known and deliberately not done yet (numbered DEBTn,
-apart from Epic D): what it is,
-why it matters, and **when to do it** (the trigger). Recorded from the
-architecture reviews of 2026-11-01 (after U6 and after U7). Done items move
-to the bottom with their commit.
+Structural work that is known and deliberately not done yet (DEBTn): what it
+is, why it matters, and **when to do it** (the trigger). Done items move to
+the table at the bottom with their commit; ROADMAP.md indexes them.
 
 Each entry is behaviour-neutral unless it says otherwise, and lands like the
 R-series: its own commit, the touched packages' tests, and a full `run_all`
 (the goldens are the pixel diff).
 
-## Pre-OSS Alpha Review (Option A)
-
-Independent senior-engineer walkthrough of the codebase before the public Alpha
-release, focused on high-impact security, reliability, `unsafe`/panic safety,
-and open-source repo hygiene (no esoteric nitpicks; `userdebug` tooling and
-`*_ctl` packages stay for Alpha).
-
-- **OSS1 — Security-critical daemons** *(done)*: `camellia_accounts`,
-  `camellia_store`, `camellia_files_service`, `camellia_clipboard`,
-  `camellia_app_host`. Audited and fixed 16 high/medium findings (see Done).
-- **OSS2 — Client runtime & supervisor** *(done)*: `winit_fuchsia_runtime`,
-  `wgpu_fuchsia`, `camellia_supervisor`. Audited and fixed 15 high/medium
-  findings (see Done).
-- **OSS3 — Shell fleet & user-facing apps** *(done)*: `camellia_greeter`,
-  `camellia_panel`, `camellia_dock`, `camellia_launcher`, `camellia_store_app`,
-  `camellia_bg`, `camellia_notifications`, shared watch clients, and panel
-  applets. Audited and fixed 16 high/medium findings (see Done).
-- **OSS4 — Open-source repo hygiene** *(done)*: scanned for stray local paths,
-  secrets/keys, and dev-only assumptions (all clean); verified `LICENSE`,
-  `NOTICE`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`;
-  updated stale asset/shortcut/crate references across `LICENSE`, `NOTICE`,
-  root `README.md`, and per-crate READMEs; added `camellia_about/README.md`;
-  explicitly labelled experimental/probe crates (`web_view_app`, since
-  BR1 Camellia Browser, `u0_volume_probe`, `shell_probe`, `shell_stub`).
+The pre-release review (OSS1-OSS4: the security-critical daemons, the client
+runtime and supervisor, the shell fleet and apps, and open-source hygiene)
+is done; its findings and fixes are in the table.
 
 ## Open
 
@@ -49,26 +26,6 @@ not fit as it is.
 consider a waiter-based variant in `camellia_hanging_get`. **Trigger:** a new
 daemon watch that the current helpers (`watch_state`, `watch_accounts`) do
 not cover.
-
-### DEBT10 — The Files app is tagged non-production (scoped-tls via compio)
-
-**What.** cosmic-files does its file operations on compio, and
-compio-runtime keeps its thread-local runtime handle in `scoped-tls`. The
-tree allowlists `scoped-tls` only where its safety review is not needed, and
-every user gets `//build/validate:non_production_tag`. S3.1 added
-compio-runtime to that allowlist (`third_party_patches/cargo-toml.patch`), so
-`camellia_files`, and the picker built on it (S3.4), carry the tag.
-
-**Why it is debt, not a bug.** `workbench_eng` is not a production product,
-and the tag is a build-time check, not a runtime one. It becomes a blocker
-the day Camellia assembles a product that refuses non-production code.
-
-**Fix.** One of: get `scoped-tls` reviewed for production (it is small); or
-patch compio-runtime onto `std::thread_local!` with a `Cell` (its use is one
-current-runtime slot); or, if cosmic-files ever offers it, move its operations
-off compio onto tokio, which the tree already ships.
-
-**Trigger:** the first production (user/userdebug) product configuration.
 
 ### DEBT11 — The window ring covers an app's outermost pixels
 
@@ -123,3 +80,11 @@ content is visibly clipped by the ring.
 | OSS2 | Pre-OSS Pass 2 runtime/GPU/supervisor audit: `camellia_supervisor` (uptime-based monotonic crash counter so backoff sleeps cannot self-cancel backoff or safe mode, race `follow` against `Binder.on_closed` with 10s per-app launch timeout so stalled launches cannot wedge WM restart, reconnect `WatchWindows` on transient drop, retry `WM_BINDER` connect instead of exiting, fix `launch_order` for bottom-to-top `WatchWindows`), `wgpu_fuchsia` (validate slot state before fence/submit + abandon on `AcquireFence::new` failure + store fence before `duplicate_handle` + poll outside state mutex in `GpuSwapchain::submit`, reject 0x0 extents and avoid leaking sysmem token handle on `vkCreateBufferCollectionFUCHSIA` error, serialize `add_signal_semaphore` + `queue.submit` via `submit_lock`), `winit_fuchsia_runtime` (prevent cross-generation `release_by_index` in `PresentFrame`/`pump`, track acquire-time generation in CPU zero-copy/copied present callbacks, checked/widened stride/VMO/envelope/damage arithmetic and ignore 0x0 layouts, validate `vmo_usable_start == 0` and VMO size before mapping, tear down window on Flatland `OnError`/EOF, cap IPC `fuchsia.mem.Buffer` allocations in clipboard/DnD/theme, bound `retired_surfaces` to 1, overflow-safe `abs_diff` input timestamps) | c4d8aee7 |
 | OSS3 | Pre-OSS Pass 3 shell fleet & user-apps audit: `camellia_greeter` (zeroize all passphrases/recovery keys on clear/drop/transition + manual redacted `Debug` on `Screen`/`Command`/`Event`/`Message`, reconnect `Greeter`+`Session` watch/command/power loops with backoff, fix `Screen::RecoveryKey` login-failure deadlock and guard `Back`/`Forgot` while `busy`), `camellia_notifications` (fail-closed + reconnect `SessionObserver` preventing cross-user notification leak, clear `Active.owner` in `drop_conn` eliminating unbounded `Store.events` DoS leak, bound `ServiceFs` concurrency to 64), `camellia_store_app` (1 MiB cap on `GetListing` VMO read, `ListingState` enum so failed detail loads recover on Reload, lock `busy` across `ConsentListing` and mutating actions), shell chrome & applets (backoff reconnects across `camellia_panel`, `camellia_dock`, `camellia_launcher`, `camellia_bg`, `camellia_apps`, `winit_fuchsia_runtime::theme`, `camellia_notifications_applet`, `camellia_volume`, `camellia_network`, `camellia_power_applet`, `camellia_clock_applet`; 4 MiB VMO caps in 5 snapshot readers; `is_ascii()` guard in `parse_hex_colour` preventing UTF-8 panics; single latest-wins decode worker in `camellia_bg`; `PopupReady` double-open guards in 4 applets; `visible_bounds` fallback in `camellia_panel` `SessionRefused`; finite/clamped scroll deltas in `camellia_audio_applet`) | 0c7ee8bf |
 | OSS4 | Pre-OSS Pass 4 open-source hygiene & documentation consistency: verified 0 personal/local paths and 0 secrets/credentials across tracked files; verified `LICENSE`, `NOTICE`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`; updated `LICENSE`/`NOTICE` wallpaper names (`camellia-strips-d/-l`); synchronized keyboard shortcuts (`Mod+Left/Right/Up/Down`, `Mod+Shift+F`, `Mod+1..9`), app names, dock/settings/about docs across root and crate READMEs; added `camellia_about/README.md`; marked experimental/probe crates (`web_view_app`, `shell_probe`, `u0_volume_probe`, `shell_stub`) | the OSS4 commit |
+| DEBT10 | No Camellia package carries the tree's non-production tag. It reached Files, the file chooser, the Text Editor, the catalogue and the boot session (the chooser is a user-layer child) through compio-runtime's `scoped-tls`, the only source. compio-runtime's fork keeps the current runtime in a std `thread_local!` holding a clone of its `Rc` handle (no `unsafe`, same behaviour; upstream 0.12 still uses scoped-tls), the dependency and its visibility entry are gone, and `//src/camellia:camellia` has `assert_no_deps` on `//build/validate:non_production_tag` (checked: a tagged dependency fails gen, naming the path). Four `camellia_polling_tests` cases on the slot, passing before and after (restore on a panic has no case: Fuchsia builds Rust with `-Cpanic=abort`). Design and close-out: `debt10_compio_scoped_tls.md` | the DEBT10 commit |
+| DEBT16 | The Files app (and the file chooser, on cosmic-files' compio operations) crashed now and then in a file operation: `compio-runtime` `poll_with` panicked on `WouldBlock` (seen once in `files_trash`, at Restore from trash). On Fuchsia compio's driver is the `poll` driver over `polling`'s poll(2) backend, and every file operation is a `Blocking` op on another thread whose completion calls `Poller::notify()`, which sets the `notified` flag before it writes the pipe byte; a `wait` in between read the empty pipe (`EAGAIN`). The wake-up was delivered (the flag) and the late byte is one spurious wake-up, so compio-driver's `Driver::poll` (`forks/compio-driver-0.11.4/src/sys/poll/mod.rs`) now takes `WouldBlock` from the poller's `wait` as a wake-up with no events; every other error still propagates (narrower than catching it in `poll_with`, which would hide a real error from `operate` or `renew`; `polling` itself is vendored and shared). Linux uses epoll, so the host cannot reproduce it. Acceptance: `files_trash`, `files_trash_empty`, `files_drag` and `drag_file_to_editor` 20 times in a loop (80/80, no crash in the device log), then a full `run_all` (GREEN, 111 scenarios). Raise upstream with polling and compio; on an update of either, check whether the fork change is still needed. **Superseded by DEBT19:** the race was in polling's notify pipe, which the Zircon-port backend does not have; the compio-driver hunk is reverted, and the same loop passed again (80/80, 2026-12-20) | the DEBT16 commit |
+| DEBT17 | Accepted, not fixed (2026-12-21): the panel and its applets stay live under a fullscreen window, on purpose. The cost is measured and small (M1 step 6: the monitor applet's two kernel calls and one 48 x 36 redraw a second, the clock's redraw a second; the WM composites nothing new while they are covered), and a live panel suits a possible future reveal of the panel over a fullscreen app, which parked applets would show stale while each woke and presented. "Nothing runs while it cannot be seen" still holds for apps (minimized windows and other workspaces are parked). The condition: an applet stays cheap while idle (samples at most about once a second, no work when nothing changes), which `apps_idle_cpu` holds the shell fleet to (2% each). Revisit if H0's idle-power measurement on the NUC shows the panel costing real power, if an applet that does heavy work arrives (network polling, animation), or if the panel reveal is built and wants a lighter signal than parking (a covered hint an expensive applet can pause on) | -- |
+| DEBT18 | The app host's `AppRemover` account checks are tested. `camellia_app_host_tests`' realm already had a user layer (U4) but no `SessionObserver`, so every call with a layer answered `WRONG_ACCOUNT` and a refusal test could not fail. A fake observer reports one account; the case `app_remover_refuses_another_account_and_nobody_logged_in` checks `NOT_LOGGED_IN` (no layer) and `WRONG_ACCOUNT` (nothing touched: the app is neither asked to close nor stopped) for `RemoveApp` and `StorageUsage`, with positive controls for the right account (`DECLINED` from the fake WM, `STORAGE_FAILED` with no files service). Sensitivity checked: the fake reporting the other account fails the case. Design and close-out: `debt18_app_host_account_checks.md` | the DEBT18 commit |
+| DEBT19 | The Files app spun a core while idle: polling's Fuchsia backend was poll(2), whose wake-up pipe it registered with `POLLRDNORM`, which fdio does not map, so `ppoll` skipped it and returned 0 at once and compio's `block_on` never slept (also DEBT16's root cause). A Zircon-port backend for polling (`forks/polling-3.11.0/src/fuchsia.rs`, under polling's own licence, written to go upstream): `zx_port_wait` blocks, `notify()` queues a user packet, fds are armed one-shot by `fdio_unsafe_wait_begin` + `zx_object_wait_async` under internal tokens. DEBT16's compio-driver hunk reverted. `camellia_polling_tests` (18 hermetic cases; an idle compio runtime thread measured at 0 ns of CPU per second) and the T3 scenario `files_idle_cpu` (the System Monitor's `ui/apps/<id>/cpu_permille`, the harness's `at_most`). On FEMU every Files thread blocked and the compio thread made no syscall in a 2 s trace. Design and close-out: `debt19_polling_zx_port.md` | the DEBT19 commit |
+| DEBT21 | One idle-CPU check for everything always running: the T3 scenario `apps_idle_cpu` opens the nine apps in the image (the Browser through the launcher, Settings and the Store through the WM) with the packaged shell turned on (the harness's base config runs none), then holds each app, the shell fleet, the privileged apps and the session's services at most 2% of the machine on the System Monitor's Apps page, the WM at most 5%, the machine at most half. The Monitor publishes `ui/components/<name>/cpu_permille` (the Session group, by the name the Processes page shows; the larger of a shared name) and `ui/cpu_permille`. Sensitivity checked (a busy row fails with its value); a host test fails if an app the image ships has no check in the scenario. Chromium's engine and the GPU builds are out of scope; the aged emulator's unattributed load and the timer bursts with many apps open are left to the NUC. Design and close-out: `debt21_idle_cpu_all_apps.md` | the DEBT21 commit |
+| DEBT20 | Files, the file chooser, the Text Editor and cosmic-config saw other apps' changes up to 30 s late: notify had no Fuchsia backend, so its `RecommendedWatcher` was the polling watcher. The notify fork gains `FuchsiaWatcher` (`forks/notify/src/fuchsia.rs`, blessed as `notify-fuchsia-backend.patch`; Fuchsia-only GN deps in `cargo-toml.patch`): one `fuchsia_async` thread holds a `Directory.Watch` per folder (`ADDED`, `REMOVED`, `DELETED`), a watched file is watched through its folder (an atomic save is `Remove` + `Create`), recursive watches follow new folders (cosmic-config and Editor projects watch recursively), watched files are polled every 2 s and watched folders' entries every 30 s for writes in place, and a folder that refuses `Watch` is polled whole. The files service's `DocumentDir` serves `Watch` for its one name, forwarded from the real folder's. `camellia_fs_watch_tests` (17 cases, memfs, `/pkg` and a directory that refuses `Watch`; an idle folder watch about 40 µs of CPU a second) and two `DocumentDir` unit tests; T3 `files_external_change` and `edit_external_change` (listed or reloaded within 2 s). Design and close-out: `debt20_native_folder_watching.md` | the DEBT20 commit |
+| DEBT22 | Whether tokio's I/O driver works on Fuchsia, measured for future ports (Camellia's own networking stays on `fuchsia_async`; a native weather client the same way). It could not start: libc gave Fuchsia Linux's `EFD_CLOEXEC`, so mio's eventfd waker failed `EINVAL` (rust-lang/libc `e43b467f8e` backported, `libc-efd-cloexec.patch`, drop at 0.2.192). Then the reactor works: wakes in about 0.1-0.2 ms, timers on time, idle 30-90 us of CPU a second with sockets of every kind waiting. Four paths do not, each pinned by a `known_defect_*` case: mio's `TcpListener::bind` / `TcpStream::connect` / `UdpSocket::bind` make blocking sockets (upstream declined the fix, tokio-rs/mio#2042; use `TcpSocket` or socket2 + `from_std`, as hyper-util does), `UnixStream::pair` fails `EPROTOTYPE`, std's `set_nonblocking` fails `ENOTTY`, and a half-closed stream loses its reads (zxio reports a local write shutdown as `POLLHUP`). `camellia_tokio_net_tests` (15 cases, a hermetic netstack3). No opt-in knob. Design and close-out: `debt22_tokio_io_driver.md` | the DEBT22 commit |

@@ -1,0 +1,72 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+
+# M1: the System Monitor's model (documentation/m1_system_monitor.md §4-§5).
+# Pure: what each platform source returned in, what a page shows out. The
+# app (camellia_monitor_app) does the FIDL and the sampling; the panel's
+# monitor applet (M1 step 6) shares the CPU and memory halves.
+rustc_library("camellia_monitor") {
+  edition = "2024"
+  with_unit_tests = true
+  sources = [
+    "src/apps.rs",
+    "src/classify.rs",
+    "src/cpu.rs",
+    "src/disk.rs",
+    "src/graphics.rs",
+    "src/health.rs",
+    "src/lib.rs",
+    "src/memory.rs",
+    "src/network.rs",
+    "src/pressure.rs",
+    "src/property.rs",
+    "src/rate.rs",
+    "src/ring.rs",
+    "src/selectors.rs",
+    "src/snapshot.rs",
+  ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_monitor.ftl",
+    "i18n/el/camellia_monitor.ftl",
+    "i18n/en/camellia_monitor.ftl",
+    "i18n/es/camellia_monitor.ftl",
+    "i18n/fr/camellia_monitor.ftl",
+    "i18n/it/camellia_monitor.ftl",
+    "i18n/nl/camellia_monitor.ftl",
+    "i18n/pl/camellia_monitor.ftl",
+    "i18n/pt/camellia_monitor.ftl",
+    "i18n/ro/camellia_monitor.ftl",
+    "i18n/sv/camellia_monitor.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_monitor",
+  ]
+  deps = [
+    "//sdk/fidl/fuchsia.kernel:fuchsia.kernel_rust",
+    "//sdk/fidl/fuchsia.memory.attribution.plugin:fuchsia.memory.attribution.plugin_rust",
+    "//sdk/fidl/fuchsia.memorypressure:fuchsia.memorypressure_rust",
+    "//src/camellia/camellia_l10n",
+    "//src/camellia/camellia_session_client",
+    "//src/lib/diagnostics/hierarchy/rust",
+    "//src/lib/diagnostics/selectors",
+    "//src/lib/fidl/rust/fidl",
+    "//src/performance/memory/attribution/processing",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:zstd",
+    "//third_party/zstd",
+
+    # The C library the zstd crate binds (memory_monitor2 links it the same
+    # way).
+  ]
+}
+
+fuchsia_unittest_package("camellia_monitor_tests") {
+  deps = [ ":camellia_monitor_test" ]
+}

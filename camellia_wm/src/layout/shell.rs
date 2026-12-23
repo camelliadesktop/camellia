@@ -38,7 +38,7 @@ pub enum Anchor {
     /// reserves no strut whatever its `exclusive_zone` says (a surface that
     /// covers the display cannot reserve an edge, and one that tried would
     /// push every window off screen), and it is no pointer target
-    /// (`crate::shell::shell_hit_windows`).
+    /// (`crate::shell::shell_hit_window`).
     Fill,
     /// E4: centred in the **work area**, at the size the client reported
     /// (`SetShellSize`); parked until it does. Reserves nothing, owns no
@@ -894,15 +894,99 @@ pub fn attach_order<T: Clone>(shell: &[(Layer, T)], windows: &[(T, bool)]) -> Ve
     out
 }
 
+/// The complete bottom-to-top order of everything the window manager
+/// draws: [`attach_order`], each popup chain spliced in just above its
+/// parent ([`super::popup::interleave`]), and the `raised` popups lifted out
+/// of their parent's place to just under the `overlay` band.
+///
+/// The window manager's stacking pass (`viewport.rs::restack`) attaches
+/// this order and keeps it, and the pointer hit list reads the same kept
+/// order front to back, so what takes a press is always what is on screen
+/// there. (The hit list used to be its own list, "popups, then `top` and
+/// `overlay`, then windows", which did not know the fullscreen rule: a
+/// fullscreen browser covered the panel on screen while the panel, hidden
+/// under it, took every press in its strip.)
+///
+/// `raised` is how a notification shows over a fullscreen window: a toast is
+/// a sticky popup of the panel's notifications applet, so in its parent's
+/// place it is in the `top` band, which a fullscreen window covers. Lifted,
+/// it is over every window, fullscreen or not, and still under the launcher
+/// and the on-screen display. A raised popup keeps its own chain above it,
+/// and is dropped like any popup when its parent is not drawn.
+///
+/// `shell` and `windows` are as [`attach_order`] takes them (windows
+/// bottom-to-top, each with its fullscreen flag); `popup_chains` is
+/// (popup, parent) in creation order.
+pub fn stack_order<T: Clone + Eq + std::hash::Hash>(
+    shell: &[(Layer, T)],
+    windows: &[(T, bool)],
+    popup_chains: &[(T, T)],
+    raised: &[T],
+) -> Vec<T> {
+    let base = attach_order(shell, windows);
+    // `attach_order` ends with the whole `overlay` band.
+    let overlay = shell.iter().filter(|(l, _)| *l == Layer::Overlay).count();
+    let split = base.len() - overlay;
+    // Only a raised popup whose parent is drawn is lifted; one whose parent
+    // is a popup (raised or not) stays in that chain, which moves with it.
+    let lifted: Vec<&T> = popup_chains
+        .iter()
+        .filter(|(child, parent)| raised.contains(child) && base.contains(parent))
+        .map(|(child, _)| child)
+        .collect();
+    let mut roots = base[..split].to_vec();
+    roots.extend(lifted.iter().map(|t| (*t).clone()));
+    roots.extend(base[split..].iter().cloned());
+    let rest: Vec<(T, T)> =
+        popup_chains.iter().filter(|(child, _)| !lifted.contains(&child)).cloned().collect();
+    super::popup::interleave(&roots, &rest)
+}
+
 /// When to relaunch a crashed surface (§7.5): the shared policy, with no
 /// limit -- a shell surface is always relaunched.
 pub use camellia_relaunch::RelaunchPolicy;
+
+/// How much longer to launch nothing, `gone_for_ms` after the accounts daemon
+/// went away (`None`: it has not).
+///
+/// The daemon goes first when the session ends, and its going is what makes
+/// the window manager want to launch: settings fall back to the machine's, and
+/// surfaces the framework is stopping look crashed. A child created then is
+/// not in the framework's shutdown plan; its first connection to the window
+/// manager waits for a start queued behind the stop, which waits for the
+/// child (h7_wm_restart.md §9). A daemon that only crashed delays a
+/// relaunch by this long and no more.
+pub fn launch_hold(gone_for_ms: Option<u64>) -> Option<u64> {
+    const HOLD_MS: u64 = 10_000;
+    HOLD_MS.checked_sub(gone_for_ms?).filter(|&left| left > 0)
+}
 
 // --- tests -------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_is_launched_for_a_while_after_the_accounts_daemon_goes() {
+        assert_eq!(launch_hold(None), None, "it is there, or never was");
+        assert_eq!(launch_hold(Some(0)), Some(10_000));
+        assert_eq!(launch_hold(Some(9_999)), Some(1));
+        assert_eq!(launch_hold(Some(10_000)), None, "only a crash: launch again");
+        assert_eq!(launch_hold(Some(60_000)), None);
+    }
+
+    /// The pointer's view of [`stack_order`]: front first.
+    fn hit_order<T: Clone + Eq + std::hash::Hash>(
+        shell: &[(Layer, T)],
+        windows: &[(T, bool)],
+        chains: &[(T, T)],
+        raised: &[T],
+    ) -> Vec<T> {
+        let mut order = stack_order(shell, windows, chains, raised);
+        order.reverse();
+        order
+    }
 
     fn display() -> Rect {
         Rect { x: 0, y: 0, w: 1920, h: 1080 }
@@ -1437,6 +1521,102 @@ mod tests {
             attach_order(&shell, &windows),
             vec!["wallpaper", "app_a", "app_b", "panel", "notification"]
         );
+    }
+
+    /// **The hit-test twin of the E1 QA bug.** A fullscreen browser covers
+    /// the panel on screen, so a press in the panel's strip is the
+    /// browser's (its address bar), never the hidden panel's. The overlay
+    /// band and its popups stay in front; the panel's own popups go under
+    /// the fullscreen window with the panel, as they are drawn.
+    #[test]
+    fn a_fullscreen_window_takes_presses_over_the_top_band() {
+        let shell = vec![
+            (Layer::Background, "wallpaper"),
+            (Layer::Bottom, "dock"),
+            (Layer::Top, "panel"),
+            (Layer::Overlay, "launcher"),
+        ];
+        let windows = vec![("app_a", false), ("browser", true)];
+        let chains = vec![("panel_menu", "panel"), ("launcher_menu", "launcher")];
+        assert_eq!(
+            hit_order(&shell, &windows, &chains, &[]),
+            vec![
+                "launcher_menu",
+                "launcher",
+                "browser",
+                "panel_menu",
+                "panel",
+                "app_a",
+                "dock",
+                "wallpaper"
+            ]
+        );
+    }
+
+    /// With no fullscreen window the order is the one the hit list has
+    /// always had: popups over their parents, `overlay` and `top` over the
+    /// windows, `bottom` under them, a submenu before its menu, and the
+    /// window raised last before the one below it.
+    #[test]
+    fn hit_order_without_fullscreen_is_the_band_order_reversed() {
+        let shell = vec![(Layer::Bottom, "dock"), (Layer::Top, "panel")];
+        let windows = vec![("below", false), ("raised", false)];
+        let chains = vec![("menu", "below"), ("submenu", "menu"), ("ghost", "elsewhere")];
+        assert_eq!(
+            hit_order(&shell, &windows, &chains, &[]),
+            vec!["panel", "raised", "submenu", "menu", "below", "dock"],
+            "a popup whose parent is not drawn is not hit either"
+        );
+    }
+
+    /// A toast (a sticky popup of the panel) is raised over a fullscreen
+    /// window, for the screen and the pointer alike, and stays under the
+    /// `overlay` band; the panel's ordinary menu stays with the panel. A
+    /// raised popup's own child comes with it, and one whose parent is not
+    /// drawn is dropped.
+    #[test]
+    fn a_raised_toast_is_over_a_fullscreen_window_and_under_the_overlay() {
+        let shell = vec![
+            (Layer::Background, "wallpaper"),
+            (Layer::Top, "panel"),
+            (Layer::Overlay, "launcher"),
+        ];
+        let windows = vec![("app_a", false), ("browser", true)];
+        let chains = vec![
+            ("toast", "panel"),
+            ("panel_menu", "panel"),
+            ("toast_child", "toast"),
+            ("orphan", "gone"),
+        ];
+        let raised = ["toast", "orphan"];
+        assert_eq!(
+            stack_order(&shell, &windows, &chains, &raised),
+            vec![
+                "wallpaper",
+                "app_a",
+                "panel",
+                "panel_menu",
+                "browser",
+                "toast",
+                "toast_child",
+                "launcher"
+            ]
+        );
+        let hits = hit_order(&shell, &windows, &chains, &raised);
+        assert_eq!(&hits[..4], &["launcher", "toast_child", "toast", "browser"]);
+
+        // A raised popup whose parent is a popup stays in its chain, never
+        // dropped.
+        let nested = vec![("toast", "panel"), ("toast_child", "toast")];
+        assert_eq!(
+            stack_order(&shell, &windows, &nested, &["toast", "toast_child"]),
+            vec!["wallpaper", "app_a", "panel", "browser", "toast", "toast_child", "launcher"]
+        );
+
+        // With nothing raised, the toast is with the panel, under the window.
+        let flat = stack_order(&shell, &windows, &chains, &[]);
+        let at = |x: &str| flat.iter().position(|o| *o == x).unwrap();
+        assert!(at("toast") < at("browser"));
     }
 
     /// **The E1 QA bug.** A fullscreen window must cover the panel — a video

@@ -7,6 +7,7 @@ Host-side tools, each with its tests beside it (run by `run_all.py`'s
 |---|---|
 | `gen_render_variants.py` | Generates `render/BUILD.gn`, the GPU builds of the app stack, from `//third_party/rust_crates/BUILD.gn`. Re-run after every `fx update-rustc-third-party`; `--check` exits 1 if it is stale. See [render/README.md](../render/README.md). |
 | `format.py` | Formats Camellia's own sources in Fuchsia's style, with the tree's formatters ([STYLE.md](../STYLE.md)); `--check` is part of `run_all.py`'s host stage. Never touches the forks, vendored code or generated files. |
+| `check_catalogues.py` | Checks Camellia's translation catalogues (syntax, ids and arguments against English, `BUILD.gn` lists) and reports coverage ([camellia_l10n](../camellia_l10n/README.md)). |
 | `mklive.py` | Builds a bootable **live USB** image of Camellia for the Intel NUC: the whole system in RAM, the internal disk untouched. `--assemble` rebuilds and writes a stick or a raw image. See [documentation/h0b_live_usb.md](../documentation/h0b_live_usb.md). |
 
 ```bash

@@ -431,7 +431,12 @@ impl<'a> FontFallbackIter<'a> {
             while self.script_i.1 < script_families.len() {
                 let script_family = script_families[self.script_i.1];
                 self.script_i.1 += 1;
-                for m_key in font_match_keys_iter(false) {
+                // Camellia N5: the script's own family at its nearest weight.
+                // The keys are sorted by weight difference, so that is the
+                // first match. Upstream wants the exact weight, and a family
+                // without it (IBM Plex Sans JP has no SemiBold) lost to any
+                // font that has it, a serif one included.
+                for m_key in self.font_match_keys {
                     if self.face_contains_family(m_key.id, script_family) {
                         if let Some(font) = self.font_system.get_font(m_key.id, self.ideal_weight) {
                             return Some(font);

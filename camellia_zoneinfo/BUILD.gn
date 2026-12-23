@@ -1,0 +1,25 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//src/lib/intl/tz/zoneinfo_resource.gni")
+
+# N1: the platform's prebuilt TZif time-zone files, for the local time of
+# ported apps (documentation/g8_n0_intl_design.md §6.3). A session child of
+# our own because the platform's zoneinfo-provider exposes a folder its
+# package does not have, and F33's `include_zoneinfo_files` does not build.
+zoneinfo_resource("zoneinfo") {
+}
+
+fuchsia_component("component") {
+  component_name = "camellia_zoneinfo"
+  manifest = "meta/camellia_zoneinfo.cml"
+}
+
+fuchsia_package("camellia_zoneinfo") {
+  deps = [
+    ":component",
+    ":zoneinfo",
+  ]
+}

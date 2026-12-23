@@ -4,8 +4,9 @@
 //
 // P1a step 2: the test root plays camellia_session. `#element_manager` and
 // `#camellia_app_host` are the real ones, routed as the session routes them;
-// `#fakes` stands in for camellia_settings (the library) and the WM
-// (AppActivator, which records what it was asked to bring forward).
+// `#fakes` stands in for camellia_settings (the library), the WM
+// (AppActivator, which records what it was asked to bring forward) and,
+// DEBT18, the accounts daemon (SessionObserver: one account logged in).
 {
     include: [
         "//src/sys/test_runners/rust/default.shard.cml",
@@ -34,6 +35,11 @@
     use: [
         {
             protocol: [
+                // M1: Quit and Force Quit.
+                "camellia.apps.AppControl",
+
+                // DEBT18: the store's uninstall and storage figures.
+                "camellia.apps.AppRemover",
                 "camellia.apps.Launcher",
 
                 // U4: forwarded to the user layer's element_manager.
@@ -66,6 +72,8 @@
         },
         {
             protocol: [
+                // DEBT18: the account the app host's AppRemover checks.
+                "camellia.accounts.SessionObserver",
                 "camellia.settings.Library",
                 "camellia.window.AppActivator",
             ],

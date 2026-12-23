@@ -92,6 +92,7 @@ rustc_binary("fakes_bin") {
     "//sdk/fidl/fuchsia.io:fuchsia.io_rust",
     "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
     "//sdk/rust/zx",
+    "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
     "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
     "//src/camellia/fidl/camellia.window:camellia.window_rust",
     "//src/lib/fuchsia",

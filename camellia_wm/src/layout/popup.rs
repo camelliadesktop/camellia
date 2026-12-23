@@ -390,6 +390,16 @@ impl PopupTree {
         self.entries.iter().filter(|e| !e.sticky).map(|e| e.id.clone()).collect()
     }
 
+    /// Every sticky popup whose parent passes `parent_ok`, in creation
+    /// order: the toasts `shell::stack_order` raises, given the panel.
+    pub fn sticky_children(&self, parent_ok: impl Fn(&TileId) -> bool) -> Vec<TileId> {
+        self.entries
+            .iter()
+            .filter(|e| e.sticky && parent_ok(&e.parent))
+            .map(|e| e.id.clone())
+            .collect()
+    }
+
     pub fn remove(&mut self, id: &TileId) {
         self.entries.retain(|e| &e.id != id);
     }
@@ -400,7 +410,6 @@ impl PopupTree {
         }
     }
 
-    #[cfg(test)]
     pub fn rect_of(&self, id: &TileId) -> Option<Rect> {
         self.entries.iter().find(|e| &e.id == id).map(|e| e.rect)
     }
@@ -480,6 +489,7 @@ impl PopupTree {
 
     /// The topmost popup containing `(x, y)`. Later entries win, because a
     /// submenu is created after -- and drawn above -- the menu it hangs from.
+    #[cfg(test)]
     pub fn hit(&self, x: i32, y: i32) -> Option<&TileId> {
         self.entries
             .iter()
@@ -508,9 +518,22 @@ impl PopupTree {
     /// beside it. The reverse is not true: a press inside a toast keeps only
     /// the toast's own path, so a menu beside it closes, which is exactly a
     /// click elsewhere from the menu's point of view.
+    ///
+    /// Arithmetic against the popups alone, so only for the tests: the window
+    /// manager asks [`PopupTree::dismiss_for_hit`] with what its hit list
+    /// resolved, since a window, a raised toast or an `overlay` surface can
+    /// be in front of a popup at the point pressed.
+    #[cfg(test)]
     pub fn dismiss_for_press(&self, x: i32, y: i32) -> Vec<TileId> {
+        self.dismiss_for_hit(self.hit(x, y))
+    }
+
+    /// What a press dismisses, given what it landed on: `hit` is the popup
+    /// the pointer hit list put in front at the press (`None` for anything
+    /// that is not a popup). The rule is [`PopupTree::dismiss_for_press`]'s.
+    pub fn dismiss_for_hit(&self, hit: Option<&TileId>) -> Vec<TileId> {
         let doomed = |e: &Entry| !e.sticky;
-        match self.hit(x, y) {
+        match hit.filter(|h| self.contains(h)) {
             None => self.entries.iter().filter(|e| doomed(e)).map(|e| e.id.clone()).collect(),
             Some(hit) => {
                 let keep = self.path_to(hit);
@@ -646,6 +669,13 @@ mod tests {
         let small = base().bounded_for_installed(1920, 1080);
         assert_eq!((small.width, small.height), (200, 300), "a menu is untouched");
         assert_eq!(small.anchor_rect, base().anchor_rect);
+
+        // So it is never raised over a fullscreen window: the window manager
+        // raises only the panel's sticky popups (`raised_popups`).
+        let mut t = PopupTree::new();
+        t.insert_with(id("applet_menu"), id("shell:camellia_panel"), work(), b.sticky);
+        t.insert_with(id("toast"), id("shell:camellia_panel"), work(), true);
+        assert_eq!(t.sticky_children(|p| p.0 == "shell:camellia_panel"), vec![id("toast")]);
     }
 
     #[test]
@@ -922,6 +952,23 @@ mod tests {
     fn a_press_inside_a_sticky_popup_closes_the_menus_beside_it() {
         let t = tree_with_toast();
         let mut got = t.dismiss_for_press(1600, 100);
+        got.sort();
+        assert_eq!(got, vec![id("m"), id("m2"), id("s")]);
+    }
+
+    /// A press that lands on something in front of a popup -- a fullscreen
+    /// window, a raised toast, the launcher -- is outside every popup, even
+    /// inside a popup's rectangle: the window manager asks with what its hit
+    /// list resolved, not with the point.
+    #[test]
+    fn a_press_on_what_covers_a_popup_dismisses_it() {
+        let t = tree_with_toast();
+        assert_eq!(t.dismiss_for_press(400, 300), vec![id("m2")], "the point is inside s");
+        let mut got = t.dismiss_for_hit(None);
+        got.sort();
+        assert_eq!(got, vec![id("m"), id("m2"), id("s")], "but a window took the press");
+        assert_eq!(t.dismiss_for_hit(Some(&id("s"))), vec![id("m2")]);
+        let mut got = t.dismiss_for_hit(Some(&id("not_a_popup")));
         got.sort();
         assert_eq!(got, vec![id("m"), id("m2"), id("s")]);
     }

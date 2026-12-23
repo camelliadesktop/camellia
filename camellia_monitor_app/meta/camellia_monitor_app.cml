@@ -1,0 +1,73 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+// M1: the System Monitor, launched by the window manager into its `#monitor`
+// collection, the only place AppControl and the platform's statistics are
+// offered (documentation/m1_system_monitor.md §6).
+{
+    include: [
+        "//src/camellia/winit_fuchsia_runtime/meta/intl.shard.cml",
+        "inspect/client.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        runner: "elf",
+        binary: "bin/camellia_monitor_app_bin",
+    },
+    capabilities: [
+        { protocol: "fuchsia.ui.app.ViewProvider" },
+    ],
+    use: [
+        {
+            protocol: [
+                // Quit and Force Quit, by app id (the app host).
+                "camellia.apps.AppControl",
+                "camellia.settings.Theme",
+                "camellia.window.WindowGeometryRegistry",
+                "camellia.window.WindowSelf",
+                "fuchsia.sysmem.Allocator",
+                "fuchsia.sysmem2.Allocator",
+                "fuchsia.tracing.provider.Registry",
+                "fuchsia.ui.composition.Allocator",
+                "fuchsia.ui.composition.Flatland",
+                "fuchsia.ui.input3.Keyboard",
+            ],
+        },
+        {
+            // Everything read-only. Optional, as the window manager offers
+            // it: a build without the platform route (non-eng) shows what is
+            // missing.
+            protocol: [
+                // The logged-in account, for the Disk card's "You".
+                "camellia.accounts.SessionObserver",
+
+                // Each running app's name and icon.
+                "camellia.settings.Library",
+                "fuchsia.diagnostics.ArchiveAccessor",
+                "fuchsia.fonts.experimental.Provider",
+                "fuchsia.fonts.Provider",
+                "fuchsia.kernel.RootJobForInspect",
+                "fuchsia.kernel.Stats",
+                "fuchsia.memory.attribution.plugin.MemoryMonitor",
+                "fuchsia.memorypressure.Provider",
+            ],
+            availability: "optional",
+        },
+        {
+            directory: "icons",
+            rights: [ "r*" ],
+            path: "/icons",
+        },
+    ],
+    expose: [
+        {
+            protocol: "fuchsia.component.Binder",
+            from: "framework",
+        },
+        {
+            protocol: "fuchsia.ui.app.ViewProvider",
+            from: "self",
+        },
+    ],
+}

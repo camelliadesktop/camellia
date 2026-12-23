@@ -67,7 +67,9 @@ pub fn start(tag: &'static str) {
                                 continue;
                             }
                         };
-                        let (library, warnings) = crate::parse(&text);
+                        let (mut library, warnings) = crate::parse(&text);
+                        // N3: the names this process shows, in its language.
+                        library.localize(&camellia_l10n::process_languages());
                         for w in warnings {
                             log::warn!("{tag}: library: {w}");
                         }

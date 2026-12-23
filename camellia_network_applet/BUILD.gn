@@ -14,7 +14,27 @@ rustc_binary("camellia_network_applet_bin") {
     "src/main.rs",
     "src/net.rs",
   ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_network_applet.ftl",
+    "i18n/el/camellia_network_applet.ftl",
+    "i18n/en/camellia_network_applet.ftl",
+    "i18n/es/camellia_network_applet.ftl",
+    "i18n/fr/camellia_network_applet.ftl",
+    "i18n/it/camellia_network_applet.ftl",
+    "i18n/nl/camellia_network_applet.ftl",
+    "i18n/pl/camellia_network_applet.ftl",
+    "i18n/pt/camellia_network_applet.ftl",
+    "i18n/ro/camellia_network_applet.ftl",
+    "i18n/sv/camellia_network_applet.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_network_applet",
+  ]
   deps = [
+    "//src/camellia/camellia_l10n",
     "//src/camellia/camellia_network",
     "//src/camellia/winit_fuchsia_runtime",
     "//src/lib/diagnostics/inspect/rust",

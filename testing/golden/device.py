@@ -759,6 +759,29 @@ def session_restart(settle_timeout=90.0):
     ensure_logged_in()
 
 
+def launches_while_ending():
+    """H7 §9: the shell surfaces the window manager launched after the last
+    session began to end (its accounts daemon went first) and before the next
+    window manager started. None is right: a child created then can hang the
+    teardown."""
+    log = _ffx(["log", "--filter", "camellia_wm", "dump"], timeout=60)
+    return ending_launches(log.stdout.splitlines())
+
+
+def ending_launches(lines):
+    """[`launches_while_ending`] over the log's lines."""
+    ends = [i for i, l in enumerate(lines) if "Session.WatchState ended" in l]
+    if not ends:
+        raise DeviceError("the log shows no session ending")
+    launched = []
+    for line in lines[ends[-1] :]:
+        if "CamelliaWM starting" in line:
+            break
+        if "launching shell surface" in line:
+            launched.append(line.strip())
+    return launched
+
+
 def wait_for_tiles(expected, timeout=60.0):
     """Block until the WM reports exactly `expected` windows.
 

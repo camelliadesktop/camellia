@@ -6,6 +6,7 @@
 // element (cosmic_hello_app), so a test exercises the product's client path.
 {
     include: [
+        "//src/camellia/winit_fuchsia_runtime/meta/intl.shard.cml",
         "inspect/client.shard.cml",
         "syslog/client.shard.cml",
     ],

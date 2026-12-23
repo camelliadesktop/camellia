@@ -48,7 +48,17 @@ settings-ctl fonts remove <file name>
 settings-ctl config set '<ron fragment>'
 settings-ctl config reset
 settings-ctl config show
+settings-ctl intl show                          # G8: the language, hour cycle and time zone
+settings-ctl intl set-languages [<tag>,...]     # e.g. el,en-US; none: the login language
+settings-ctl intl set-hour-cycle auto|h23|h12
+settings-ctl intl set-time-zone <IANA zone>     # admin; e.g. Europe/Athens
+settings-ctl intl set-login-language <tag>      # admin
 ```
+
+The `intl` commands write the `intl` section through `ConfigManager.Set`;
+the settings service validates them and writes setui's
+`fuchsia.settings.Intl` (g8_n0_intl_design.md §4). A language change
+relaunches the shell; apps use it when they next start.
 
 Examples:
 

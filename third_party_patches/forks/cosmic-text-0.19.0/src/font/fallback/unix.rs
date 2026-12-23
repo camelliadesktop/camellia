@@ -54,15 +54,23 @@ const fn forbidden_fallback() -> &'static [&'static str] {
 }
 
 fn han_unification(locale: &str) -> &'static [&'static str] {
-    match locale {
+    // Camellia N5: by subtag, so that a script (zh-Hant, yue-Hant) or a longer
+    // tag (ja-JP) chooses too, not only the five tags upstream matches whole.
+    let mut subtags = locale.split(['-', '_']);
+    let language = subtags.next().unwrap_or_default();
+    let has = |wanted: &str| subtags.clone().any(|s| s.eq_ignore_ascii_case(wanted));
+    match language {
         // Japan
         "ja" => &["Noto Sans CJK JP"],
         // Korea
         "ko" => &["Noto Sans CJK KR"],
-        // Hong Kong
-        "zh-HK" => &["Noto Sans CJK HK"],
-        // Taiwan
-        "zh-TW" => &["Noto Sans CJK TC"],
+        // An explicit script outranks the region
+        "zh" | "yue" if has("Hans") => &["Noto Sans CJK SC"],
+        // Hong Kong and Macau; Cantonese is written as in Hong Kong
+        "zh" if has("HK") || has("MO") => &["Noto Sans CJK HK"],
+        "yue" => &["Noto Sans CJK HK"],
+        // Taiwan, and Traditional Chinese with no region
+        "zh" if has("TW") || has("Hant") => &["Noto Sans CJK TC"],
         // Simplified Chinese is the default (also catches "zh-CN" for China)
         _ => &["Noto Sans CJK SC"],
     }

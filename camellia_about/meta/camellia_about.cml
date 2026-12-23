@@ -5,6 +5,7 @@
 // About Camellia: launched by the window manager into its `#about` collection.
 {
     include: [
+        "//src/camellia/winit_fuchsia_runtime/meta/intl.shard.cml",
         "inspect/client.shard.cml",
         "syslog/client.shard.cml",
     ],

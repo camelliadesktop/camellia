@@ -137,6 +137,9 @@ template("winit_fuchsia_runtime_library") {
       # Shared fuchsia.fonts.Provider client (ROADMAP_WM K2) plus the
       # iced/libcosmic global font system it feeds.
       "//src/camellia/camellia_fonts",
+
+      # N1: LANGUAGE, LC_*, TZ and TZDIR, set before `main`.
+      "//src/camellia/camellia_posix_locale",
       "//third_party/rust_crates:cosmic-theme",
       "//third_party/rust_crates:iced_graphics",
       "//third_party/rust_crates:ron",
@@ -169,7 +172,10 @@ template("winit_fuchsia_runtime_library") {
     ]
 
     if (invoker.render_backend == "cpu") {
-      test_deps = [ "//src/lib/fuchsia" ]
+      test_deps = [
+        "//src/lib/diagnostics/testing/diagnostics-assertions/rust",
+        "//src/lib/fuchsia",
+      ]
     }
     if (invoker.render_backend != "cpu") {
       features += [ "gpu" ]

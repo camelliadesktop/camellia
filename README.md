@@ -16,14 +16,15 @@ Camellia is a desktop shell for [Fuchsia](https://fuchsia.dev): a
 floating-first window manager and compositor, and a COSMIC-style desktop
 around it, written in Rust.
 
-It gives Fuchsia a complete single-display desktop: windows that float or
-tile, with full chrome and animation; a panel with applets, a dock, a
-launcher and notifications; Settings; encrypted per-user accounts with a
-login screen and lock; a Files app, a system file chooser and a Text Editor;
-an app Store with automatic updates and per-app permissions; and a curated
-font collection. Apps are [libcosmic](https://github.com/pop-os/libcosmic)
-applications, so COSMIC apps port with little change (Files is cosmic-files,
-the Text Editor is cosmic-edit).
+It gives Fuchsia a complete single-display desktop: windows that float or tile,
+with full chrome and animation; a panel with applets, a dock, a launcher and
+notifications; Settings; encrypted per-user accounts with a login screen and
+lock; a Files app, a system file chooser and a Text Editor; an app Store with
+automatic updates and per-app permissions; a System Monitor; a curated font
+collection; and a desktop that speaks the user's language. Apps are
+[libcosmic](https://github.com/pop-os/libcosmic) applications, so COSMIC apps
+port with little change (Files is cosmic-files, the Text Editor is
+cosmic-edit).
 
 Camellia builds **inside a Fuchsia source checkout**, at `//src/camellia`,
 with Fuchsia's own tools (`fx`, `gn`, `ninja`). It is not a Cargo project.
@@ -62,14 +63,15 @@ Camellia runs as a complete desktop on the Fuchsia emulator (FEMU).
 | Area | State |
 |---|---|
 | Window manager | Floating-first with opt-in tiling; maximize, snap, fullscreen and minimize; workspaces; popups and modal dialogs; drag-and-drop across apps; HiDPI scaling; keyboard layouts; restarted by a supervisor without losing apps |
-| Shell | Panel with clock, volume, network, power, notifications and workspace applets; dock; launcher; notifications; on-screen volume display; wallpapers |
+| Shell | Panel with clock, volume, network, power, notifications, workspace and (optional) system monitor applets; dock; launcher; notifications; on-screen volume display; wallpapers |
 | Accounts | Encrypted per-user Fxfs volumes, setup, login, lock and idle lock, restart and shut down |
-| Apps | Files (cosmic-files), Text Editor (cosmic-edit), system file chooser, Settings, Application Store, Camellia Play (local files & URLs), Demo: Camellia Browser (Chromium's WebEngine; a demonstration, also built to draw pages on the GPU), About Camellia; copy and paste; file associations; Trash and Recents |
+| Apps | Files (cosmic-files), Text Editor (cosmic-edit), system file chooser, Settings, Application Store, Camellia Play (local files & URLs), System Monitor (resources, apps with Quit and Force Quit, processes), Demo: Camellia Browser (Chromium's WebEngine; a demonstration, also built to draw pages on the GPU), About Camellia; copy and paste; file associations; Trash and Recents |
 | App delivery | One signed package repository for the system and the apps; automatic app and system updates; per-app permissions with consent |
+| Languages | Each account's languages, with the time zone and 24-hour clock, in Settings; dates, times and numbers in the first language's formats; Camellia's own text in English and ten more languages, other libcosmic apps in whatever they ship; fonts for all 85 languages and regional variants offered; right-to-left layout is a preview |
 | Rendering | Apps draw on the CPU or, on a hardware GPU, through wgpu (Vulkan); the shell draws on the CPU; the browser's GPU build hands its pages to Vulkan. The emulator can run on an Intel host's GPU at 60 fps (section 6) |
 | Tests | Unit tests, on-device end-to-end tests, screenshot goldens and scripted scenarios, in one command |
 | Hardware | An appliance image runs Camellia on ordinary x86-64 PCs, Linux underneath and the emulator on the PC's GPU (section 10): a very early alpha, run on one Intel Lunar Lake laptop; native Fuchsia on the NUC is the direction |
-| Not yet | Fuchsia itself on real hardware and 4K performance on the Intel NUC, Wi-Fi, multiple displays, translations, a hosted release image; tabs, history and bookmarks in the browser. |
+| Not yet | Fuchsia itself on real hardware and 4K performance on the Intel NUC, Wi-Fi, multiple displays, typing Chinese, Japanese and Korean, a hosted release image; tabs, history and bookmarks in the browser. |
 
 Open work is tracked in [ROADMAP_WM.md](ROADMAP_WM.md) and
 [ROADMAP_LIBCOSMIC.md](ROADMAP_LIBCOSMIC.md); completed work, with a design
@@ -178,12 +180,13 @@ against F33 exactly and apply cleanly in this order:
 cd $FUCHSIA_DIR
 TP=src/camellia/third_party_patches
 for p in cargo-toml cargo-config cargo-gnaw-cfg rust-crates-visibility \
-         workbench mediaplayer intl-timezones session-manager-volumes \
+         workbench mediaplayer session-manager-volumes \
          component-policy-package-cache component-policy-browser \
          chromium-web-engine-visibility pkg-cache-full-resolver \
          element-manager-dynamic-offers intel-display-nuc11 \
          assembly-setui-paths x64-board-no-fake-battery intel-hda-qemu-codec \
-         goldfish-display-vsync bazel-visibility; do
+         goldfish-display-vsync bazel-visibility session-manager-monitor \
+         component-policy-monitor notify-fuchsia-backend libc-efd-cloexec; do
   if patch -p1 -R --dry-run -s -f < $TP/$p.patch > /dev/null 2>&1; then
     echo "already applied: $p"; continue
   fi
@@ -319,6 +322,7 @@ because Right Alt is AltGr and the host keeps `Alt+Tab`.
 | `Mod+1`..`9` / `Mod+Shift+1`..`9` | switch to / move the window to workspace 1–9 |
 | `Mod+Q` / `Mod+R` / `Mod+G` | close / resize mode / grab mode |
 | `Mod+Escape` | lock the screen |
+| `Mod+Shift+Escape` | System Monitor |
 
 The bindings are settings, changeable per account; see
 [camellia_wm/README.md](camellia_wm/README.md).
@@ -388,9 +392,9 @@ It runs four stages:
 | `host` | the test harness's own tests, on the host |
 | `build` | checks the device runs this build (it fails fast otherwise) |
 | `unit` | `fx test //src/camellia`: every crate's unit tests, plus on-device end-to-end tests of the real window manager in a hermetic test UI stack |
-| `golden` | about a hundred scenarios on the live desktop: scripted keys, clicks and drags, waits on what the window manager reports (never on time), and pixel comparisons against stored screenshots |
+| `golden` | about 130 scenarios (the opt-in ones below aside) on the live desktop: scripted keys, clicks and drags, waits on what the window manager reports (never on time), and pixel comparisons against stored screenshots |
 
-A full run takes about half an hour. Choose stages with `--only`:
+A full run takes about 80 minutes. Choose stages with `--only`:
 
 ```bash
 python3 src/camellia/testing/run_all.py --only unit
@@ -641,16 +645,20 @@ src/camellia/
 ├── camellia_app_host/, camellia_apps/           launching, the app library, permissions
 ├── camellia_store/, camellia_store_app/, camellia_catalog/   app delivery and Application Store
 ├── camellia_font_server/, camellia_fonts/, camellia_icons/, camellia_wallpapers/
+├── camellia_l10n/, camellia_app_text/, camellia_layouts/   translations: the machinery, app names, keyboard layout names
+├── camellia_intl/, camellia_posix_locale/, camellia_zoneinfo/   the live language, an app's locale environment, time zones
+├── camellia_monitor/, camellia_monitor_app/     System Monitor
+├── camellia_clipboard/, camellia_supervisor/    clipboard and drag data; restarting the window manager
 ├── camellia_*_ctl/            host-side tools (accounts-ctl, settings-ctl, wm-ctl, store-ctl, ...)
 ├── winit_fuchsia_runtime/     the app runtime for libcosmic
-├── render/                    the CPU / GPU build variants of the app stack
+├── render/, wgpu_fuchsia/     the CPU / GPU build variants of the app stack, and its GPU device
 ├── session/                   the session manifests
 ├── fidl/                      Camellia's protocols (camellia.window, .settings, .accounts, ...)
 ├── camellia_e2e_tests/, testing/   end-to-end tests, goldens, run_all.py
 ├── appliance/                 the appliance image: Debian + the emulator on a USB stick
 ├── tools/                     live-USB builder, the emulator's host GPU layer, code generators
 ├── third_party_patches/       everything Camellia changes outside src/camellia
-├── documentation/             one design document per completed task
+├── documentation/             one design document per task
 ├── iced_fuchsia/, hello_world_app/, cosmic_*_app/   iced 0.14 backend and demo apps
 ├── camellia_browser/          Demo: Camellia Browser, CPU and GPU builds: a toolbar over Chromium's WebEngine
 ├── u0_volume_probe/, shell_probe/, shell_stub/      historical spike probe, dev probe, test fixture

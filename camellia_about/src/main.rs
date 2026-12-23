@@ -4,6 +4,9 @@
 
 //! About Camellia: logo, overview, and live Fuchsia build version / date.
 
+camellia_l10n::catalogue!();
+
+use camellia_l10n::fl;
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::futures::channel::oneshot;
 use cosmic::iced::{Alignment, Length, Size};
@@ -94,7 +97,7 @@ fn read_camellia_build_date() -> String {
         .ok()
         .map(|s| format_build_date(&s))
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "Unavailable".to_string())
+        .unwrap_or_else(|| fl!("unavailable"))
 }
 
 struct AboutApp {
@@ -119,7 +122,7 @@ impl Application for AboutApp {
     }
 
     fn init(mut core: Core, _flags: ()) -> (Self, Task<Message>) {
-        core.set_header_title("About Camellia".to_string());
+        core.set_header_title(fl!("about-camellia"));
         (
             Self {
                 core,
@@ -139,8 +142,8 @@ impl Application for AboutApp {
 
     fn view(&self) -> Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
-        let version = self.build.version.as_deref().unwrap_or("Alpha");
-        let build_date = self.build.build_date.as_deref().unwrap_or("Unavailable");
+        let version = self.build.version.clone().unwrap_or_else(|| fl!("alpha"));
+        let build_date = self.build.build_date.clone().unwrap_or_else(|| fl!("unavailable"));
 
         let hero = column::with_capacity(5)
             .align_x(Alignment::Center)
@@ -148,34 +151,39 @@ impl Application for AboutApp {
             .width(Length::Fill)
             .push(icon::from_name("camellia-logo").size(96))
             .push(text::title2("Camellia"))
-            .push(text::caption("Alpha · Desktop Shell for Fuchsia"))
+            .push(text::caption(fl!("tagline")))
             .push(
-                container(text::body(INTRO).align_x(Alignment::Center))
+                container(text::body(fl!("intro")).align_x(Alignment::Center))
                     .padding([spacing.space_xxs, spacing.space_s]),
             )
             .push(
-                container(text::body(DESKTOP).align_x(Alignment::Center))
+                container(text::body(fl!("desktop")).align_x(Alignment::Center))
                     .padding([0, spacing.space_s]),
             );
 
         let system = settings::section()
-            .title("System")
-            .add(settings::item("Camellia", text::body("Alpha")))
-            .add(settings::item("Camellia build date", text::body(&self.camellia_build_date)))
-            .add(settings::item("Fuchsia version", text::body(version)))
-            .add(settings::item("Fuchsia build date", text::body(build_date)))
-            .add(settings::item("Platform", text::body(self.build.platform_label())));
+            .title(fl!("system"))
+            .add(settings::item("Camellia", text::body(fl!("alpha"))))
+            .add(settings::item(fl!("camellia-build-date"), text::body(&self.camellia_build_date)))
+            .add(settings::item(fl!("fuchsia-version"), text::body(version)))
+            .add(settings::item(fl!("fuchsia-build-date"), text::body(build_date)))
+            .add(settings::item(fl!("platform"), text::body(self.build.platform_label())));
 
         let project = settings::section()
-            .title("Project")
-            .add(settings::item("Website", text::body("camelliadesktop.org")))
-            .add(settings::item("Licence", text::body("BSD-style & open-source licences")));
+            .title(fl!("project"))
+            .add(settings::item(fl!("website"), text::body("camelliadesktop.org")))
+            .add(settings::item(fl!("licence"), text::body(fl!("licence-value"))));
 
         // G4b: the credits live in NOTICE, which lists every open-source
         // project Camellia relies on and its licence.
-        let open_source = settings::section()
-            .title("Open source")
-            .add(container(text::body(THANKS)).padding([spacing.space_xxs, spacing.space_xxs]));
+        let open_source = settings::section().title(fl!("open-source")).add(
+            container(text::body(format!(
+                "{}\n\n{}",
+                fl!("credits", link = NOTICE),
+                fl!("thanks")
+            )))
+            .padding([spacing.space_xxs, spacing.space_xxs]),
+        );
 
         let body = column::with_capacity(4)
             .spacing(spacing.space_m)
@@ -190,21 +198,8 @@ impl Application for AboutApp {
     }
 }
 
-/// The introduction, from the README's opening.
-const INTRO: &str = "Camellia is a desktop shell for Fuchsia: a floating-first window manager \
-                     and compositor, and a COSMIC-style desktop around it, written in Rust.";
-
-const DESKTOP: &str = "Windows that float or tile, a panel with applets, a dock, a launcher \
-                       and notifications, Settings, encrypted per-user accounts, Files, a Text \
-                       Editor and an app Store. Apps are libcosmic applications, so COSMIC apps \
-                       port with little change.";
-
-/// G4b: the thank-you, and where the credits are.
-const THANKS: &str = "Camellia relies on many open-source projects. Their licences and \
-                      credits are listed in the NOTICE file: \
-                      github.com/camelliadesktop/camellia/blob/main/NOTICE\n\n\
-                      Thank you to every contributor, and to all the open-source projects that \
-                      make Camellia a reality.";
+/// G4b: where the credits are.
+const NOTICE: &str = "github.com/camelliadesktop/camellia/blob/main/NOTICE";
 
 #[fuchsia::main(logging_tags = ["camellia", "camellia_about"])]
 async fn main() -> anyhow::Result<()> {

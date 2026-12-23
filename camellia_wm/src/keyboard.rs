@@ -598,6 +598,11 @@ impl CamelliaWm {
             }
             Action::GrabMode => self.arm_grab_mode(),
             Action::Lock => crate::curtain::request_lock("the lock key"),
+            Action::Monitor => {
+                let _ = self.internal_sender.unbounded_send(
+                    crate::messages::MessageInternal::WindowOpenMonitor { responder: None },
+                );
+            }
             Action::CycleLayout => self.cycle_layout(),
             Action::Maximize => self.action_maximize()?,
             Action::Fullscreen => self.action_fullscreen()?,
@@ -666,6 +671,9 @@ pub enum Action {
     GrabMode,
     /// U5: lock the session (`Mod+Escape`).
     Lock,
+    /// M1: open or raise the System Monitor (`Mod+Shift+Escape`). In the
+    /// hotkey table, so it works while the focused app is frozen.
+    Monitor,
     /// Toggle Maximized ↔ Normal (Mod+Up).
     Maximize,
     /// Toggle Fullscreen ↔ Normal (Mod+F).
@@ -716,6 +724,7 @@ impl Action {
             "resize_mode" => Some(Self::ResizeMode),
             "grab_mode" => Some(Self::GrabMode),
             "lock" => Some(Self::Lock),
+            "monitor" => Some(Self::Monitor),
             "cycle_layout" => Some(Self::CycleLayout),
             "maximize" => Some(Self::Maximize),
             "fullscreen" => Some(Self::Fullscreen),

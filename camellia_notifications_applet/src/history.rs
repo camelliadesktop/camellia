@@ -32,17 +32,11 @@ pub fn one_line(body: &str, max_chars: usize) -> String {
     format!("{}\u{2026}", cut.trim_end())
 }
 
-/// "just now", "4 min ago", "2 h ago", "3 d ago". Coarse on purpose: the
-/// popup is not re-rendered on a timer, so a finer unit would be wrong more
-/// often than it was right.
-pub fn relative(now_ns: i64, then_ns: i64) -> String {
-    let secs = (now_ns - then_ns).max(0) / 1_000_000_000;
-    match secs {
-        0..=59 => "just now".to_string(),
-        60..=3599 => format!("{} min ago", secs / 60),
-        3600..=86_399 => format!("{} h ago", secs / 3600),
-        _ => format!("{} d ago", secs / 86_400),
-    }
+/// The wall-clock time of `then_ns`, `now_ns` being now on the same uptime
+/// clock (the store's, which no clock change moves).
+pub fn wall_time(now_ns: i64, then_ns: i64) -> jiff::Timestamp {
+    let ago = std::time::Duration::from_nanos(now_ns.saturating_sub(then_ns).max(0) as u64);
+    jiff::Timestamp::now().saturating_sub(ago).unwrap_or(jiff::Timestamp::MIN)
 }
 
 /// The bell's badge text, or none.
@@ -58,17 +52,15 @@ pub fn badge(unread: u32) -> Option<String> {
 mod tests {
     use super::*;
 
-    const S: i64 = 1_000_000_000;
-
     #[test]
-    fn relative_times_are_coarse_and_never_negative() {
-        assert_eq!(relative(100 * S, 100 * S), "just now");
-        assert_eq!(relative(100 * S, 41 * S), "just now");
-        assert_eq!(relative(100 * S, 40 * S), "1 min ago");
-        assert_eq!(relative(3700 * S, 0), "1 h ago");
-        assert_eq!(relative(3 * 86_400 * S + 5 * S, 0), "3 d ago");
-        // A clock that reads earlier than the entry (never, but cheap).
-        assert_eq!(relative(0, 100 * S), "just now");
+    fn a_wall_time_is_as_long_ago_as_the_uptime_says() {
+        const S: i64 = 1_000_000_000;
+        let ago = |now, then| {
+            let t = jiff::Timestamp::now().duration_since(wall_time(now, then));
+            t.as_secs_f64().round()
+        };
+        assert_eq!(ago(3700 * S, 100 * S), 3600.0);
+        assert_eq!(ago(0, 100 * S).abs(), 0.0, "never in the future");
     }
 
     #[test]

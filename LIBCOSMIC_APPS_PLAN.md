@@ -30,6 +30,8 @@ to everything else over FIDL (SHELL_ARCHITECTURE.md §8).
    output checked in under `compat/` or an empty `[gn.package]` section.
 5. **Package.** A Camellia `main` (or the fork's own, under `cfg`) starts
    `winit_fuchsia_runtime` first; the manifest includes
+   `intl.shard.cml` (the language and time zone, N1: its `i18n/` then works
+   as on Linux),
    `user_files.shard.cml` (its folders and the file chooser) and, if it opens
    documents, `document_handler.shard.cml` with `Application::dbus_activation`
    handled; `/data` and `XDG_*` for its config; an `apps.ron` entry with

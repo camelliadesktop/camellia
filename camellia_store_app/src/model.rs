@@ -117,7 +117,11 @@ pub fn permission_lines(permissions: &[camellia_apps::metadata::Permission]) -> 
         .iter()
         .filter_map(|p| {
             let known = camellia_apps::permissions::get(&p.name)?;
-            Some(format!("{}: {}", known.title, p.reason))
+            Some(format!(
+                "{}: {}",
+                camellia_app_text::permission_title(known.name, known.title),
+                p.reason
+            ))
         })
         .collect()
 }

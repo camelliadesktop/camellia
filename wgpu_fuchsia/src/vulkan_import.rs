@@ -50,6 +50,10 @@ pub struct Image {
     pub texture: wgpu::Texture,
     pub view: wgpu::TextureView,
     pub raw: vk::Image,
+    /// M1: the bytes of the collection's buffer this image is bound to
+    /// (`vkGetImageMemoryRequirements`, the size imported), for the
+    /// runtime's per-window `buffer_bytes`.
+    pub bytes: u64,
 }
 
 /// The collection and its images. Dropping it frees them, once wgpu is done.
@@ -278,7 +282,7 @@ impl ImportedCollection {
             )
         };
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        Ok(Image { texture, view, raw: image })
+        Ok(Image { texture, view, raw: image, bytes: reqs.size })
     }
 }
 

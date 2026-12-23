@@ -1,0 +1,21 @@
+Name: polling
+Version: 3.11.0
+License: Apache-2.0 OR MIT
+Upstream: https://crates.io/crates/polling
+
+Camellia (DEBT19): a Zircon-port backend for Fuchsia, `src/fuchsia.rs`, chosen
+in `src/lib.rs` ahead of the poll(2) backend. The waiter blocks in
+`zx_port_wait`, `notify()` queues a user packet, and fds are armed one-shot
+with `fdio_unsafe_wait_begin` + `zx_object_wait_async` under internal tokens.
+The poll(2) backend registered its wake-up pipe with `POLLRDNORM` only, which
+fdio's `ppoll` does not map; fdio skipped the fd, and with no other fd `ppoll`
+returned 0 at once without entering the kernel, so compio's runtime thread in
+the Files app spun at 100% of a core while idle.
+
+The new file is under the crate's own licence (Apache-2.0 OR MIT), written to
+be offered upstream unchanged: raw `extern "C"` declarations, no Fuchsia
+bindings crate, the crate's minimum Rust version.
+
+Design: //src/camellia/documentation/debt19_polling_zx_port.md.
+Tests: //src/camellia/camellia_polling_tests.
+Blessed copy: //src/camellia/third_party_patches/forks/polling-3.11.0.

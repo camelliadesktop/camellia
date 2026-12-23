@@ -1,0 +1,19 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+{
+    include: [
+        "//src/sys/test_runners/rust/default.shard.cml",
+        "syslog/client.shard.cml",
+    ],
+    program: {
+        binary: "bin/camellia_posix_locale_test",
+
+        // No `PropertyProvider` in this realm, and variables a manifest
+        // sets, which the constructor must leave alone.
+        environ: [
+            "TZ=Europe/Athens",
+            "TZDIR=/pkg/tzdata/zoneinfo/tzif2",
+        ],
+    },
+}

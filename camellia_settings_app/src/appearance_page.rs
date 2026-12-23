@@ -5,6 +5,7 @@
 //! Settings > Appearance: Light/Dark style, themes, accent colours, interface
 //! geometry, and window shadows.
 
+use camellia_l10n::fl;
 use cosmic::Element;
 use cosmic::iced::{Alignment, Color, Length};
 use cosmic::widget::color_picker::ColorPickerUpdate;
@@ -43,7 +44,7 @@ pub enum ThemeMsg {
 }
 
 /// A visual Light / Dark mode selector card, in the style of macOS & GNOME.
-fn mode_card(label: &'static str, dark: bool, selected: bool) -> Element<'static, Message> {
+fn mode_card(label: String, dark: bool, selected: bool) -> Element<'static, Message> {
     let bg =
         if dark { Color::from_rgb(0.11, 0.11, 0.13) } else { Color::from_rgb(0.93, 0.94, 0.96) };
     let win = if dark { Color::from_rgb(0.18, 0.18, 0.21) } else { Color::from_rgb(1.0, 1.0, 1.0) };
@@ -122,12 +123,12 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let prefer_dark = app.theme.as_ref().map(|t| t.is_dark).unwrap_or(true);
 
     // Style & theme.
-    let mut mode = settings::section().title("Style");
+    let mut mode = settings::section().title(fl!("style"));
     let cards = row::with_capacity(2)
         .spacing(spacing.space_m)
-        .push(mode_card("Light", false, !prefer_dark))
-        .push(mode_card("Dark", true, prefer_dark));
-    mode = mode.add(settings::item::builder("Appearance").control(cards));
+        .push(mode_card(fl!("light"), false, !prefer_dark))
+        .push(mode_card(fl!("dark"), true, prefer_dark));
+    mode = mode.add(settings::item::builder(fl!("appearance")).control(cards));
     for dark in [true, false] {
         let names: Vec<String> =
             app.themes.iter().filter(|(_, d)| *d == dark).map(|(n, _)| n.clone()).collect();
@@ -136,7 +137,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             .as_ref()
             .map(|t| if dark { t.dark_name.clone() } else { t.light_name.clone() });
         let selected = current.and_then(|c| names.iter().position(|n| *n == c));
-        let label = if dark { "Dark theme" } else { "Light theme" };
+        let label = if dark { fl!("dark-theme") } else { fl!("light-theme") };
         let shown: Vec<String> = names.iter().map(|n| crate::labels::theme_label(n)).collect();
         mode = mode.add(settings::item(
             label,
@@ -149,7 +150,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
 
     // Colours & Interface.
     if let Some(b) = &app.builder {
-        let mut colours = settings::section().title("Colours");
+        let mut colours = settings::section().title(fl!("colours"));
         let swatches = theme_edit::accent_swatches(b);
         let current = theme_edit::effective_accent(b);
         let mut swatch_row = row::with_capacity(swatches.len()).spacing(spacing.space_xxs);
@@ -182,7 +183,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                     .class(cosmic::theme::Button::Transparent),
             );
         }
-        colours = colours.add(settings::item::builder("Accent colour").control(swatch_row));
+        colours = colours.add(settings::item::builder(fl!("accent-colour")).control(swatch_row));
         for field in [
             ColorField::Accent,
             ColorField::BgColor,
@@ -196,42 +197,43 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 .align_y(Alignment::Center)
                 .push(picker_button(app, key))
                 .push(
-                    button::standard("Auto").on_press(Message::Theme(ThemeMsg::ColorClear(field))),
+                    button::standard(fl!("auto"))
+                        .on_press(Message::Theme(ThemeMsg::ColorClear(field))),
                 );
             colours = colours.add(settings::item(key.title(), control));
         }
         col = col.push(colours);
 
         // Interface geometry.
-        let mut style = settings::section().title("Interface");
+        let mut style = settings::section().title(fl!("interface"));
         style = style.add(settings::item(
-            "Corner style",
-            dropdown(&theme_edit::ROUNDNESS_LABELS[..], theme_edit::roundness_index(b), |i| {
+            fl!("corner-style"),
+            dropdown(theme_edit::roundness_labels(), theme_edit::roundness_index(b), |i| {
                 Message::Theme(ThemeMsg::Roundness(i))
             }),
         ));
         style = style.add(settings::item(
-            "Density",
-            dropdown(&theme_edit::DENSITY_LABELS[..], theme_edit::density_index(b), |i| {
+            fl!("density"),
+            dropdown(theme_edit::density_labels(), theme_edit::density_index(b), |i| {
                 Message::Theme(ThemeMsg::Density(i))
             }),
         ));
         let (outer, inner) = b.gaps;
         style = style.add(settings::item(
-            "Outer window gap",
+            fl!("outer-gap"),
             spin_button(format!("{outer}px"), outer, 1, 0, 64, |px| {
                 Message::Theme(ThemeMsg::ThemeGap { outer: true, px })
             }),
         ));
         style = style.add(settings::item(
-            "Gap between tiled windows",
+            fl!("inner-gap"),
             spin_button(format!("{inner}px"), inner, 1, 0, 64, |px| {
                 Message::Theme(ThemeMsg::ThemeGap { outer: false, px })
             }),
         ));
         style = style.add(
-            settings::item::builder("Active window outline")
-                .description("Highlight ring around the focused window.")
+            settings::item::builder(fl!("active-outline"))
+                .description(fl!("active-outline-description"))
                 .control(spin_button(
                     format!("{}px", b.active_hint),
                     b.active_hint,
@@ -244,13 +246,13 @@ pub fn view(app: &App) -> Element<'_, Message> {
         let customized = app.theme.as_ref().map(|t| t.customized).unwrap_or(false);
         style =
             style.add(
-                settings::item::builder("Theme overrides")
+                settings::item::builder(fl!("theme-overrides"))
                     .description(if customized {
-                        "You have customized colours or spacing for this mode."
+                        fl!("theme-overridden")
                     } else {
-                        "Using the default theme styling."
+                        fl!("theme-default")
                     })
-                    .control(button::standard("Reset to theme").on_press_maybe(
+                    .control(button::standard(fl!("reset-to-theme")).on_press_maybe(
                         customized.then_some(Message::Theme(ThemeMsg::ResetCustom)),
                     )),
             );
@@ -260,22 +262,22 @@ pub fn view(app: &App) -> Element<'_, Message> {
     // Window shadows.
     if let Some(t) = &app.theme {
         let sh = t.chrome.shadow.clone().unwrap_or_default();
-        let mut shadows = settings::section().title("Window shadows");
+        let mut shadows = settings::section().title(fl!("window-shadows"));
         let margin = sh.margin.unwrap_or(24);
         shadows = shadows.add(settings::item(
-            "Shadow size",
+            fl!("shadow-size"),
             spin_button(format!("{margin}px"), margin, 1, 0, 64, |m| {
                 Message::Theme(ThemeMsg::ShadowMargin(m))
             }),
         ));
         let offset = sh.offset_y.unwrap_or(4);
         shadows = shadows.add(settings::item(
-            "Vertical offset",
+            fl!("shadow-offset"),
             spin_button(format!("{offset}px"), offset, 1, -32, 32, |o| {
                 Message::Theme(ThemeMsg::ShadowOffset(o))
             }),
         ));
-        for (focused, label) in [(true, "Active window"), (false, "Inactive windows")] {
+        for (focused, label) in [(true, fl!("active-window")), (false, fl!("inactive-windows"))] {
             let key = DraftKey::ShadowOpacity(focused);
             let published = if focused {
                 sh.opacity_focused.unwrap_or(0.72)
@@ -288,7 +290,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 row::with_capacity(2)
                     .spacing(spacing.space_xs)
                     .align_y(Alignment::Center)
-                    .push(text::body(format!("{:.0}%", v * 100.0)).width(Length::Fixed(48.0)))
+                    .push(text::body(camellia_l10n::format::percent(v)).width(Length::Fixed(48.0)))
                     .push(
                         slider(0.0..=1.0f32, v, move |value| Message::Draft(key, value))
                             .on_release(Message::Commit(key))
@@ -297,20 +299,22 @@ pub fn view(app: &App) -> Element<'_, Message> {
                     ),
             ));
         }
-        shadows =
-            shadows.add(settings::item("Shadow colour", picker_button(app, PickerKey::Shadow)));
+        shadows = shadows
+            .add(settings::item(fl!("shadow-colour"), picker_button(app, PickerKey::Shadow)));
         col = col.push(shadows);
     }
 
     // Reset all settings confirmation bar.
     let mut resets = row::with_capacity(3).spacing(spacing.space_xs);
     if app.confirm_reset {
-        resets = resets.push(text::body("Reset all settings to defaults?"));
-        resets = resets
-            .push(button::destructive("Reset everything").on_press(Message::ConfirmResetAll(true)));
-        resets = resets.push(button::standard("Cancel").on_press(Message::ConfirmResetAll(false)));
+        resets = resets.push(text::body(fl!("reset-all-question")));
+        resets = resets.push(
+            button::destructive(fl!("reset-everything")).on_press(Message::ConfirmResetAll(true)),
+        );
+        resets =
+            resets.push(button::standard(fl!("cancel")).on_press(Message::ConfirmResetAll(false)));
     } else {
-        resets = resets.push(button::standard("Reset all settings...").on_press(Message::ResetAll));
+        resets = resets.push(button::standard(fl!("reset-all")).on_press(Message::ResetAll));
     }
     col = col.push(resets);
     col.into()

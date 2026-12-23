@@ -17,6 +17,7 @@
 //! for a submenu of three items. Drilling in and back is one popup and reads
 //! correctly at this width.
 
+use camellia_l10n::fl;
 use winit_fuchsia_runtime::shell::SessionVerb;
 
 /// Which page of the menu is showing.
@@ -71,60 +72,68 @@ pub enum Action {
 /// invisible rather than loud.
 pub struct Row {
     pub icon: &'static str,
-    pub label: &'static str,
+    pub label: String,
     pub entry: Entry,
 }
 
-const fn row(icon: &'static str, label: &'static str, entry: Entry) -> Row {
+fn row(icon: &'static str, label: String, entry: Entry) -> Row {
     Row { icon, label, entry }
 }
 
-const fn divider() -> Row {
-    Row { icon: "", label: "", entry: Entry::Divider }
+fn divider() -> Row {
+    Row { icon: "", label: String::new(), entry: Entry::Divider }
 }
 
 /// The rows of one page.
 pub fn rows(page: Page) -> Vec<Row> {
     match page {
         Page::Root => vec![
-            row("help-about-symbolic", "About Camellia", Entry::Action(Action::About)),
+            row("help-about-symbolic", fl!("about-camellia"), Entry::Action(Action::About)),
             divider(),
             row(
                 "preferences-system-symbolic",
-                "System Settings",
+                fl!("system-settings"),
                 Entry::Action(Action::SystemSettings),
             ),
-            row("camellia-store-symbolic", "Application Store", Entry::Action(Action::Store)),
-            row("camellia-logo-symbolic", "Launcher", Entry::Action(Action::Launcher)),
+            row("camellia-store-symbolic", fl!("application-store"), Entry::Action(Action::Store)),
+            row("camellia-logo-symbolic", fl!("launcher"), Entry::Action(Action::Launcher)),
             divider(),
             // F7: no Sleep until suspend is proven on x64 (f7 §1).
             // The ellipsis says a question follows (`Page::Confirm`).
-            row("system-reboot-symbolic", "Restart\u{2026}", Entry::Action(Action::Restart)),
-            row("system-shutdown-symbolic", "Shut Down\u{2026}", Entry::Action(Action::Shutdown)),
+            row("system-reboot-symbolic", fl!("restart-ask"), Entry::Action(Action::Restart)),
+            row("system-shutdown-symbolic", fl!("shut-down-ask"), Entry::Action(Action::Shutdown)),
             divider(),
-            row("system-lock-screen-symbolic", "Lock Screen", Entry::Action(Action::LockScreen)),
-            row("system-log-out-symbolic", "Log Out", Entry::Action(Action::LogOut)),
+            row(
+                "system-lock-screen-symbolic",
+                fl!("lock-screen"),
+                Entry::Action(Action::LockScreen),
+            ),
+            row("system-log-out-symbolic", fl!("log-out"), Entry::Action(Action::LogOut)),
         ],
         // Cancel first: the safe choice is the one nearest the pointer.
         Page::Confirm(action) => vec![
-            row("window-close-symbolic", "Cancel", Entry::Cancel),
+            row("window-close-symbolic", fl!("cancel"), Entry::Cancel),
             divider(),
             match action {
-                Action::Restart => row("system-reboot-symbolic", "Restart", Entry::Confirm(action)),
-                _ => row("system-shutdown-symbolic", "Shut Down", Entry::Confirm(action)),
+                Action::Restart => {
+                    row("system-reboot-symbolic", fl!("restart"), Entry::Confirm(action))
+                }
+                _ => row("system-shutdown-symbolic", fl!("shut-down"), Entry::Confirm(action)),
             },
         ],
         Page::AppsStillOpen(action) => vec![
-            row("window-close-symbolic", "Cancel", Entry::Cancel),
+            row("window-close-symbolic", fl!("cancel"), Entry::Cancel),
             divider(),
             match action {
                 Action::LogOut => {
-                    row("system-log-out-symbolic", "Log Out Anyway", Entry::Anyway(action))
+                    row("system-log-out-symbolic", fl!("log-out-anyway"), Entry::Anyway(action))
                 }
                 Action::Restart => {
-                    row("system-reboot-symbolic", "Restart Anyway", Entry::Anyway(action))
+                    row("system-reboot-symbolic", fl!("restart-anyway"), Entry::Anyway(action))
                 }
-                _ => row("system-shutdown-symbolic", "Shut Down Anyway", Entry::Anyway(action)),
+                _ => {
+                    row("system-shutdown-symbolic", fl!("shut-down-anyway"), Entry::Anyway(action))
+                }
             },
         ],
     }
@@ -199,12 +208,12 @@ pub fn height(page: Page) -> u32 {
 }
 
 /// The page's heading, or `None` for the root (which needs none).
-pub fn title(page: Page) -> Option<&'static str> {
+pub fn title(page: Page) -> Option<String> {
     match page {
         Page::Root => None,
-        Page::Confirm(Action::Restart) => Some("Restart now?"),
-        Page::Confirm(_) => Some("Shut down now?"),
-        Page::AppsStillOpen(_) => Some("Some apps did not close"),
+        Page::Confirm(Action::Restart) => Some(fl!("restart-question")),
+        Page::Confirm(_) => Some(fl!("shut-down-question")),
+        Page::AppsStillOpen(_) => Some(fl!("apps-open")),
     }
 }
 
@@ -232,9 +241,9 @@ mod tests {
 
     #[test]
     fn the_root_page_has_the_operators_items_in_order() {
-        let labels: Vec<&str> = rows(Page::Root)
-            .iter()
-            .map(|r| if r.entry == Entry::Divider { "---" } else { r.label })
+        let labels: Vec<String> = rows(Page::Root)
+            .into_iter()
+            .map(|r| if r.entry == Entry::Divider { "---".into() } else { r.label })
             .collect();
         assert_eq!(
             labels,
@@ -323,8 +332,8 @@ mod tests {
     /// else does.
     #[test]
     fn the_session_rows_send_their_verbs() {
-        let verbs: Vec<(&str, SessionVerb)> = rows(Page::Root)
-            .iter()
+        let verbs: Vec<(String, SessionVerb)> = rows(Page::Root)
+            .into_iter()
             .filter_map(|r| match r.entry {
                 Entry::Action(a) => session_verb(a).map(|v| (r.label, v)),
                 _ => None,
@@ -333,10 +342,10 @@ mod tests {
         assert_eq!(
             verbs,
             [
-                ("Restart\u{2026}", SessionVerb::Restart { force: false }),
-                ("Shut Down\u{2026}", SessionVerb::PowerOff { force: false }),
-                ("Lock Screen", SessionVerb::Lock),
-                ("Log Out", SessionVerb::Logout { force: false }),
+                ("Restart\u{2026}".to_string(), SessionVerb::Restart { force: false }),
+                ("Shut Down\u{2026}".to_string(), SessionVerb::PowerOff { force: false }),
+                ("Lock Screen".to_string(), SessionVerb::Lock),
+                ("Log Out".to_string(), SessionVerb::Logout { force: false }),
             ]
         );
     }

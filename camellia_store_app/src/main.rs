@@ -8,9 +8,12 @@
 //! place `camellia.apps.Installer` and `Catalog` are offered
 //! (documentation/p5_store_app.md).
 
+camellia_l10n::catalogue!();
+
 mod client;
 mod model;
 
+use camellia_l10n::fl;
 use std::collections::HashMap;
 
 use camellia_apps::catalog::CatalogApp;
@@ -32,11 +35,11 @@ enum Page {
 impl Page {
     const ALL: [Page; 3] = [Page::Explore, Page::Installed, Page::Updates];
 
-    fn title(self) -> &'static str {
+    fn title(self) -> String {
         match self {
-            Page::Explore => "Explore",
-            Page::Installed => "Installed",
-            Page::Updates => "Updates",
+            Page::Explore => fl!("explore"),
+            Page::Installed => fl!("installed"),
+            Page::Updates => fl!("updates"),
         }
     }
 
@@ -146,13 +149,13 @@ impl App {
 
     fn action(&self, r: &AppRow) -> Element<'_, Message> {
         if self.busy.as_deref() == Some(r.package.as_str()) {
-            return text::body("Working…").into();
+            return text::body(fl!("working")).into();
         }
         let enabled = self.busy.is_none();
         let b = match r.primary() {
-            Primary::Install => button::suggested("Install"),
-            Primary::Update => button::suggested("Update"),
-            Primary::Open => button::standard("Open"),
+            Primary::Install => button::suggested(fl!("install")),
+            Primary::Update => button::suggested(fl!("update")),
+            Primary::Open => button::standard(fl!("open")),
         };
         if enabled { b.on_press(Message::Primary(r.package.clone())).into() } else { b.into() }
     }
@@ -191,10 +194,10 @@ impl App {
             let mut actions = row::with_capacity(2).spacing(spacing.space_s);
             if !rows.is_empty() && self.busy.is_none() {
                 actions =
-                    actions.push(button::suggested("Update all").on_press(Message::UpdateAll));
+                    actions.push(button::suggested(fl!("update-all")).on_press(Message::UpdateAll));
             }
             if !self.system_update.is_empty() {
-                let b = button::standard("Update the system");
+                let b = button::standard(fl!("update-system"));
                 actions = actions.push(if self.busy.is_none() {
                     b.on_press(Message::SystemUpdate)
                 } else {
@@ -205,10 +208,10 @@ impl App {
         }
         if rows.is_empty() {
             col = col.push(text::body(match (page, self.loaded) {
-                (_, false) => "Loading the Store…",
-                (Page::Updates, true) => "Everything is up to date.",
-                (Page::Installed, true) => "No apps installed from the Store yet.",
-                (Page::Explore, true) => "Nothing to show yet.",
+                (_, false) => fl!("loading-store"),
+                (Page::Updates, true) => fl!("up-to-date"),
+                (Page::Installed, true) => fl!("none-installed"),
+                (Page::Explore, true) => fl!("nothing-here"),
             }));
         }
         for r in rows {
@@ -220,7 +223,7 @@ impl App {
     fn app_view(&self, package: &str) -> Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
         let Some(r) = self.row(package) else {
-            return text::body("This app is no longer offered.").into();
+            return text::body(fl!("no-longer-offered")).into();
         };
         let mut head = column::with_capacity(4)
             .push(text::title2(r.name.clone()))
@@ -230,8 +233,10 @@ impl App {
             head = head.push(text::caption(l.metadata.developer.name.clone()));
         }
         let version = match &r.installed_version {
-            Some(v) if v != &r.version => format!("Version {} (installed {v})", r.version),
-            _ => format!("Version {}", r.version),
+            Some(v) if v != &r.version => {
+                fl!("version-installed", version = r.version.clone(), installed = v.clone())
+            }
+            _ => fl!("version", version = r.version.clone()),
         };
         head = head.push(text::caption(version));
         let mut actions = row::with_capacity(2).spacing(spacing.space_s).push(self.action(r));
@@ -239,13 +244,13 @@ impl App {
             match r.removal() {
                 Some(Removal::Uninstall) => {
                     actions = actions.push(
-                        button::destructive("Uninstall")
+                        button::destructive(fl!("uninstall"))
                             .on_press(Message::AskUninstall(r.package.clone())),
                     );
                 }
                 Some(Removal::RemoveUpdate) => {
                     actions = actions.push(
-                        button::standard("Remove update")
+                        button::standard(fl!("remove-update"))
                             .on_press(Message::RemoveUpdate(r.package.clone())),
                     );
                 }
@@ -266,17 +271,17 @@ impl App {
             )
             .push(top);
         if r.in_image && r.removal().is_none() {
-            col = col.push(text::caption("Included with Camellia."));
+            col = col.push(text::caption(fl!("included")));
         }
         let l = match &self.listing {
             ListingState::Loaded(l) => l,
-            ListingState::Loading => return col.push(text::body("Loading…")).into(),
+            ListingState::Loading => return col.push(text::body(fl!("loading"))).into(),
             ListingState::Failed(err) => {
-                return col.push(text::body(format!("Could not load app details: {err}"))).into();
+                return col.push(text::body(fl!("details-failed", why = err.clone()))).into();
             }
         };
         let m = &l.metadata;
-        let section = |title: &'static str, body: Vec<String>| -> Element<'_, Message> {
+        let section = |title: String, body: Vec<String>| -> Element<'_, Message> {
             let mut c = column::with_capacity(body.len() + 1)
                 .spacing(spacing.space_xxs)
                 .push(text::heading(title));
@@ -288,16 +293,16 @@ impl App {
         // P7: what it may do, above everything else: Install is consent.
         let can = model::permission_lines(&m.permissions);
         if !can.is_empty() {
-            col = col.push(section("This app can", can));
+            col = col.push(section(fl!("can"), can));
         }
         if !m.description.is_empty() {
-            col = col.push(section("About", model::paragraphs(&m.description)));
+            col = col.push(section(fl!("about"), model::paragraphs(&m.description)));
         }
         if !m.release_notes.is_empty() {
-            col = col.push(section("What's new", model::paragraphs(&m.release_notes)));
+            col = col.push(section(fl!("whats-new"), model::paragraphs(&m.release_notes)));
         }
         let rating = if m.content_rating.ratings.is_empty() {
-            "Suitable for everyone".to_string()
+            fl!("everyone")
         } else {
             m.content_rating
                 .ratings
@@ -307,32 +312,32 @@ impl App {
                 .join(", ")
         };
         let privacy = match (m.privacy.collects.is_empty(), m.privacy.network) {
-            (true, false) => "Collects no data and does not use the network.".to_string(),
-            (true, true) => "Collects no data; uses the network.".to_string(),
-            (false, _) => format!("Collects: {}.", m.privacy.collects.join(", ")),
+            (true, false) => fl!("collects-nothing"),
+            (true, true) => fl!("collects-nothing-network"),
+            (false, _) => fl!("collects", what = m.privacy.collects.join(", ")),
         };
         col = col.push(section(
-            "Information",
+            fl!("information"),
             vec![
-                format!("Licence: {}", m.license),
-                format!("Category: {}", m.categories.join(", ")),
-                format!("Age rating: {rating}"),
-                format!("Privacy: {privacy}"),
-                format!("Languages: {}", m.languages.join(", ")),
+                fl!("licence", value = m.license.clone()),
+                fl!("category", value = m.categories.join(", ")),
+                fl!("age-rating", value = rating),
+                fl!("privacy", value = privacy),
+                fl!("languages", value = m.languages.join(", ")),
             ],
         ));
         let links: Vec<String> = [
-            ("Website", &m.links.homepage),
-            ("Support", &m.links.support),
-            ("Source", &m.links.source),
-            ("Privacy policy", &m.links.privacy_policy),
+            (fl!("website"), &m.links.homepage),
+            (fl!("support"), &m.links.support),
+            (fl!("source"), &m.links.source),
+            (fl!("privacy-policy"), &m.links.privacy_policy),
         ]
         .iter()
         .filter(|(_, v)| !v.is_empty())
         .map(|(k, v)| format!("{k}: {v}"))
         .collect();
         if !links.is_empty() {
-            col = col.push(section("Links", links));
+            col = col.push(section(fl!("links"), links));
         }
         col.into()
     }
@@ -353,7 +358,7 @@ impl Application for App {
     }
 
     fn init(mut core: Core, _flags: ()) -> (Self, Task<Message>) {
-        core.set_header_title("Application Store".to_string());
+        core.set_header_title(fl!("title"));
         let mut nav = nav_bar::Model::default();
         for page in Page::ALL {
             let entity = nav
@@ -564,10 +569,7 @@ impl Application for App {
             }
             Message::SystemUpdate => return client::system_update(Message::SystemStarted),
             Message::SystemStarted(Ok(())) => {
-                self.status = Some(
-                    "Downloading the system update. You'll be asked to restart when it's ready."
-                        .into(),
-                );
+                self.status = Some(fl!("system-downloading"));
             }
             Message::SystemStarted(Err(e)) => self.status = Some(e),
         }
@@ -579,20 +581,22 @@ impl Application for App {
             let name = self.name(package);
             let mut body = column::with_capacity(lines.len() + 1)
                 .spacing(cosmic::theme::spacing().space_xxs)
-                .push(text::body(format!("{name} will be able to:")));
+                .push(text::body(fl!("will-be-able", app = name.clone())));
             for line in lines {
                 body = body.push(text::body(format!("•  {line}")));
             }
-            body = body.push(text::caption("You can change this later in Settings > Apps."));
+            body = body.push(text::caption(fl!("change-later")));
             return Some(
                 widget::dialog()
-                    .title(format!("Install {name}?"))
+                    .title(fl!("install-question", app = name))
                     .control(body)
                     .primary_action(
-                        button::suggested("Install")
+                        button::suggested(fl!("install"))
                             .on_press(Message::ConfirmInstall(package.clone())),
                     )
-                    .secondary_action(button::standard("Cancel").on_press(Message::CancelInstall))
+                    .secondary_action(
+                        button::standard(fl!("cancel")).on_press(Message::CancelInstall),
+                    )
                     .into(),
             );
         }
@@ -600,14 +604,17 @@ impl Application for App {
         let name = self.name(&package);
         Some(
             widget::dialog()
-                .title(format!("Uninstall {name}?"))
-                .body(format!(
-                    "Keep {name}'s files in Application Data > Uninstalled, or delete them. Its settings \
-                     are removed either way."
-                ))
-                .primary_action(button::standard("Keep its files").on_press(Message::Uninstall(package.clone(), true)))
-                .secondary_action(button::destructive("Delete its files").on_press(Message::Uninstall(package, false)))
-                .tertiary_action(button::text("Cancel").on_press(Message::CancelUninstall))
+                .title(fl!("uninstall-question", app = name.clone()))
+                .body(fl!("uninstall-body", app = name))
+                .primary_action(
+                    button::standard(fl!("keep-files"))
+                        .on_press(Message::Uninstall(package.clone(), true)),
+                )
+                .secondary_action(
+                    button::destructive(fl!("delete-files"))
+                        .on_press(Message::Uninstall(package, false)),
+                )
+                .tertiary_action(button::text(fl!("cancel")).on_press(Message::CancelUninstall))
                 .into(),
         )
     }
@@ -622,7 +629,7 @@ impl Application for App {
         if let Some(status) = &self.status {
             let bar = row::with_capacity(2)
                 .push(text::body(status.clone()).width(Length::Fill))
-                .push(button::standard("Try again").on_press(Message::Reload))
+                .push(button::standard(fl!("try-again")).on_press(Message::Reload))
                 .spacing(spacing.space_s)
                 .align_y(Alignment::Center);
             col = col.push(

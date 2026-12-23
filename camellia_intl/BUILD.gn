@@ -1,0 +1,31 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+
+# N2: the live profile (fuchsia.intl.PropertyProvider), for components that
+# follow a language or time zone change while they run
+# (documentation/g8_n0_intl_design.md §7.1).
+rustc_library("camellia_intl") {
+  edition = "2024"
+  with_unit_tests = true
+  sources = [ "src/lib.rs" ]
+  deps = [
+    "//sdk/fidl/fuchsia.intl:fuchsia.intl_rust",
+    "//src/camellia/camellia_relaunch",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:log",
+  ]
+  test_deps = [
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+  ]
+}
+
+fuchsia_unittest_package("camellia_intl_tests") {
+  deps = [ ":camellia_intl_test" ]
+}

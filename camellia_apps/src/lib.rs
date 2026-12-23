@@ -24,6 +24,9 @@ pub mod watch;
 pub mod metadata;
 /// P7: the permissions an app can declare.
 pub mod permissions;
+
+/// N3: names in the reader's language.
+pub mod translate;
 // P2: the repository's catalogue.
 pub mod catalog;
 
@@ -42,6 +45,9 @@ pub struct AppEntry {
     pub id: String,
     #[serde(default)]
     pub name: String,
+    /// N3: its name in other languages (`el`), until [`AppEntry::localize`].
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub names: std::collections::BTreeMap<String, String>,
     /// A name from the bundled icon set (K1). Empty or unknown renders the
     /// generic executable icon. P1: for a packaged app, its `icon.fallback`.
     #[serde(default)]
@@ -79,7 +85,26 @@ pub struct AppletEntry {
     pub width: u32,
 }
 
+impl Library {
+    /// N3: every app's name in the first of `languages` it has.
+    pub fn localize(&mut self, languages: &[String]) {
+        for app in &mut self.apps {
+            app.localize(languages);
+        }
+    }
+}
+
 impl AppEntry {
+    /// N3: take the name in the first of `languages` there is one for; the
+    /// English one is then found by a search only.
+    pub fn localize(&mut self, languages: &[String]) {
+        let names = std::mem::take(&mut self.names);
+        if let Some(name) = translate::pick(&names, languages) {
+            let english = std::mem::replace(&mut self.name, name.clone());
+            self.keywords.push(english);
+        }
+    }
+
     /// S4: whether it declares `mime` exactly (`Exact`) or by its family
     /// (`text/*`, `Family`).
     pub fn declares(&self, mime: &str) -> Option<Declared> {
@@ -330,6 +355,8 @@ pub enum LaunchKind {
     Settings,
     /// P5: `WindowManager.OpenStore`.
     Store,
+    /// M1: `WindowManager.OpenMonitor`.
+    Monitor,
     /// A `camellia:` verb nobody implements.
     UnknownVerb(String),
 }
@@ -344,6 +371,7 @@ pub fn launch_kind(entry: &AppEntry, windows: &[RunningWindow]) -> LaunchKind {
     match entry.url.strip_prefix("camellia:") {
         Some("settings") => LaunchKind::Settings,
         Some("store") => LaunchKind::Store,
+        Some("monitor") => LaunchKind::Monitor,
         Some(other) => LaunchKind::UnknownVerb(other.to_string()),
         None => LaunchKind::Launch(entry.id.clone()),
     }
@@ -399,6 +427,23 @@ mod tests {
         lib
     }
 
+    /// N3: what the shell shows as an app's name is Camellia's language or
+    /// English, and both find it in the launcher.
+    #[test]
+    fn a_localized_app_is_found_by_either_name() {
+        let mut library = bundled();
+        let id = format!("{APP_ID_PREFIX}Files");
+        library.localize(&["el-GR".into(), "en-US".into()]);
+        assert_eq!(library.by_id(&id).unwrap().name, "Αρχεία");
+        for query in ["αρχεία", "files"] {
+            let found = filter(library.visible(), query);
+            assert!(found.iter().any(|a| a.id == id), "{query}");
+        }
+        let mut english = bundled();
+        english.localize(&["en-US".into(), "el".into()]);
+        assert_eq!(english.by_id(&id).unwrap().name, "Files");
+    }
+
     /// P3: apps offered only by the repository: their metadata is held to the
     /// same rules, though no image lists them.
     #[test]
@@ -449,9 +494,13 @@ mod tests {
         // P1 added each app's own icon file; the fallback is the old name.
         for a in &mut now.apps {
             a.icon_file.clear();
+            // N3 added the other languages' names.
+            a.names.clear();
         }
         // P5 added the Store (a verb, like Settings).
         now.apps.retain(|a| a.id != format!("{APP_ID_PREFIX}Store"));
+        // M1 added the System Monitor (a verb too).
+        now.apps.retain(|a| a.id != format!("{APP_ID_PREFIX}SystemMonitor"));
         // W3a added the Gallery built for the GPU.
         now.apps.retain(|a| a.id != format!("{APP_ID_PREFIX}CosmicGalleryGpu"));
         // W4 added the multi-window fixture built for the GPU (hidden).
@@ -472,6 +521,7 @@ mod tests {
         AppEntry {
             id: format!("{APP_ID_PREFIX}{id}"),
             name: name.into(),
+            names: Default::default(),
             icon: String::new(),
             icon_file: String::new(),
             url: format!("fuchsia-pkg://fuchsia.com/{id}_pkg#meta/{id}.cm"),
@@ -574,6 +624,12 @@ mod tests {
             ..s.clone()
         };
         assert_eq!(launch_kind(&store, &[]), LaunchKind::Store);
+        let monitor = AppEntry {
+            url: "camellia:monitor".into(),
+            id: format!("{APP_ID_PREFIX}SystemMonitor"),
+            ..s.clone()
+        };
+        assert_eq!(launch_kind(&monitor, &[]), LaunchKind::Monitor);
         assert_eq!(
             launch_kind(&s, &[RunningWindow { id: 9, app_id: s.id.clone() }]),
             LaunchKind::Activate(9),

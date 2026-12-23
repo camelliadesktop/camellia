@@ -14,6 +14,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use crate::layout;
 
@@ -86,6 +87,93 @@ pub fn remove(
     }
 }
 
+/// M1: at most this many entries are walked in one app's two folders, for
+/// at most `USAGE_MAX_TIME`; past either the walk stops with an error rather
+/// than holding the caller (and the app host's queue behind it) for minutes.
+pub const USAGE_MAX_ENTRIES: usize = 200_000;
+pub const USAGE_MAX_TIME: Duration = Duration::from_secs(10);
+
+/// How often (in entries) the walk reads the clock.
+const CLOCK_EVERY: usize = 256;
+
+/// M1 (m1_system_monitor.md §5.6): the bytes of file content in `app_id`'s
+/// hidden folder and its visible one. A folder that does not exist holds 0,
+/// and an entry that goes while it is walked (a running app's temporary
+/// file) is skipped. Symbolic links are not followed.
+pub fn usage(root: &Path, app_id: &str) -> Result<(u64, u64), RemoveError> {
+    let limit = Limit { entries: USAGE_MAX_ENTRIES, until: Instant::now() + USAGE_MAX_TIME };
+    usage_within(root, app_id, limit, &mut |_| {})
+}
+
+/// What one walk may spend.
+struct Limit {
+    entries: usize,
+    until: Instant,
+}
+
+impl Limit {
+    /// Spends one entry; an error once the entries or the time are spent.
+    fn spend(&mut self) -> Result<(), RemoveError> {
+        self.entries = self.entries.checked_sub(1).ok_or(RemoveError::Io(io::ErrorKind::Other))?;
+        if self.entries % CLOCK_EVERY == 0 && Instant::now() >= self.until {
+            return Err(RemoveError::Io(io::ErrorKind::TimedOut));
+        }
+        Ok(())
+    }
+}
+
+/// `usage`, with its limit and a hook called with each entry's path before
+/// it is examined (the tests remove the file there).
+fn usage_within(
+    root: &Path,
+    app_id: &str,
+    mut limit: Limit,
+    before: &mut dyn FnMut(&Path),
+) -> Result<(u64, u64), RemoveError> {
+    if !camellia_apps::is_app_id(app_id) {
+        return Err(RemoveError::Invalid);
+    }
+    let data = folder_bytes(&root.join(layout::APPS).join(app_id), &mut limit, before)?;
+    let documents = folder_bytes(&root.join(layout::APP_DATA).join(app_id), &mut limit, before)?;
+    Ok((data, documents))
+}
+
+/// `Ok(None)` for a thing that is not there (any more), else `r`'s value.
+fn present<T>(r: io::Result<T>) -> Result<Option<T>, RemoveError> {
+    match r {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// The content bytes under `dir`, walked without recursion; each entry
+/// spends one of `limit`.
+fn folder_bytes(
+    dir: &Path,
+    limit: &mut Limit,
+    before: &mut dyn FnMut(&Path),
+) -> Result<u64, RemoveError> {
+    let mut total = 0u64;
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        let Some(entries) = present(std::fs::read_dir(&dir))? else { continue };
+        for entry in entries {
+            let Some(entry) = present(entry)? else { continue };
+            limit.spend()?;
+            before(&entry.path());
+            let Some(kind) = present(entry.file_type())? else { continue };
+            if kind.is_dir() {
+                pending.push(entry.path());
+            } else if kind.is_file() {
+                let Some(metadata) = present(entry.metadata())? else { continue };
+                total = total.saturating_add(metadata.len());
+            }
+        }
+    }
+    Ok(total)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +226,77 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         assert_eq!(remove(&root, ID, "Sample", true), Ok(None));
+    }
+
+    #[test]
+    fn usage_sums_each_folder_down_to_its_files() {
+        let root = scratch("m1_usage");
+        let docs = root.join(layout::APP_DATA).join(ID).join("deep").join("er");
+        std::fs::create_dir_all(&docs).unwrap();
+        std::fs::write(docs.join("a.bin"), vec![0u8; 1000]).unwrap();
+        // "x" (1) in the hidden folder; "mine" (4) + 1000 in the visible one.
+        assert_eq!(usage(&root, ID), Ok((1, 1004)));
+        // Another app's folder is not counted.
+        let other = root.join(layout::APPS).join("org.camelliadesktop.Other");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("big"), vec![0u8; 5000]).unwrap();
+        assert_eq!(usage(&root, ID), Ok((1, 1004)));
+    }
+
+    #[test]
+    fn usage_of_missing_folders_is_zero_and_a_bad_id_is_refused() {
+        let root = PathBuf::from("/tmp/m1_usage_missing");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        assert_eq!(usage(&root, ID), Ok((0, 0)));
+        for id in ["..", "a/b", "", "org.cosmic.OpenDialogDemo"] {
+            assert_eq!(usage(&root, id), Err(RemoveError::Invalid), "{id:?}");
+        }
+    }
+
+    fn limit(entries: usize, time: Duration) -> Limit {
+        Limit { entries, until: Instant::now() + time }
+    }
+
+    #[test]
+    fn usage_stops_past_its_entry_budget() {
+        let root = scratch("m1_usage_budget");
+        let hour = Duration::from_secs(3600);
+        // Two entries in all: the walk needs both.
+        assert_eq!(usage_within(&root, ID, limit(2, hour), &mut |_| {}), Ok((1, 4)));
+        let short = usage_within(&root, ID, limit(1, hour), &mut |_| {});
+        assert_eq!(short, Err(RemoveError::Io(io::ErrorKind::Other)));
+    }
+
+    #[test]
+    fn usage_stops_past_its_time() {
+        let root = scratch("m1_usage_time");
+        let many = root.join(layout::APPS).join(ID).join("many");
+        std::fs::create_dir_all(&many).unwrap();
+        for i in 0..CLOCK_EVERY {
+            std::fs::write(many.join(i.to_string()), "").unwrap();
+        }
+        let late = usage_within(&root, ID, limit(USAGE_MAX_ENTRIES, Duration::ZERO), &mut |_| {});
+        assert_eq!(late, Err(RemoveError::Io(io::ErrorKind::TimedOut)));
+        let on_time =
+            usage_within(&root, ID, limit(USAGE_MAX_ENTRIES, USAGE_MAX_TIME), &mut |_| {});
+        assert_eq!(on_time, Ok((1, 4)));
+    }
+
+    #[test]
+    fn a_file_that_goes_mid_walk_is_skipped() {
+        let root = scratch("m1_usage_vanish");
+        let gone = root.join(layout::APP_DATA).join(ID).join("temp.tmp");
+        std::fs::write(&gone, vec![0u8; 500]).unwrap();
+        let tmp = gone.clone();
+        let mut remove = |path: &Path| {
+            if path == tmp {
+                std::fs::remove_file(path).unwrap();
+            }
+        };
+        let walked = usage_within(&root, ID, limit(USAGE_MAX_ENTRIES, USAGE_MAX_TIME), &mut remove);
+        assert_eq!(walked, Ok((1, 4)), "the rest still counts");
+        assert!(!gone.exists());
     }
 
     #[test]

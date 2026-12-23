@@ -444,6 +444,13 @@ impl CamelliaWm {
         );
         self.popups.tree.insert_with(popup_id.clone(), parent.clone(), rect, positioner.sticky);
         watch_popup(popup_id.clone(), watcher, self.internal_sender.clone(), &popup_scope);
+        // Attached above everything a moment ago; moved to its place in the
+        // scene (over its parent, or under `overlay` for a raised toast)
+        // now, from its first frame, since the hit list already reads it
+        // there. Left on top until some later layout, a menu of a window
+        // under a fullscreen one drew over it, and a toast over the launcher,
+        // while presses went to what they covered.
+        self.restack(false)?;
         // **Flatland acts only on `Present()`** (B12b's release rule, in a
         // second place). A `CreateViewport` that is never flushed never links,
         // so the child's `ChildViewWatcher.GetViewRef` never resolves, so the
@@ -680,6 +687,9 @@ impl CamelliaWm {
             self.motion.tweener.cancel_window(id);
         }
         if !all.is_empty() {
+            // The scene order holds only what is attached (the hit list
+            // skips an id it cannot find, but the order stays the scene's).
+            self.motion.stack.retain(|id| !all.contains(id));
             self.queue_present();
         }
         Ok(())
@@ -688,11 +698,21 @@ impl CamelliaWm {
     /// What a press at `(x, y)` dismisses, if anything. One comparison per
     /// press: G4 made the window manager the pointer authority, so "is this
     /// outside the chain" is arithmetic rather than a Wayland-style grab.
-    pub(crate) fn dismiss_popups_for_press(&mut self, x: i32, y: i32) -> Result<(), Error> {
+    pub(crate) fn dismiss_popups_for_press(
+        &mut self,
+        target: &crate::render::hover::HoverTarget,
+    ) -> Result<(), Error> {
         if self.popups.surfaces.is_empty() {
             return Ok(());
         }
-        let doomed = self.popups.tree.dismiss_for_press(x, y);
+        // What the press landed on, as the hit list resolved it -- not the
+        // popups' own rectangles, since a window, a raised toast or an
+        // `overlay` surface can be in front of a popup there.
+        let hit = match target {
+            crate::render::hover::HoverTarget::Body(id) => Some(id),
+            _ => None,
+        };
+        let doomed = self.popups.tree.dismiss_for_hit(hit);
         if doomed.is_empty() {
             return Ok(());
         }
@@ -742,27 +762,38 @@ impl CamelliaWm {
     /// "the window manager owns no pixels in this rect", so `classify_window`
     /// can only answer `Body` and `hover.rs` needs no new branch. E1's finding,
     /// reused whole.
-    pub(crate) fn popup_hit_windows(&self) -> Vec<crate::render::hover::HitWindow> {
-        let mut out: Vec<crate::render::hover::HitWindow> = self
-            .popups
-            .tree
-            .iter()
-            .filter(|(id, _)| {
-                self.popups.surfaces.get(*id).is_some_and(|p| !p.dismissing && p.view_ref.is_some())
-            })
-            .map(|(id, rect)| {
-                crate::render::hover::HitWindow::new(
-                    id.clone(),
-                    rect,
-                    crate::layout::WindowMode::Tiled,
-                    crate::render::decorations::DecorationMode::None,
-                )
-            })
-            .collect();
-        // Creation order is bottom-to-top within a chain, and the hit list is
-        // top-to-bottom, so a submenu must be consulted before its menu.
-        out.reverse();
-        out
+    /// A popup as a pointer hit target, if `id` names one whose view has
+    /// resolved and that is not on its way out. Behind the curtain only a
+    /// chain hanging from the greeter is: a toast survives a lock (it is
+    /// sticky, and the applet would only ask to open it again), and the
+    /// curtain's fill covers it -- or, with the greeter gone, covers
+    /// everything -- so it must not take a press either.
+    pub(crate) fn popup_hit_window(
+        &self,
+        id: &TileId,
+        curtain: crate::curtain::Curtain,
+    ) -> Option<crate::render::hover::HitWindow> {
+        let popup = self.popups.surfaces.get(id)?;
+        if popup.dismissing || popup.view_ref.is_none() {
+            return None;
+        }
+        // The chain walk only behind the curtain: this runs per mouse sample.
+        let allowed = curtain.allows_popup(false)
+            || self
+                .popups
+                .tree
+                .root_of(id)
+                .and_then(|root| self.shell.surfaces.get(self.shell_child_name_of(&root)?))
+                .is_some_and(|s| s.spec.greeter);
+        if !allowed {
+            return None;
+        }
+        Some(crate::render::hover::HitWindow::new(
+            id.clone(),
+            self.popups.tree.rect_of(id)?,
+            crate::layout::WindowMode::Tiled,
+            crate::render::decorations::DecorationMode::None,
+        ))
     }
 
     pub(crate) fn live_popup_ids(&self) -> Vec<TileId> {
@@ -782,26 +813,20 @@ impl CamelliaWm {
             .and_then(|vr| fuchsia_scenic::duplicate_view_ref(vr).ok())
     }
 
-    /// (popup transform, parent transform) pairs for the stacking pass.
-    pub(crate) fn popup_transform_chains(
-        &self,
-    ) -> Vec<(ui_comp::TransformId, ui_comp::TransformId)> {
-        self.popups
-            .tree
-            .chain_pairs()
-            .into_iter()
-            .filter_map(|(child, parent)| {
-                let c = self.popups.surfaces.get(&child)?.transform_id;
-                let p = self
-                    .popups
-                    .surfaces
-                    .get(&parent)
-                    .map(|s| s.transform_id)
-                    .or_else(|| self.visuals.frames.get(&parent).map(|f| f.transform_id))
-                    .or_else(|| self.shell_transform_id(&parent))?;
-                Some((c, p))
-            })
-            .collect()
+    /// The popups drawn (and hit) just under the `overlay` band rather than
+    /// with their parent (`layout::shell::stack_order`): a **sticky popup of
+    /// a `top`-band shell surface** -- a toast, which hangs off the panel --
+    /// so a notification shows over a fullscreen window. A window's sticky
+    /// popup is not raised, so no application draws over a fullscreen window
+    /// this way, and neither does an installed app's applet: its popups are
+    /// never sticky (`Positioner::bounded_for_installed`, SEC3 §4, applied in
+    /// `bound_popup`).
+    pub(crate) fn raised_popups(&self) -> Vec<TileId> {
+        self.popups.tree.sticky_children(|parent| {
+            self.shell_child_name_of(parent)
+                .and_then(|name| self.shell.surfaces.get(name))
+                .is_some_and(|s| s.spec.layer() == crate::layout::stacking::Layer::Top)
+        })
     }
 
     /// C17: the content opacity of every popup and toggleable shell surface

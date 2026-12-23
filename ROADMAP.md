@@ -3,13 +3,12 @@
 The index of every completed task: what it built, where it lives, and the
 design doc that holds its full design, measurements and close-out. Open work
 is in [ROADMAP_WM.md](ROADMAP_WM.md) (WM + shell),
-[ROADMAP_LIBCOSMIC.md](ROADMAP_LIBCOSMIC.md) (client runtime, GPU, i18n) and
+[ROADMAP_LIBCOSMIC.md](ROADMAP_LIBCOSMIC.md) (client runtime, GPU,
+internationalisation) and
 [LIBCOSMIC_APPS_PLAN.md](LIBCOSMIC_APPS_PLAN.md) (porting upstream apps);
 task IDs are shared across them. Architecture is in
 [SHELL_ARCHITECTURE.md](SHELL_ARCHITECTURE.md) and [CLAUDE.md](CLAUDE.md).
-
-Each row's design document, in `documentation/`, holds the task's full
-design, measurements and close-out.
+Design documents are in `documentation/`.
 
 ## Epic A — Foundations (floating-first core)
 
@@ -17,7 +16,7 @@ design, measurements and close-out.
 |---|---|---|
 | A1 | Deferred interactive resize: the viewport is pinned to its start size and scaled during a drag, real size committed on release (no per-move realloc). | a1_interactive_resize |
 | A2 | Floating-first placement, cascade, clamp to work area; `Mod+Space` global BSP tiling toggle that restores floating rects. | a2_floating_first |
-| A3 / A3.5 | Preferred geometry via `WindowGeometryRegistry`; persisted window rects in `/data/window_states.json` override it. | a3_preferred_geometry |
+| A3 / A3.5 | Preferred geometry via `WindowGeometryRegistry`; persisted window rects (per account since U6, `/user_state/window_states.json`) override it. | a3_preferred_geometry |
 | A4 | The window manager's configuration model (served by `camellia.settings` since G3). | a4_toml_config |
 | A5 / A5b | Lifecycle robustness: `ChildViewWatcher.GetStatus` is **pumped** so a dead client never leaves a ghost frame; an empty desktop lays out and presents once at bring-up. | a5_window_lifecycle_robustness |
 | A6 | Window-state machine (`layout/states.rs`): normal/minimized/maximized/fullscreen/snapped(edge, fraction) with exact restore rects; `Mod+Up/Down/Left/Right/F/M`, drag-to-edge snap with preview, drag-off-maximized restore (after `drag_slop_px`), double-click title toggles maximize (`render/clicks.rs`). | a6_window_state_model |
@@ -30,11 +29,10 @@ design, measurements and close-out.
 | A13 | MRU focus cycling (`Mod+Tab`, FEMU `Mod+A`); commits on the next action, not on Mod release; directional focus stays tiling-only by decision. | a13_focus_navigation |
 | A14 | Swap tiled windows by dragging a header (third offset channel on the frame; no layout or raster during the drag; both WM-band and `StartMove` entry points). | a14_tiling_swap_drag |
 | A15 | The WM never hands Scenic focus to a child; focus reaches clients only via `WatchFocused`. | — |
-| A16 | — open (ROADMAP_WM.md). | |
 | A17 | One per-koid `view_registry` replacing per-fact pending maps; `forget_view` is the single removal point. | a17_view_registry |
 | A18 | Observer snapshots published only when a fingerprint of their inputs changes. | a18_observer_snapshot_skip |
 | A19 | Window-state persistence on a writer thread, debounced, fsync + rename. | a19_window_state_persistence |
-| A20 / A20a / A20b | Hygiene; clock applet redesign (formats, calendar popup, local time via `fuchsia.intl`, minute-boundary wakeups; `intl-timezones.patch`); non-zero WM exit on fatal error. | a20a_clock_applet, a20b_wm_exit_status |
+| A20 / A20a / A20b | Hygiene; clock applet redesign (formats, calendar popup, local time via `fuchsia.intl`, minute-boundary wakeups); non-zero WM exit on fatal error. | a20a_clock_applet, a20b_wm_exit_status |
 | A21 | `wm.rs` split by pure moves into `config.rs`, `inspect.rs`, `lifecycle.rs`, `animation.rs`, `dispatch.rs`. | a20b_wm_exit_status §3 |
 
 ## Epic B — Rendering engine and efficiency
@@ -187,7 +185,7 @@ Complete but F4b's finishing on the NUC (ROADMAP_WM.md).
 | S1 | `camellia_files_service` holds the user root (`/data/users/default` until U2) and lays it out: `apps/`, `files/{Music,Pictures,Videos,AppData}`, `state/`. The session routes each app's hidden (`/data`) and visible (`/documents`) folders as CF storage keyed by its app id, and the media folders read-only; library apps include `user_files.shard.cml`. Found: an optional storage use is not served in the session, and opening it hangs; `documents` is required. | s1_files_service |
 | S2 | Open With: `camellia.files` (`OpenWith`, `Document`, `DocumentHandler`). The files service gives one file as a document (a one-entry directory; opens go straight to Fxfs, temporaries go to `state/staging/`, a rename onto the name commits); the app host starts or brings forward the app and hands it over; the runtime mounts it and feeds libcosmic's own `Details::Open` (the fork's zbus-free `dbus_activation`, B35's activation half). Hello opens and saves through it; `files-ctl` drives it. Found: fdio resolves `..` on the client; iced's text editor inserts Ctrl+letter as text, so shortcuts must be editor bindings. | s2_open_with |
 | S3.0 | libcosmic (and its inline iced) moved to **COSMIC Epoch 1.11.0** (`430f3d48`, iced `229186b5`), upgraded through the submodule + patch record: one conflict (accesskit pins, kept ours), Camellia's patch unchanged in size, `--verify-only` green, lock and `BUILD.gn` byte-identical. Found: upstream's default `Container::Transparent` no longer applies the component foreground, so plain-container text and symbolic icons are brighter (6 goldens, 18 matrix crops, re-blessed after review). Rule: bump by epoch, and pair a COSMIC app port by the fork's real base. | s3_0_cosmic_epoch_1_11 |
-| S3.1 | **cosmic-files runs on Fuchsia** as the Files app (`camellia_files`, GPL-3.0): epoch-1.11.0 as submodule + fork + patch (304 lines, Camellia code in `src/fuchsia.rs`), built by GN from `//src/camellia`, its 74 new crates vendored and blessed (compio forks, empty Windows stubs, regex allowlist). Opens in Home; New Folder and copy/paste work through compio. Found: `dirs` 5 ignores XDG on Fuchsia (recents off, saved through cosmic-config); a hyphenated-crate alias needs `group_name`; compio's scoped-tls tags the package non-production (DEBT10). | s3_file_chooser |
+| S3.1 | **cosmic-files runs on Fuchsia** as the Files app (`camellia_files`, GPL-3.0): epoch-1.11.0 as submodule + fork + patch (304 lines, Camellia code in `src/fuchsia.rs`), built by GN from `//src/camellia`, its 74 new crates vendored and blessed (compio forks, empty Windows stubs, regex allowlist). Opens in Home; New Folder and copy/paste work through compio. Found: `dirs` 5 ignores XDG on Fuchsia (recents off, saved through cosmic-config); a hyphenated-crate alias needs `group_name`; compio's scoped-tls tags the package non-production (DEBT10). | s3_cosmic_files_spike, s3_file_chooser |
 | S3.2 | **The Files app in the user layer** (was S5): Camellia's own `element_manager` config sends `camellia_files` to a new `#files_app` collection, the only one offered the whole of `files/` read/write; the app host finds apps in both collections; Files is in the launcher. Home shows Music, Pictures, Videos and Application Data, each app's folder under its library name and opened at its contents (Home › Application Data › Hello). Found: `url_to_collection` gives one app different offers with no new launcher; the harness's `--reset` must clear `files_app:` too. | s3_file_chooser |
 | S3.2a | **App folders on disk are `AppData/<app id>`**: the files service serves the backing directories of the apps' storage and maps CF's `elements:<id>:0/data` onto `<id>`, so the layout is Camellia's, not one CF calls temporary; old folders move once at start. Found: CF reaches storage only through the backing directory, one fresh open per access, so owning the name costs no extra hop. | s3_file_chooser |
 | S3.2b | **Application Data protected in Files**: app folders cannot be renamed, moved or deleted and nothing is added to Application Data itself, enforced where every file operation starts and shown greyed in the context menu and menu bar; inside an app's folder everything stays editable. Context menus work over `camellia.window` popups. | s3_file_chooser |
@@ -213,6 +211,12 @@ Complete but F4b's finishing on the NUC (ROADMAP_WM.md).
 | SEC2b | The last view named by a number: `WindowManager.RegisterHostedSurface` / `UnregisterHostedSurface` (shell only) take `ViewRef`s, not caller-supplied koids; the panel's runtime keeps each applet's. An audit (sec2 §9) found no other. | sec2_window_self_ownership §9 |
 | SEC3 | The E6-F9 review's fixes: the app host's applet embeddings carry a generation, so an old one never destroys a newer one's child; shell-surface margins are capped (a quarter of the display) and their sums saturate; a surface moves to any edge but never to fill or centre; an installed applet's popups are at most a third of the display and never sticky; `DisplayPower` requests go through one queue, last wins; the screen's waking-key latch ends on `CANCEL`; `EmbedApplet` moves to `camellia.apps.AppletHost`, offered by the WM to the panel's child alone; installed applets share a third of the bar, the rest behind a `<<` popup that starts them while open; Settings edits build on what was last written. A revoke or a grant takes effect at the next login, as Settings now says. | sec3_ef_review_fixes |
 
+## Epic M — System monitor
+
+| ID | What | Doc |
+|---|---|---|
+| M1 | The System Monitor in its own privileged `#monitor` (`Mod+Shift+Escape`, `OpenMonitor`, the launcher): Resources (CPU, memory and pressure, disk, network), Apps (memory, CPU, graphics buffers, presents per second) and Processes (the component tree), sampled only while open, no daemon; Quit and Force Quit by app id through the app host's `AppControl`, routed to `#monitor` alone; `RootJobForInspect` and memory_monitor2's `MemoryMonitor` routed to the session (eng patches); the panel's monitor applet (off by default); each app's package, shared, data and documents sizes in Settings > Apps (`Apps.GetStorage` -> `AppRemover.StorageUsage` -> `AppStorage.Usage`, no new route); the store's low-space notification and `NO_SPACE` below 500 MiB; privileged windows close at an account change. | m1_system_monitor |
+
 ## Epic K — Bundled assets
 
 The text features live in the libcosmic fork's iced (`iced/graphics/src/text.rs`):
@@ -230,6 +234,7 @@ together with the WM's `ChromeFonts` so SSD and CSD text cannot diverge.
 | K6, K6a-K6c | IBM Plex identity, companion script fallback, complete weight sets, Inter variable, Noto Sans complete. | k6_plex_identity |
 | K7 / K8 | Default library (JetBrains Mono default monospace), families shown as groups with measured scripts; curated collection and app-side aliases. | k7_font_library, k8_font_curation |
 | K9 | Curated wallpaper set: 14 GNOME originals (CC BY-SA 3.0, converted to sRGB JPEG at full 4096x4096, gamut measured), two NASA images dropped; `variant`/`pair` in the index, per-mode choosers, a paired choice sets both modes; every file decode-tested; `camellia_bg` Inspect `shown`. | k9_wallpaper_curation |
+| K10 | Camellia's own wallpapers v2: `camellia-strips-d` / `-l` (3840x2160, CC BY-SA 4.0, masters in `camellia_wallpapers/masters/`) replace `camellia-shell-4k-dark/light` as the `camellia-dark` / `camellia-light` defaults. C11's themes kept: they suit the new wallpapers. | camellia_wallpapers/README.md |
 
 ## Epic W — GPU rendering (wgpu)
 
@@ -245,6 +250,23 @@ driver and the NUC leg), after H0 (ROADMAP_LIBCOSMIC.md).
 | W3a | The backend chosen at compile time: a generator writes the gpu and cpu+gpu builds of iced_renderer/iced_widget/iced/libcosmic (`//src/camellia/render`), the runtime is a template per backend, apps name `camellia_cosmic_stack()`; cpu binaries `assert_no_deps` the wgpu stack. The Vulkan loader reaches an app only by `render` in its app.ron (a dynamic grant; the offer to every app removed). CPU vs GPU measured: icons one pixel apart (iced_wgpu rounded, tiny-skia truncates; fixed in the fork). | w0_w3a_wgpu_backend §4.7, §5, §11 |
 | W4 | GPU windows resize inside an envelope (a viewport of the image's size; a rebuild was 4-24 ms per live-resize step); every window and popup has its own swapchain (the multi-window fixture's GPU build). The harness gained `remove`. | w0_w3a_wgpu_backend §12 |
 | W5 | Defaults by operator decision (no measurement before an accelerated GPU): Files, Text Editor, Settings, Store and the file chooser are cpu+gpu; Gallery and Windows ship cpu and cpu+gpu apps; the shell stays cpu. cpu+gpu takes hardware GPUs only (SwiftShader and lavapipe skipped, logged, in Inspect); GPU scenarios opt-in (`run_all.py --only gpu`). Found with host core dumps and a validation-layer build (`camellia_gpu_validation`): an acquire-fence semaphore destroyed before its batch completed, which aborted FEMU's host renderer on window close; fixed. | w0_w3a_wgpu_backend §13 |
+
+## Epic N — Internationalisation (with G8 and A12b)
+
+One design doc: `documentation/g8_n0_intl_design.md`. What is left is
+translation review and later work (ROADMAP_LIBCOSMIC.md, Epic N).
+
+| ID | What | Doc |
+|---|---|---|
+| N0 / G8a | Intl spike (pre-main locale shim, jiff over Fuchsia's TZif, ICU4X; formats follow the first language) and the `intl` setting: per-account languages, admin zone and login language, validated and written to setui's `Intl` by one reconciler (`Unknown` for auto 24-hour); the WM's `IntlGate` starts the shell, and the greeter at boot, in the profile's language and relaunches it on a language change only; `settings-ctl intl`. | g8_n0_intl_design §18-§19 |
+| G8c | Network time: timekeeper samples at boot and hourly (workbench: a day later), so a wrong clock is right seconds after the network is up; `//local` settings only. | g8_n0_intl_design §20 |
+| N1 | Ported apps start in the desktop's language and time zone unchanged: `camellia_posix_locale` sets the POSIX locale environment before `main`, `intl.shard.cml`, the zone files (`camellia_zoneinfo`), all of libcosmic's translations. | g8_n0_intl_design §21 |
+| N2 | `camellia_l10n` (`catalogue!`, `fl!`) and `camellia_intl` (the live profile): Camellia's own strings translated like a ported app's; the catalogue check. | g8_n0_intl_design §22 |
+| G8b | Settings > Region & Language and Date & Time: ordered languages, the login screen's language, the time zone and the 24-hour clock, picked in a searchable drawer. | g8_n0_intl_design §23 |
+| N3 | Camellia's own text in eleven languages: the shell, Settings, the Store and its service, the System Monitor, About, the greeter; app names, summaries and permission reasons (`camellia_apps::translate`), and `camellia_app_text`. | g8_n0_intl_design §24 |
+| N4 | `camellia_l10n::format`: dates, times and numbers as the first language writes them, live with the time zone and the 24-hour setting; the clock's six styles and calendar, notification times, sizes and percentages, Settings previews. | g8_n0_intl_design §25 |
+| A12b | The keyboard-layout indicator: every label is the layout's code (`GR`, `SI`), small; a click lists the installed layouts by name, in the reader's language, and switches; `camellia_layouts` holds the names for the panel and Settings. | g8_n0_intl_design §26 |
+| N5 | Every offered language drawn in its own font at every weight: Noto Gurmukhi and Ol Chiki (Punjabi and Santali offered), CJK headings in Plex rather than a serif, Traditional shapes for `zh-Hant`, window titles in the user's Han shapes; a test over the Settings table. | g8_n0_intl_design §27 |
 
 ## App ports (LIBCOSMIC_APPS_PLAN.md)
 
@@ -278,6 +300,37 @@ driver and the NUC leg), after H0 (ROADMAP_LIBCOSMIC.md).
 |---|---|---|
 | F33 | Fuchsia `releases/f33`: records audited first; pkg-cache's resolver now upstream's (patch reduced, policy allowlists); a Bazel visibility patch; element_manager's config as capabilities; ICU 2.3; build and `run_all.py` green, matrix re-recorded with one order-dependent 2.0 finding open. | f33_fuchsia_uptake |
 
+## Technical debt and reviews
+
+Structural debt and review passes, from [tech_debt.md](documentation/tech_debt.md),
+which holds each item's full record; open items (DEBT7, DEBT11) are there
+with their triggers.
+
+| ID | What | Doc |
+|---|---|---|
+| R1-R3 | Shared helpers after the U6/U7 reviews: `camellia_session_client`, `curtain::Curtain`, `camellia_hanging_get`, one refusal-wording table. | tech_debt |
+| DEBT1 | The greeter's screens as `flow::Form` descriptors. | tech_debt |
+| DEBT2 | Closed, not worth doing (a widget crate shared across render stacks). | tech_debt |
+| DEBT3 | Settings app pages split into per-page modules; the Wallpaper & Desktop page. | tech_debt |
+| DEBT4 | The harness's step dispatcher is a table. | tech_debt |
+| DEBT5 | `wm.rs` split (5,048 to ~950 lines) and `CamelliaWm`'s fields grouped. | debt5_wm_refactor |
+| DEBT6 | Every Camellia source formatted (`tools/format.py`, checked by `run_all.py`). | tech_debt |
+| DEBT8 | T3 `remove_account`. | u8_logout_audit |
+| DEBT9 | The hermetic re-mount read failure: Fxfs's key manager, gone on F33. | tech_debt |
+| DEBT10 | No Camellia package carries the non-production tag (compio-runtime without scoped-tls). | debt10_compio_scoped_tls |
+| DEBT12 | `camellia_e2e_tests` split by area. | tech_debt |
+| DEBT13 | The dock publishes its items; `dock_edge_reveal` waits on them. | tech_debt |
+| DEBT14 | No detached tasks in Camellia's own code (`fuchsia_async::Scope`). | tech_debt |
+| DEBT15 | The greeter's clicks after a second logout (pointer stream forgotten with its device). | tech_debt |
+| DEBT16 | compio's `WouldBlock` crash; superseded by DEBT19. | tech_debt |
+| DEBT17 | Accepted, not fixed: the panel and applets stay live under fullscreen. | tech_debt |
+| DEBT18 | `AppRemover`'s `NOT_LOGGED_IN` and `WRONG_ACCOUNT` tested, with positive controls. | debt18_app_host_account_checks |
+| DEBT19 | Idle Files no longer spins a core: polling waits on a Zircon port; `files_idle_cpu`. | debt19_polling_zx_port |
+| DEBT20 | Folder watching over `fuchsia.io/Directory.Watch` (notify's Fuchsia backend). | debt20_native_folder_watching |
+| DEBT21 | `apps_idle_cpu`: every app, the shell and the services at most 2% while idle. | debt21_idle_cpu_all_apps |
+| DEBT22 | tokio's I/O driver on Fuchsia measured for ports; libc's `EFD_CLOEXEC` backported. | debt22_tokio_io_driver |
+| OSS1-OSS4 | Pre-release audits: the security-critical daemons, the client runtime and supervisor, the shell fleet and apps (47 findings fixed), and open-source hygiene. | tech_debt |
+
 ## Lessons these tasks established
 
 The distilled rules are in CLAUDE.md ("Design rules"). The meta-lesson worth
@@ -303,6 +356,15 @@ Epic P added three of its own:
   never be offered.
 - **A shared collection is a shared privilege.** Offers to a collection
   reach every member (P7c): per-app privilege needs a collection per app.
+
+Epic M added these:
+- **A concurrency fix at one hop is no fix if the next serves one call at
+  a time.** Settings asked the store for every app's size at once, and the
+  store answered them in turn (M1 §10.8): each hop's serving loop is part
+  of the fix.
+- **Record a state only after the effect it stands for.** The low-space
+  check moved its level before its notification went out, so a failed
+  send was never retried (M1 §10.9).
 
 Epic W added these:
 - **A signalled event is not a completed batch.** The acquire-fence

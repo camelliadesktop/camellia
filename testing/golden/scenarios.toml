@@ -311,10 +311,13 @@ stable_regions_only = true
 # until its output does); `close` closes an
 # app's windows; `accounts` runs `"logout"` / `"logout-force"` (checks the
 # user layer is gone and the window manager did not restart),
-# `"logout-declined"` (an app said no; nothing changed) or `"login"` (U4);
+# `"logout-declined"` (an app said no; nothing changed) or `"login"` (U4),
+# or `"session-restart"` (H7: the whole session, launching nothing as it ends);
 # `power` runs `power-ctl` in the toolbox (F3: `"battery 54 discharging 185"`,
 # a simulated battery; `"real"` stops simulating); `pause` sleeps that many
 # seconds (only for what nothing signals: an idle timer);
+# `notify` posts a notification mid-scenario (its value: `notify-ctl notify`'s
+# arguments; dismissed with the scenario's own);
 # `crash` kills a component's process (H7: `"camellia_wm.cm"`)
 # and waits until the window manager's Inspect tree is readable again. `teardown` steps undo WM state that outlives a scenario's
 # windows (tiling mode, the active workspace). A scenario with no crops takes
@@ -368,6 +371,108 @@ steps = [
   { chord = "Mod+Shift+M" },
   { window = { mark = "w", state = "normal", visible = true, focused = true, moved = [0, 0] } },
 ]
+
+[scenario.fullscreen_over_panel]
+description = "T3: a fullscreen window covers the panel for the pointer too -- the panel's strip is the window's (a browser's address bar), not the hidden panel's; out of fullscreen the panel takes it again."
+# The panel as in `toast`, brought up live and taken down after.
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+steps = [
+  { value = { path = "shell/camellia_panel/shown", equals = 1 } },
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello", state = "normal", focused = true } },
+  # Not fullscreen: the panel's strip is the panel's.
+  { move = [960, 12] },
+  { value = { path = "input/hover_target", contains = "shell:camellia_panel" } },
+  { chord = "Mod+F" },
+  { window = { mark = "w", state = "fullscreen", rect = [0, 0, 1920, 1080] } },
+  # Fullscreen: the same point is the window's body, and a click there
+  # stays with the window.
+  { move = [960, 13] },
+  { value = { path = "input/hover_target", contains = "Body(", excludes = "shell:" } },
+  { click = [960, 13] },
+  { window = { mark = "w", state = "fullscreen", focused = true } },
+  { chord = "Mod+F" },
+  { window = { mark = "w", state = "normal", moved = [0, 0] } },
+  { move = [960, 12] },
+  { value = { path = "input/hover_target", contains = "shell:camellia_panel" } },
+  { move = [960, 700] },
+]
+
+[scenario.toast_over_fullscreen]
+description = "T3: a notification posted while a window is fullscreen shows over it and takes the pointer there -- a toast is a popup of the panel, which the window covers, raised under the overlay band."
+# The panel as in `toast`, brought up live and taken down after.
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" }]
+stable_regions_only = true
+steps = [
+  { value = { path = "shell/camellia_panel/shown", equals = 1 } },
+  { mark = { as = "w", app = "org.camelliadesktop.CosmicHello", focused = true } },
+  { chord = "Mod+F" },
+  { window = { mark = "w", state = "fullscreen", rect = [0, 0, 1920, 1080] } },
+  # Posted while fullscreen: the popup is restacked as it is embedded, not
+  # at some later layout (before, it was attached over everything and the
+  # hit list disagreed).
+  { notify = '--summary "Build finished" --body "camellia_wm: 0 errors, 0 warnings" --app fx --icon emblem-ok-symbolic --timeout 0 --action default=Open --action later=Later' },
+  # The card (as in `toast`) is the pointer's; the panel's strip beside it
+  # is the window's.
+  { move = [1716, 150] },
+  { value = { path = "input/hover_target", contains = "popup:" } },
+  { move = [300, 13] },
+  { value = { path = "input/hover_target", contains = "Body(", excludes = "shell:" } },
+  { move = [960, 700] },
+]
+
+  # The card drawn over the fullscreen window, where `toast` draws it over
+  # the desktop.
+  [[scenario.toast_over_fullscreen.crop]]
+  name = "card"
+  rect = [1516, 36, 400, 172]
+
+[scenario.fullscreen_dialog]
+description = "T3: a dialog of a fullscreen window (the system file chooser, S3.3's transient) draws and takes the pointer over it -- the fullscreen band holds the window and its dialog -- and a click on Cancel closes it."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/cosmic_open_dialog#meta/cosmic_open_dialog.cm", name = "org.cosmic.OpenDialogDemo" }]
+steps = [
+  { accounts = "put files/AppData/org.cosmic.OpenDialogDemo/hello.txt hello" },
+  { mark = { as = "w", app = "org.cosmic.OpenDialogDemo" } },
+  { still = true },
+  { chord = "Mod+F" },
+  { window = { mark = "w", state = "fullscreen", rect = [0, 0, 1920, 1080] } },
+  # The example's Open button, at the right of its fullscreen header.
+  { click = [1759, 23] },
+  { windows = 2 },
+  # The dialog's middle is the dialog's, not the window under it.
+  { move = [960, 540] },
+  { value = { path = "input/hover_target", contains = "Body(", excludes = "org.cosmic.OpenDialogDemo" } },
+  { move = [1500, 1000] },
+  { still = true },
+]
+# Cancel closes the dialog after the capture; then, as in
+# `open_dialog_example`, no app folder is left behind (other scenarios crop
+# Application Data's listing).
+teardown = [
+  { click = [1188, 748] },
+  { windows = 1 },
+  { window = { app = "org.cosmic.OpenDialogDemo", state = "fullscreen", focused = true } },
+  { accounts = "rm files/AppData/org.cosmic.OpenDialogDemo/hello.txt" },
+  { accounts = "rm files/AppData/org.cosmic.OpenDialogDemo" },
+]
+
+  # The dialog's footer (filter, Cancel, Open) over the fullscreen window.
+  [[scenario.fullscreen_dialog.crop]]
+  name = "footer"
+  rect = [596, 716, 728, 72]
 
 [scenario.maximized_ssd]
 description = "T3: a server-decorated window maximized by chord -- controls and the rounded corner at the display edge (C2 section 13)."
@@ -567,6 +672,26 @@ steps = [
   { window = { app = "org.camelliadesktop.CosmicHello", count = 1, focused = true } },
   { value = { shell = "camellia_bg", path = "wallpaper/view", equals = "1920x1080" } },
   { value = { shell = "camellia_bg", path = "wallpaper/failures_total", equals = 0 } },
+]
+
+[scenario.session_restart]
+description = "T3: H7 -- a session restart while the account's dock is off and the machine's on: as the session ends the settings fall back to the machine's, and the window manager must not launch the dock then (a child created during the teardown can hang it). The session comes back each time."
+apps = []
+steps = [
+  # Logged out, a setting is the machine's.
+  { accounts = "logout-force" },
+  { settings = { set = '(dock: (enabled: true))' } },
+  { accounts = "login" },
+  { settings = { set = '(dock: (enabled: false))' } },
+  { still = true },
+  { accounts = "session-restart" },
+  { still = true },
+  { accounts = "session-restart" },
+]
+teardown = [
+  { accounts = "logout-force" },
+  { settings = { set = '(dock: (enabled: false))' } },
+  { accounts = "login" },
 ]
 
 [scenario.logout]
@@ -979,8 +1104,8 @@ steps = [
   { wm = "settings" },
   { window = { app = "org.camelliadesktop.Settings", count = 1 } },
   { mark = { as = "s", app = "org.camelliadesktop.Settings" } },
-  # The nav bar's Accounts entry (8th item).
-  { click = [77, 348], at = "s" },
+  # The nav bar's Accounts entry (10th item).
+  { click = [77, 428], at = "s" },
   { input = "wait 1000" },
 ]
 teardown = [
@@ -1348,8 +1473,8 @@ steps = [
   { wm = "settings" },
   { window = { app = "org.camelliadesktop.Settings", count = 1 } },
   { mark = { as = "s", app = "org.camelliadesktop.Settings" } },
-  # The nav bar's last entry, below Accounts (accounts_page clicks 348).
-  { click = [77, 388], at = "s" },
+  # The nav bar's last entry, below Accounts (accounts_page clicks 428).
+  { click = [77, 468], at = "s" },
   { input = "wait 1500" },
 ]
 teardown = [
@@ -1407,7 +1532,7 @@ steps = [
   { wm = "settings" },
   { window = { app = "org.camelliadesktop.Settings", count = 1 } },
   { mark = { as = "s", app = "org.camelliadesktop.Settings" } },
-  { click = [77, 348], at = "s" },
+  { click = [77, 428], at = "s" },
   { input = "wait 1000" },
   # Golden2's Remove... (the second row of the list).
   { click = [786, 482], at = "s" },
@@ -1504,6 +1629,212 @@ steps = [
   { settings = { set = "(scale: (factor: 1.0))" } },
 ]
 teardown = [
+  { accounts = "remove-second" },
+]
+
+[scenario.intl_hour_cycle_auto]
+description = "T3: G8a -- \"auto\" 24-hour time is written to setui as HourCycle::Unknown and clears setui's stored 12-hour default: from h12, English (UK) on auto reaches the profile as hc-h23 (CLDR's UK default), as the WM reads it."
+apps = []
+steps = [
+  { settings = { set = '(intl: (hour_cycle: "h12"))' } },
+  { value = { component = "camellia_settings", path = "intl/setui_hour_cycle", equals = "h12" } },
+  { value = { path = "intl/profile_locale", contains = "-hc-h12" } },
+  { settings = { set = '(intl: (languages: ["en-GB"], hour_cycle: "auto"))' } },
+  { value = { component = "camellia_settings", path = "intl/setui_hour_cycle", equals = "auto" } },
+  { value = { path = "intl/profile_locale", contains = "en-GB-u-" } },
+  { value = { path = "intl/profile_locale", contains = "-hc-h23" } },
+]
+teardown = [
+  { settings = { set = '(intl: (languages: [], hour_cycle: "auto"))' } },
+  { value = { path = "intl/shell_languages", equals = "en-US" } },
+]
+
+[scenario.intl_numeric_region]
+description = "T3: G8a -- a UN M.49 numeric region (English, Europe: en-150, offered in Region & Language) reaches setui and the profile expands it cleanly (Monday weeks, 24-hour, metric); a bad tag and an unknown zone are refused and change nothing."
+apps = []
+steps = [
+  { settings = { set = '(intl: (languages: ["en-150"]))' } },
+  { value = { component = "camellia_settings", path = "intl/setui_locales", equals = "en-150" } },
+  { value = { path = "intl/profile_locale", contains = "en-150-u-" } },
+  { value = { path = "intl/profile_locale", contains = "-fw-mon-hc-h23-ms-metric-" } },
+  { settings = { set = '(intl: (languages: ["not a tag"]))', refused = true } },
+  { settings = { set = '(intl: (hour_cycle: "h99"))', refused = true } },
+  { settings = { set = '(intl: (time_zone: "Mars/Olympus"))', refused = true } },
+  { value = { component = "camellia_settings", path = "intl/setui_locales", equals = "en-150" } },
+  { value = { component = "camellia_settings", path = "intl/setui_time_zone", equals = "UTC" } },
+]
+teardown = [
+  { settings = { set = '(intl: (languages: []))' } },
+  { value = { path = "intl/shell_languages", equals = "en-US" } },
+]
+
+[scenario.intl_language_relaunch]
+description = "T3: G8a -- a language change relaunches the shell fleet once the profile carries it (the WM's IntlGate); a time zone change reaches the profile and relaunches nothing. Screenshots stay US English."
+apps = []
+steps = [
+  { settings = { set = '(intl: (languages: ["el", "en-US"]))' } },
+  { value = { path = "intl/shell_languages", equals = "el,en-US" } },
+  { value = { path = "intl/last_reason", equals = "Changed" } },
+  { settings = { set = '(intl: (time_zone: "Asia/Tokyo"))' } },
+  { value = { component = "camellia_settings", path = "intl/setui_time_zone", equals = "Asia/Tokyo" } },
+  { value = { path = "intl/profile_locale", contains = "-tz-jptyo" } },
+  { value = { path = "intl/shell_languages", equals = "el,en-US" } },
+  # The fleet still runs on the profile it relaunched with, from before the
+  # zone change: a relaunch for the zone would show Tokyo here.
+  { value = { path = "intl/relaunch_profile", contains = "el-u-", excludes = "jptyo" } },
+  { settings = { set = '(intl: (languages: []))' } },
+  { value = { path = "intl/shell_languages", equals = "en-US" } },
+]
+teardown = [
+  { settings = { set = '(intl: (languages: [], time_zone: "UTC"))' } },
+  { value = { component = "camellia_settings", path = "intl/setui_time_zone", equals = "UTC" } },
+]
+
+[scenario.intl_settings]
+description = "T3: G8b -- Settings > Region & Language and Date & Time. A language is added, and a time zone chosen, by typing part of its English name in the drawer and pressing Enter; the settings service passes each to setui, and the shell relaunches in the language. Each page's reset puts its own keys back."
+apps = []
+steps = [
+  { wm = "settings" },
+  { window = { app = "org.camelliadesktop.Settings", count = 1 } },
+  { mark = { as = "s", app = "org.camelliadesktop.Settings" } },
+  # Region & Language: Add, then the first match.
+  { click = [77, 348], at = "s" },
+  { input = "wait 800" },
+  { click = [808, 244], at = "s" },
+  { input = "wait 1200" },
+  { type = "greek" },
+  { key = "Enter" },
+  { value = { component = "camellia_settings", path = "intl/setui_locales", equals = "el" } },
+  { value = { path = "intl/shell_languages", equals = "el" } },
+  # Date & Time: the zone.
+  { click = [77, 388], at = "s" },
+  { input = "wait 800" },
+  { click = [797, 207], at = "s" },
+  { input = "wait 1200" },
+  { type = "athens" },
+  { key = "Enter" },
+  { value = { component = "camellia_settings", path = "intl/setui_time_zone", equals = "Europe/Athens" } },
+  # Its reset leaves the language alone; the other page's puts that back.
+  { input = "wait 800" },
+  { click = [392, 332], at = "s" },
+  { value = { component = "camellia_settings", path = "intl/setui_time_zone", equals = "UTC" } },
+  { value = { component = "camellia_settings", path = "intl/setui_locales", equals = "el" } },
+  { click = [77, 348], at = "s" },
+  { input = "wait 800" },
+  { click = [392, 670], at = "s" },
+  { value = { component = "camellia_settings", path = "intl/setui_locales", equals = "en-US" } },
+]
+teardown = [
+  { close = "org.camelliadesktop.Settings" },
+  { settings = { set = '(intl: (languages: [], time_zone: "UTC"))' } },
+  { value = { component = "camellia_settings", path = "intl/setui_time_zone", equals = "UTC" } },
+  { value = { path = "intl/shell_languages", equals = "en-US" } },
+]
+
+[scenario.intl_apps]
+description = "T3: N1 -- a ported app starts in the desktop's language and zone with nothing of its own for either: the locale environment set before main (locale/ in every app's Inspect), the platform's zone files routed to it, and the shell and its applets the same after the language relaunch. N3: the dock names the apps in that language."
+apps = []
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)],
+dock: (enabled: true, autohide: "never"))
+"""
+steps = [
+  { settings = { set = '(intl: (languages: ["el", "en-US"], time_zone: "Europe/Athens"))' } },
+  { value = { path = "intl/profile_locale", contains = "-tz-grath" } },
+  { value = { path = "intl/shell_languages", equals = "el,en-US" } },
+  { value = { path = "shell/camellia_panel/shown", equals = 1 } },
+  # N2: the new panel is on screen by itself. Nothing here moves the pointer or
+  # opens a window, either of which would hide a relaunch that asks for no frame.
+  { value = { shell = "camellia_panel", path = "applets/power/ready", equals = 1 } },
+  # N3: app names, from each package's app.ron through the library.
+  { value = { shell = "dock", path = "dock/names", contains = "Αρχεία, Επεξεργαστής κειμένου" } },
+  { launch = "org.camelliadesktop.Edit" },
+  { value = { of = "org.camelliadesktop.Edit", path = "locale/language", equals = "el:en-US" } },
+  { value = { of = "org.camelliadesktop.Edit", path = "locale/time_zone", equals = "Europe/Athens" } },
+  { value = { of = "org.camelliadesktop.Edit", path = "locale/zoneinfo", equals = true } },
+  { value = { shell = "camellia_panel", path = "locale/language", equals = "el:en-US" } },
+  { value = { shell = "camellia_panel/clock", path = "locale/language", equals = "el:en-US" } },
+  { value = { shell = "camellia_panel/clock", path = "locale/zoneinfo", equals = true } },
+  # N2: Camellia's own strings, from the applet's catalogue.
+  { value = { shell = "camellia_panel/power", path = "power_applet/status", equals = "Χωρίς μπαταρία" } },
+]
+teardown = [
+  { close = "org.camelliadesktop.Edit" },
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+  { settings = { set = '(intl: (languages: [], time_zone: "UTC"))' } },
+  { value = { component = "camellia_settings", path = "intl/setui_time_zone", equals = "UTC" } },
+  { value = { path = "intl/shell_languages", equals = "en-US" } },
+]
+
+[scenario.intl_time_zone]
+description = "T3: N4 -- the clock writes the date and time as the first language does, and a change of time zone or of the 24-hour setting reaches the running applet: `clock/example` is its style at a fixed moment (2026-09-30 11:23 UTC). The calendar's week starts where the region says."
+apps = []
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+steps = [
+  { value = { shell = "camellia_panel/clock", path = "clock/example", contains = "Wednesday, September 30 11:23" } },
+  { value = { shell = "camellia_panel/clock", path = "clock/first_weekday", equals = "Sunday" } },
+  { settings = { set = '(intl: (languages: ["el"], time_zone: "Europe/Athens"))' } },
+  { value = { path = "intl/shell_languages", equals = "el" } },
+  # Greece's own hour cycle is the 12-hour one (CLDR).
+  { value = { shell = "camellia_panel/clock", path = "clock/example", contains = "Τετάρτη 30 Σεπτεμβρίου 2:23" } },
+  { value = { shell = "camellia_panel/clock", path = "clock/first_weekday", equals = "Monday" } },
+  { value = { shell = "camellia_panel", path = "applets/clock/embeddings_total", equals = 1 } },
+  # Live, in the same applet.
+  { settings = { set = '(intl: (time_zone: "Asia/Tokyo"))' } },
+  { value = { shell = "camellia_panel/clock", path = "clock/example", contains = "Τετάρτη 30 Σεπτεμβρίου 8:23" } },
+  { settings = { set = '(intl: (hour_cycle: "h23"))' } },
+  { value = { shell = "camellia_panel/clock", path = "clock/example", equals = "Τετάρτη 30 Σεπτεμβρίου 20:23" } },
+  { value = { shell = "camellia_panel", path = "applets/clock/embeddings_total", equals = 1 } },
+]
+teardown = [
+  { settings = { set = '(intl: (languages: [], time_zone: "UTC", hour_cycle: "auto"))' } },
+  { value = { component = "camellia_settings", path = "intl/setui_time_zone", equals = "UTC" } },
+  { value = { path = "intl/shell_languages", equals = "en-US" } },
+]
+
+[scenario.network_time]
+description = "T3: G8c -- the image takes the time from the network at start and then hourly, not a day after boot as workbench does: timekeeper runs with //local's settings (lost if //local is re-created without them). The settings, not a sample: the suite does not need the internet."
+apps = []
+steps = [
+  { value = { platform = "core/timekeeper", path = "structured_config/first_sampling_delay_sec", equals = 0 } },
+  { value = { platform = "core/timekeeper", path = "structured_config/back_off_time_between_pull_samples_sec", equals = 3600 } },
+]
+
+[scenario.intl_per_user]
+description = "T3: G8a -- languages are each account's own and the time zone the machine's: a second (standard) account cannot set the zone; each login puts that account's languages in setui and relaunches the shell in them; after a logout setui holds the login language again (U8: setui_is_machine)."
+apps = []
+steps = [
+  { settings = { set = '(intl: (languages: ["el"]))' } },
+  { value = { component = "camellia_settings", path = "intl/setui_locales", equals = "el" } },
+  { value = { path = "intl/shell_languages", equals = "el" } },
+  { accounts = "second" },
+  { settings = { set = '(intl: (time_zone: "Europe/Athens"))', refused = true } },
+  { value = { component = "camellia_settings", path = "intl/setui_locales", equals = "en-US" } },
+  { value = { path = "intl/shell_languages", equals = "en-US" } },
+  { settings = { set = '(intl: (languages: ["de"]))' } },
+  { value = { path = "intl/shell_languages", equals = "de" } },
+  { accounts = "harness" },
+  { value = { component = "camellia_settings", path = "intl/setui_locales", equals = "el" } },
+  { value = { path = "intl/shell_languages", equals = "el" } },
+  { accounts = "logout-force" },
+  { value = { component = "camellia_settings", path = "intl/setui_is_machine", equals = 1 } },
+  { value = { component = "camellia_settings", path = "intl/setui_locales", equals = "en-US" } },
+  { accounts = "login" },
+  { value = { path = "intl/shell_languages", equals = "el" } },
+]
+teardown = [
+  { settings = { set = '(intl: (languages: []))' } },
+  { value = { path = "intl/shell_languages", equals = "en-US" } },
   { accounts = "remove-second" },
 ]
 
@@ -2463,6 +2794,62 @@ teardown = [
   name = "field_text"
   rect = [772, 272, 105, 64]
 
+[scenario.files_external_change]
+description = "DEBT20 (acceptance): a file another app makes in the folder Files shows is listed within 2 s, reported by the folder's fuchsia.io watch (Fxfs's Directory.Watch through notify's Fuchsia backend), not by the polling watcher's 30 s rescan."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "rm files/Music/debt20.txt" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { still = true },
+  # Music in the sidebar: the folder Files then watches.
+  { click = [106, 151], at = "w" },
+  { still = true },
+  { accounts = "put files/Music/debt20.txt made by another app" },
+  # The deadline: the polling watcher took up to 30 s.
+  { pause = 2 },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { accounts = "rm files/Music/debt20.txt" },
+]
+
+  # Music's name column: the new file, its first row.
+  [[scenario.files_external_change.crop]]
+  name = "listed"
+  at = "w"
+  rect = [314, 118, 280, 40]
+
+[scenario.edit_external_change]
+description = "DEBT20 (acceptance): a document open in the Text Editor through Open With, saved by another app (a new file renamed over it), reloads in the editor within 2 s. The files service's document directory serves Directory.Watch for its one name, forwarded from the real folder's; a write in place is the backend's 2 s poll of the watched file."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { accounts = "put files/Music/debt20_edit.txt before the other app" },
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { still = true },
+  { click = [106, 151], at = "w" },
+  { still = true },
+  { dclick = [408, 138], at = "w" },
+  { window = { app = "org.camelliadesktop.Edit", focused = true } },
+  { mark = { as = "e", app = "org.camelliadesktop.Edit" } },
+  { still = true },
+  { accounts = "replace files/Music/debt20_edit.txt saved by another app" },
+  { pause = 2 },
+  { move = [1900, 1060] },
+  { still = true },
+]
+teardown = [
+  { close = "org.camelliadesktop.Edit" },
+  { accounts = "rm files/Music/debt20_edit.txt" },
+  { accounts = "rm files/AppData/org.camelliadesktop.Edit" },
+]
+
+  # The file's tab and its reloaded text.
+  [[scenario.edit_external_change.crop]]
+  name = "document"
+  at = "e"
+  rect = [10, 36, 320, 60]
+
 [scenario.files_trash]
 description = "S6a: Delete in Files moves the file into the Trash, which the files service keeps outside the user's files; Restore from trash puts it back; trashed again, the Trash lists it and the sidebar shows a full bin."
 apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
@@ -3084,6 +3471,48 @@ steps = [
   name = "popup"
   rect = [1476, 36, 336, 192]
 
+[scenario.keyboard_layouts]
+description = "T3: A12b -- the panel's keyboard-layout indicator opens the list of installed layouts, the active one ticked; choosing one switches to it and closes the list; Escape closes it and changes nothing; Mod+Shift+Space still cycles."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)])
+"""
+apps = []
+stable_regions_only = true
+steps = [
+  { value = { shell = "camellia_panel", path = "applets/audio/ready", equals = 1 } },
+  { settings = { set = '(input: (layouts: ["us", "gr", "ch"]))' } },
+  { value = { path = "input/keyboard_layout", equals = "us" } },
+  # The third row: German (Switzerland).
+  { click = [1757, 18] },
+  { value = { path = "render/popups_open", equals = 1 } },
+  { click = [1600, 138] },
+  { value = { path = "input/keyboard_layout", equals = "ch" } },
+  { value = { path = "render/popups_open", equals = 0 } },
+  # Escape leaves the layout alone.
+  { click = [1757, 18] },
+  { value = { path = "render/popups_open", equals = 1 } },
+  { key = "Escape" },
+  { value = { path = "render/popups_open", equals = 0 } },
+  { value = { path = "input/keyboard_layout", equals = "ch" } },
+  # The shortcut goes on from there, round to the first.
+  { input = "chord Mod+Shift+Space" },
+  { value = { path = "input/keyboard_layout", equals = "us" } },
+  # The list, for the picture; the pointer off it.
+  { click = [1757, 18] },
+  { value = { path = "render/popups_open", equals = 1 } },
+  { move = [960, 700] },
+  { input = "wait 1500" },
+]
+teardown = [{ settings = { set = '(input: (layouts: ["us", "gr"]))' } }]
+
+  [[scenario.keyboard_layouts.crop]]
+  name = "list"
+  rect = [1511, 42, 260, 120]
+
 [scenario.network_applet]
 description = "T3: F4 -- the panel's network applet: FEMU's virtual Ethernet is the primary interface, online by the platform's reachability check (its HTTP probe; QEMU's user networking answers no ping), and the popup lists it with its addresses; no Wi-Fi section without a Wi-Fi interface."
 config = """
@@ -3391,16 +3820,16 @@ steps = [
   { input = "scroll -25" },
   { input = "wait 1500" },
   # Rows, top to bottom (window coordinates): Clock; Volume, Network,
-  # Battery, Notifications; the switches at x 812.
-  { click = [812, 659], at = "s" },
+  # Battery, Notifications, System Monitor (off, M1); the switches at x 812.
+  { click = [812, 610], at = "s" },
   { value = { shell = "camellia_panel", path = "applets/network/shown", equals = 0 } },
   { value = { shell = "camellia_panel", path = "applets/layout", contains = 'end: ["audio", "power", "notifications"]' } },
-  # Now Volume, Battery, Notifications, Network (off).
-  { click = [812, 757], at = "s" },
+  # Now Volume, Battery, Notifications, Network (off), System Monitor (off).
+  { click = [812, 708], at = "s" },
   { value = { shell = "camellia_panel", path = "applets/network/shown", equals = 1 } },
   { value = { shell = "camellia_panel", path = "applets/layout", contains = 'end: ["audio", "power", "network", "notifications"]' } },
   # Network (third row) up one.
-  { click = [725, 708], at = "s" },
+  { click = [725, 659], at = "s" },
   { value = { shell = "camellia_panel", path = "applets/layout", contains = 'end: ["audio", "network", "power", "notifications"]' } },
   { move = [1400, 900] },
   { input = "wait 1000" },
@@ -3409,8 +3838,260 @@ teardown = [
   { close = "org.camelliadesktop.Settings" },
 ]
 
-  # The section in the packaged order: no arrows on the clock or the bell.
+  # The section in the packaged order: no arrows on the clock or the bell;
+  # M1's System Monitor off at the foot of the right group.
   [[scenario.applets_page.crop]]
   name = "applets"
   at = "s"
-  rect = [321, 408, 546, 440]
+  rect = [321, 386, 546, 442]
+
+[scenario.settings_app_size]
+description = "T3: M1 §5.6 -- an app's sizes as Settings > Apps shows them, end to end: the store's package figure (each file once, uncompressed, part of it shared with other apps' packages) and this account's data and documents, measured now by the user layer's files service through the app host. Known files go in HelloWorld's two folders (5 and 11 bytes); store-ctl reads the same figures Settings does."
+steps = [
+  { accounts = "put apps/org.camelliadesktop.HelloWorld/m1_size.bin 12345" },
+  { accounts = "put files/AppData/org.camelliadesktop.HelloWorld/m1_size.txt hello world" },
+  { store = { run = "size org.camelliadesktop.HelloWorld", contains = "data 5 documents 11" } },
+  # The package is measured, and shares the runtime with the other apps.
+  { store = { run = "size org.camelliadesktop.HelloWorld", contains = "HelloWorld: package " } },
+  { store = { run = "size org.camelliadesktop.Settings", contains = "not one of this account's apps" } },
+]
+teardown = [
+  { accounts = "rm apps/org.camelliadesktop.HelloWorld/m1_size.bin" },
+  { accounts = "rm apps/org.camelliadesktop.HelloWorld" },
+  { accounts = "rm files/AppData/org.camelliadesktop.HelloWorld/m1_size.txt" },
+  { accounts = "rm files/AppData/org.camelliadesktop.HelloWorld" },
+]
+
+[scenario.store_low_space]
+description = "T3: M1 §5.7 -- the store's free-space check. The reading is simulated (store-ctl disk simulate; filling the emulator's disk is not a test) against the real total (10 GiB on FEMU: low below 1 GiB, critical below 500 MiB). Low notifies once; critical replaces it and refuses an install before fetching; above critical but under low is low again without a notification; the real reading clears the level and withdraws the notification."
+steps = [
+  { store = { run = "disk", contains = "level ok" } },
+  # 600 MiB: low.
+  { store = { run = "disk simulate 629145600", contains = "simulated at 629145600" } },
+  { store = { run = "disk", contains = "level low (simulated)" } },
+  { notifications = { contains = "Disk almost full" } },
+  # 100 MiB: critical, the same notification replaced.
+  { store = { run = "disk simulate 104857600" } },
+  { store = { run = "disk", contains = "level critical (simulated)" } },
+  { notifications = { contains = "Disk full", lacks = "Disk almost full" } },
+  { store = { run = "install fuchsia-pkg://camelliadesktop.org/m1_nothing?hash=0000000000000000000000000000000000000000000000000000000000000000", contains = "NoSpace" } },
+  # Clear of critical (550 MiB and up) but under low: low, nothing new.
+  { store = { run = "disk simulate 629145600" } },
+  { store = { run = "disk", contains = "level low (simulated)" } },
+  { store = { run = "disk clear" } },
+  { store = { run = "disk", contains = "level ok" } },
+  { notifications = { lacks = "Disk full" } },
+]
+teardown = [
+  { store = { run = "disk clear" } },
+  { store = { run = "disk" } },
+  { notifications = { run = "clear" } },
+]
+
+[scenario.logout_closes_privileged]
+description = "U8, M1 §10.7: a logout closes every privileged window (here Settings and the System Monitor), unasked, so the next account never sees the last one's pages; logging in again finds none."
+apps = []
+steps = [
+  { wm = "settings" },
+  { window = { app = "org.camelliadesktop.Settings", count = 1 } },
+  { chord = "Mod+Shift+Escape" },
+  { window = { app = "org.camelliadesktop.SystemMonitor", count = 1 } },
+  { accounts = "logout-force" },
+  { window = { app = "org.camelliadesktop.Settings", count = 0 } },
+  { window = { app = "org.camelliadesktop.SystemMonitor", count = 0 } },
+  { accounts = "login" },
+  { windows = 0 },
+]
+teardown = [
+  { close = "org.camelliadesktop.Settings" },
+  { close = "org.camelliadesktop.SystemMonitor" },
+]
+
+[scenario.monitor_chord]
+description = "M1: Mod+Shift+Escape opens the System Monitor into #monitor; again, and OpenMonitor, raise the one window; Mod+Q closes it."
+apps = []
+steps = [
+  { chord = "Mod+Shift+Escape" },
+  { window = { app = "org.camelliadesktop.SystemMonitor", focused = true } },
+  { chord = "Mod+Shift+Escape" },
+  { wm = "monitor" },
+  { window = { app = "org.camelliadesktop.SystemMonitor", count = 1, focused = true } },
+  { chord = "Mod+Q" },
+  { window = { app = "org.camelliadesktop.SystemMonitor", count = 0 } },
+]
+teardown = [
+  { close = "org.camelliadesktop.SystemMonitor" },
+]
+
+[scenario.monitor_force_quit]
+description = "M1: the System Monitor ends apps. Force Quit on Hello, confirmed, ends it; Quit on the multi-window fixture is declined (it confirms a close), and the declined dialog's Force Quit ends it. Coordinates are the Apps page's at scale 1.0, rows sorted by app id."
+apps = [
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" },
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_multi_window_app_pkg#meta/cosmic_multi_window_app.cm", name = "org.camelliadesktop.CosmicMultiWindow" },
+]
+steps = [
+  { chord = "Mod+Shift+Escape" },
+  { mark = { as = "m", app = "org.camelliadesktop.SystemMonitor", focused = true } },
+  # It opens on Resources; Apps is the second item in the side bar.
+  { click = [71, 111], at = "m" },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps_listed", equals = 2 } },
+  # Hello: select its row, Force Quit..., confirm.
+  { click = [500, 169], at = "m" },
+  { click = [866, 81], at = "m" },
+  { click = [691, 369], at = "m" },
+  { window = { app = "org.camelliadesktop.CosmicHello", count = 0 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/last_action", equals = "force quit org.camelliadesktop.CosmicHello: ok" } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps_listed", equals = 1 } },
+  # The fixture, now the first row: Quit, which it declines.
+  { click = [500, 169], at = "m" },
+  { click = [770, 81], at = "m" },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/last_action", equals = "quit org.camelliadesktop.CosmicMultiWindow: declined" } },
+  { window = { app = "org.camelliadesktop.CosmicMultiWindow", count = 1 } },
+  # The declined dialog offers Force Quit.
+  { click = [691, 379], at = "m" },
+  { window = { app = "org.camelliadesktop.CosmicMultiWindow", count = 0 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/last_action", equals = "force quit org.camelliadesktop.CosmicMultiWindow: ok" } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps_listed", equals = 0 } },
+  { chord = "Mod+Q" },
+  { window = { app = "org.camelliadesktop.SystemMonitor", count = 0 } },
+]
+teardown = [
+  { close = "org.camelliadesktop.SystemMonitor" },
+  { remove = "org.camelliadesktop.CosmicMultiWindow" },
+]
+
+[scenario.apps_idle_cpu]
+description = "DEBT21: every app in the image and everything always running uses no CPU when idle. Eight apps by URL, the Browser through the launcher, Settings and the Store through the WM; each window up and the scene settled; then the System Monitor's Apps page (which also measures the Session group's components): each app, the shell fleet, the privileged apps and the session's services come down to at most 2% of the machine (the WM, which composites the Monitor's own updates, 5%), the machine to at most half. A spinning one never gets there and the wait fails with its value. The GPU builds stay in the gpu stage; Chromium's engine is the platform's, not in the Browser's row."
+config = """
+(shell_surface: [
+    (url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+     anchor: "top", layer: "top", size: 36, exclusive_zone: 36, background: "theme", margin: 0),
+    (url: "fuchsia-pkg://fuchsia.com/camellia_bg#meta/camellia_bg.cm",
+     anchor: "fill", layer: "background", size: 0, exclusive_zone: 0, background: "", margin: 0),
+    (url: "fuchsia-pkg://fuchsia.com/camellia_osd#meta/camellia_osd.cm",
+     anchor: "center", layer: "overlay", size: 0, exclusive_zone: 0, background: "", margin: 0,
+     visible: false, pointer: "none", show_fade_ms: 0, hide_fade_ms: 150),
+],
+dock: (enabled: true))
+"""
+# The harness's base config runs no shell surface and no dock (a bare
+# desktop for screenshots); this is the packaged shell, so it is measured.
+stable_regions_only = true
+apps = [
+  { url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" },
+  { url = "fuchsia-pkg://camelliadesktop.org/camellia_edit#meta/camellia_edit.cm", name = "org.camelliadesktop.Edit" },
+  { url = "fuchsia-pkg://camelliadesktop.org/camellia_play#meta/camellia_play.cm", name = "org.camelliadesktop.Play" },
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_gallery_app_pkg#meta/cosmic_gallery_app.cm", name = "org.camelliadesktop.CosmicGallery" },
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm", name = "org.camelliadesktop.CosmicHello" },
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_multi_window_app_pkg#meta/cosmic_multi_window_app.cm", name = "org.camelliadesktop.CosmicMultiWindow" },
+  { url = "fuchsia-pkg://camelliadesktop.org/hello_world_app_pkg#meta/hello_world_app.cm", name = "org.camelliadesktop.HelloWorld" },
+  { url = "fuchsia-pkg://camelliadesktop.org/cosmic_open_dialog#meta/cosmic_open_dialog.cm", name = "org.cosmic.OpenDialogDemo" },
+]
+steps = [
+  { window = { app = "org.camelliadesktop.Files" } },
+  { window = { app = "org.camelliadesktop.Edit" } },
+  { window = { app = "org.camelliadesktop.Play" } },
+  { window = { app = "org.camelliadesktop.CosmicGallery" } },
+  { window = { app = "org.camelliadesktop.CosmicHello" } },
+  { window = { app = "org.camelliadesktop.CosmicMultiWindow" } },
+  { window = { app = "org.camelliadesktop.HelloWorld" } },
+  { window = { app = "org.cosmic.OpenDialogDemo" } },
+  { chord = "Mod+Enter" },
+  { type = "browser" },
+  { key = "Enter" },
+  { window = { app = "org.camelliadesktop.Browser" } },
+  { wm = "settings" },
+  { window = { app = "org.camelliadesktop.Settings" } },
+  { wm = "store" },
+  { window = { app = "org.camelliadesktop.Store" } },
+  { still = true },
+  { chord = "Mod+Shift+Escape" },
+  { mark = { as = "m", app = "org.camelliadesktop.SystemMonitor", focused = true } },
+  # It opens on Resources; Apps is the second item in the side bar.
+  { click = [71, 111], at = "m" },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps_listed", equals = 9 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps/org.camelliadesktop.Files/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps/org.camelliadesktop.Edit/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps/org.camelliadesktop.Play/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps/org.camelliadesktop.CosmicGallery/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps/org.camelliadesktop.CosmicHello/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps/org.camelliadesktop.CosmicMultiWindow/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps/org.camelliadesktop.HelloWorld/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps/org.cosmic.OpenDialogDemo/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps/org.camelliadesktop.Browser/cpu_permille", at_most = 20 } },
+  # The Session group, by the names the Processes page shows.
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/camellia_panel/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/clock/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/network/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/audio/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/power/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/notifications/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/dock/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/launcher/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/camellia_osd/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/camellia_bg/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/settings/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/store/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/camellia_settings/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/camellia_notifications/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/camellia_accounts/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/camellia_store/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/camellia_clipboard/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/camellia_font_server/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/camellia_supervisor/cpu_permille", at_most = 20 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/components/camellia_wm/cpu_permille", at_most = 50 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/cpu_permille", at_most = 500 } },
+  { chord = "Mod+Q" },
+  { window = { app = "org.camelliadesktop.SystemMonitor", count = 0 } },
+]
+teardown = [
+  { close = "org.camelliadesktop.SystemMonitor" },
+  { close = "org.camelliadesktop.Settings" },
+  { close = "org.camelliadesktop.Store" },
+  { remove = "org.camelliadesktop.Browser" },
+  { remove = "org.camelliadesktop.CosmicMultiWindow" },
+]
+
+[scenario.files_idle_cpu]
+description = "DEBT19: an idle Files app uses no CPU. Its compio thread used to spin a core (polling's poll(2) backend never slept on Fuchsia); with the Zircon-port backend it blocks. Liveness first (Files' window up and the scene settled), then the System Monitor's Apps page: Files' CPU over the sampler's interval must come down to at most 2% (20 per mille); a spinning Files stays near 250 and the wait times out."
+apps = [{ url = "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm", name = "org.camelliadesktop.Files" }]
+steps = [
+  { mark = { as = "w", app = "org.camelliadesktop.Files" } },
+  { still = true },
+  { chord = "Mod+Shift+Escape" },
+  { mark = { as = "m", app = "org.camelliadesktop.SystemMonitor", focused = true } },
+  # It opens on Resources; Apps is the second item in the side bar.
+  { click = [71, 111], at = "m" },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps_listed", equals = 1 } },
+  { value = { component = "camellia_wm/monitor:monitor", path = "ui/apps/org.camelliadesktop.Files/cpu_permille", at_most = 20 } },
+  { chord = "Mod+Q" },
+  { window = { app = "org.camelliadesktop.SystemMonitor", count = 0 } },
+]
+teardown = [
+  { close = "org.camelliadesktop.SystemMonitor" },
+]
+
+[scenario.monitor_applet]
+description = "M1: the panel's monitor applet, turned on in panel.applets: it starts, samples, and its popup opens and closes. No crop: its sparklines and figures are live."
+config = """
+(shell_surface: [(
+    url: "fuchsia-pkg://fuchsia.com/camellia_panel#meta/camellia_panel.cm",
+    anchor: "top", layer: "top", size: 36, exclusive_zone: 36,
+    background: "#1b1b1b", margin: 0,
+)],
+panel: (applets: (end: ["audio", "network", "power", "monitor", "notifications"])))
+"""
+apps = []
+stable_regions_only = true
+steps = [
+  { value = { shell = "camellia_panel", path = "applets/monitor/ready", equals = 1 } },
+  { value = { shell = "camellia_panel/monitor", path = "monitor_applet/pressure", equals = "normal" } },
+  # The applet's slot, between the battery and the bell (48 wide).
+  { click = [1858, 18] },
+  { value = { shell = "camellia_panel/monitor", path = "monitor_applet/popup_open", equals = true } },
+  # A press anywhere else dismisses it, as every applet's popup.
+  { click = [960, 700] },
+  { value = { shell = "camellia_panel/monitor", path = "monitor_applet/popup_open", equals = false } },
+]
+# The packaged layout again: the applet is off unless an account turns it on.
+teardown = [{ settings = { set = '(panel: (applets: (start: [], center: ["clock"], end: ["audio", "network", "power", "notifications"])))' } }]

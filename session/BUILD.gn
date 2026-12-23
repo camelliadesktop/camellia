@@ -20,6 +20,7 @@ fuchsia_package("camellia_session") {
     "//src/camellia/camellia_wm:camellia_wm_pkg",
     "//src/camellia/camellia-media-player:camellia-media-player",
     "//src/camellia/camellia_icons:camellia_icons_pkg",
+    "//src/camellia/camellia_zoneinfo",
     "//src/camellia/camellia_font_server:camellia_font_server_pkg",
     "//src/camellia/camellia_wallpapers:camellia_wallpapers_pkg",
     "//src/camellia/shell_probe:camellia_shell_probe_pkg",

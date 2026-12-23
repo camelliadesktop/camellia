@@ -3,6 +3,10 @@
 # found in the LICENSE file.
 
 group("camellia") {
+  # DEBT10: nothing Camellia ships may carry the tree's non-production tag
+  # (a product built for real users refuses it). GN names the path if one
+  # does; see documentation/debt10_compio_scoped_tls.md.
+  assert_no_deps = [ "//build/validate:non_production_tag" ]
   deps = [
     "camellia-media-player",
     "camellia_about",
@@ -29,6 +33,9 @@ group("camellia") {
     "camellia_hanging_get",
     "camellia_icons:camellia_icons_pkg",
     "camellia_launcher",
+    "camellia_monitor",
+    "camellia_monitor_app",
+    "camellia_monitor_applet",
     "camellia_network",
     "camellia_network_applet",
     "camellia_notifications:camellia_notifications_pkg",
@@ -85,6 +92,7 @@ group("tests") {
     "camellia_about:camellia_about_tests",
     "camellia_accounts:tests",
     "camellia_app_host:tests",
+    "camellia_app_text:camellia_app_text_tests",
     "camellia_apps:camellia_apps_tests",
     "camellia_audio_applet:camellia_audio_applet_tests",
     "camellia_bg:camellia_bg_tests",
@@ -101,10 +109,17 @@ group("tests") {
     "camellia_files_service:tests",
     "camellia_font_server:tests",
     "camellia_fonts:camellia_fonts_tests",
+    "camellia_fs_watch_tests",
     "camellia_greeter:camellia_greeter_tests",
     "camellia_hanging_get:camellia_hanging_get_tests",
+    "camellia_intl:camellia_intl_tests",
+    "camellia_l10n:camellia_l10n_tests",
     "camellia_launcher:camellia_launcher_tests",
+    "camellia_layouts:camellia_layouts_tests",
     "camellia_mime:camellia_mime_tests",
+    "camellia_monitor:camellia_monitor_tests",
+    "camellia_monitor_app:camellia_monitor_app_tests",
+    "camellia_monitor_applet:camellia_monitor_applet_tests",
     "camellia_network:camellia_network_tests",
     "camellia_network_applet:camellia_network_applet_tests",
     "camellia_notifications:camellia_notifications_tests",
@@ -112,6 +127,8 @@ group("tests") {
     "camellia_osd:camellia_osd_tests",
     "camellia_panel:camellia_panel_tests",
     "camellia_play:camellia_play_tests",
+    "camellia_polling_tests",
+    "camellia_posix_locale:camellia_posix_locale_tests",
     "camellia_power_applet:camellia_power_applet_tests",
     "camellia_power_ctl:camellia_power_ctl_tests",
     "camellia_relaunch:camellia_relaunch_tests",
@@ -121,6 +138,7 @@ group("tests") {
     "camellia_store:tests",
     "camellia_store_app:camellia_store_app_tests",
     "camellia_supervisor:tests",
+    "camellia_tokio_net_tests",
     "camellia_volume:camellia_volume_tests",
     "camellia_wallpapers:camellia_wallpapers_tests",
     "camellia_wm:camellia_wm_tests",

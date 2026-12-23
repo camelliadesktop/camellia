@@ -10,7 +10,7 @@ ffx component explore core/session-manager/session:session/camellia_wm/shell:doc
   -c 'wm-ctl toggle launcher'
 ```
 
-Verbs: `show|hide|toggle <surface>`, `settings` (U7: open the Settings application), `store` (P5: open the Store), `windows`, `activate|minimize|close
+Verbs: `show|hide|toggle <surface>`, `settings` (U7: open the Settings application), `store` (P5: open the Store), `monitor` (M1: open the System Monitor), `windows`, `activate|minimize|close
 <id>`, `workspace <n>`. It exists because no input can be synthesised on
 FEMU: the verbs a button or a chord would send are sent from here instead.
 B8's `launcher` scenario uses it (from the launcher's own namespace).

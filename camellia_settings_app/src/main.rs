@@ -19,21 +19,27 @@
 //!
 //! Design: [documentation/g6_settings_app.md](../../documentation/g6_settings_app.md).
 
+camellia_l10n::catalogue!();
+
 mod accounts;
 mod appearance_page;
 mod apps;
+mod chooser;
 mod client;
 mod display_page;
 mod dock_panel_page;
 mod drafts;
 mod fonts;
 mod fonts_page;
+/// M1: byte figures as the System Monitor writes them, shared by path.
+#[allow(dead_code)]
 mod input_page;
+mod intl;
 mod keybindings;
 mod keyboard_page;
 mod labels;
+mod languages;
 #[rustfmt::skip] // Generated: its generator owns the format (STYLE.md).
-mod layout_names;
 #[path = "../../camellia_settings/src/machine_keys.rs"]
 mod machine_keys;
 mod page_common;
@@ -42,7 +48,9 @@ mod panel_applets;
 mod schema;
 mod theme_edit;
 mod wallpaper_page;
+mod zones;
 
+use camellia_l10n::fl;
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::Subscription;
 use cosmic::widget::color_picker::ColorPickerUpdate;
@@ -56,6 +64,7 @@ use appearance_page::ThemeMsg;
 use client::{Event, Outcome, ThemeCall, ThemeState};
 use drafts::{DraftKey, Drafts};
 use fonts_page::FontsMsg;
+use intl::IntlMsg;
 use keybindings::{Binding, Bindings};
 use keyboard_page::KeyboardMsg;
 use schema::{Kind, Page};
@@ -83,13 +92,13 @@ impl PickerKey {
         PickerKey::Hint,
     ];
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            PickerKey::Field(ColorField::Accent) => "Custom accent",
+            PickerKey::Field(ColorField::Accent) => fl!("custom-accent"),
             PickerKey::Field(f) => f.label(),
-            PickerKey::Shadow => "Shadow colour",
-            PickerKey::Desktop => "Desktop colour",
-            PickerKey::Hint => "Hint colour",
+            PickerKey::Shadow => fl!("shadow-colour"),
+            PickerKey::Desktop => fl!("desktop-colour"),
+            PickerKey::Hint => fl!("hint-colour"),
         }
     }
 }
@@ -137,6 +146,8 @@ pub struct App {
     /// configuration's until the configuration reports it back (or the
     /// write fails), so two quick edits never undo each other.
     applets_written: panel_applets::Written,
+    /// G8b: the language or time zone list, while its drawer is open.
+    chooser: Option<chooser::Chooser>,
 }
 
 #[derive(Clone, Debug)]
@@ -152,6 +163,8 @@ pub enum Message {
     Fonts(FontsMsg),
     /// Keyboard layouts and shortcuts.
     Keyboard(KeyboardMsg),
+    /// G8b: Region & Language, Date & Time and their chooser.
+    Intl(IntlMsg),
     Event(Box<Event>),
     Done(Outcome),
     // Config rows.
@@ -380,12 +393,12 @@ impl App {
     }
 
     /// A12: the shipped layouts not yet installed, in the shipped order.
-    pub fn available_layouts(&self) -> Vec<(&'static str, &'static str, &'static str)> {
+    pub fn available_layouts(&self) -> Vec<(&'static str, &'static str)> {
         let installed = self.installed_layouts();
-        layout_names::LAYOUTS
+        camellia_layouts::LAYOUTS
             .iter()
             .copied()
-            .filter(|(n, _, _)| !installed.iter().any(|i| i == n))
+            .filter(|(n, _)| !installed.iter().any(|i| i == n))
             .collect()
     }
 
@@ -482,7 +495,7 @@ impl App {
             }
             KeyboardMsg::LayoutAdd(j) => {
                 let mut list = self.installed_layouts();
-                if let Some((name, _, _)) = self.available_layouts().get(j) {
+                if let Some((name, _)) = self.available_layouts().get(j) {
                     list.push(name.to_string());
                     return self.set_layouts(&list);
                 }
@@ -686,6 +699,7 @@ fn page_reset_fragments(page: Page, admin: bool) -> Vec<String> {
     if page == Page::DockPanel {
         parts.push(panel_applets::Placement::read(Some(&defaults), &[]).fragment());
     }
+    parts.extend(intl::reset_fragments(page, &defaults, admin));
     let mut out = Vec::new();
     if !parts.is_empty() {
         out.push(merge_fragments(&parts));
@@ -830,7 +844,7 @@ impl Application for App {
     }
 
     fn init(mut core: Core, _flags: ()) -> (Self, Task<Message>) {
-        core.set_header_title("Settings".to_string());
+        core.set_header_title(fl!("settings"));
         // P7b: the library pump (Settings > Apps), as the launcher's.
         camellia_apps::watch::start("P7b");
         let mut nav = nav_bar::Model::default();
@@ -865,6 +879,7 @@ impl Application for App {
             installed: Vec::new(),
             panel_installed: Vec::new(),
             applets_written: Default::default(),
+            chooser: None,
             drafts: Drafts::default(),
         };
         (app, Task::none())
@@ -876,6 +891,7 @@ impl Application for App {
 
     fn on_nav_select(&mut self, id: nav_bar::Id) -> Task<Message> {
         self.nav.activate(id);
+        self.close_chooser();
         self.status = None;
         // P7: the Apps page reads the permissions afresh each time it opens.
         if self.nav.active_data::<Page>() == Some(&Page::Apps) {
@@ -902,6 +918,8 @@ impl Application for App {
         match message {
             Message::Nav(id) => return self.on_nav_select(id),
             Message::Event(event) => match *event {
+                // A redraw is all it takes.
+                Event::Time => {}
                 Event::Config(text) => {
                     self.drafts.published(true);
                     self.load_document(&text);
@@ -943,6 +961,7 @@ impl Application for App {
             Message::Theme(msg) => return self.handle_theme(msg),
             Message::Fonts(msg) => return self.handle_fonts(msg),
             Message::Keyboard(msg) => return self.handle_keyboard(msg),
+            Message::Intl(msg) => return self.handle_intl(msg),
             Message::Done(Ok(())) => self.status = None,
             Message::Done(Err(e)) => {
                 self.drafts.failed();
@@ -991,7 +1010,7 @@ impl Application for App {
                 return self.config_set(schema::fragment(path, &schema::literal_string(v)));
             }
             Message::DoubleClickStop(i) => {
-                let ms = schema::DOUBLE_CLICK_STOPS[(i as usize).min(2)].0;
+                let ms = schema::DOUBLE_CLICK_STOPS[(i as usize).min(2)];
                 return self.config_set(schema::fragment("input.double_click_ms", &ms.to_string()));
             }
             Message::WallpaperChoice { dark, light } => {
@@ -1050,19 +1069,22 @@ impl Application for App {
         if !self.core.window.show_context {
             return None;
         }
+        if let Some(chooser) = &self.chooser {
+            return Some(chooser.view());
+        }
         let key = self.active_picker()?;
         let model = self.pickers.get(&key)?;
         let picker = model
             .builder(|u| Message::Theme(ThemeMsg::ActivePicker(u)))
             .reset_label(match key {
-                PickerKey::Field(_) => "Automatic",
-                PickerKey::Shadow => "Black",
-                PickerKey::Desktop => "Follow theme",
-                PickerKey::Hint => "Auto",
+                PickerKey::Field(_) => fl!("automatic"),
+                PickerKey::Shadow => fl!("black"),
+                PickerKey::Desktop => fl!("follow-theme"),
+                PickerKey::Hint => fl!("auto"),
             })
-            .save_label("Apply")
-            .cancel_label("Cancel")
-            .build("Recent colours", "Copy to clipboard", "Copied to clipboard");
+            .save_label(fl!("apply"))
+            .cancel_label(fl!("cancel"))
+            .build(fl!("recent-colours"), fl!("copy-to-clipboard"), fl!("copied-to-clipboard"));
         Some(
             cosmic::app::context_drawer::context_drawer(
                 picker,

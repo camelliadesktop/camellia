@@ -619,14 +619,14 @@ pub fn run_window_manager_service(
                 fwin::WindowManagerRequest::OpenAbout { responder } => {
                     MessageInternal::WindowOpenAbout { responder }
                 }
+                fwin::WindowManagerRequest::OpenMonitor { responder } => {
+                    MessageInternal::WindowOpenMonitor { responder: Some(responder) }
+                }
                 fwin::WindowManagerRequest::WatchLayout { responder } => {
                     MessageInternal::WindowWatchLayout { conn, responder }
                 }
                 fwin::WindowManagerRequest::SetLayout { name, responder } => {
                     MessageInternal::WindowSetLayout { name, responder }
-                }
-                fwin::WindowManagerRequest::CycleLayout { responder } => {
-                    MessageInternal::WindowCycleLayout { responder }
                 }
             };
             if let Err(e) = internal_sender.unbounded_send(message) {

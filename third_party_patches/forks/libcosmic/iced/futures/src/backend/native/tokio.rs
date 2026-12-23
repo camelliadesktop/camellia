@@ -5,13 +5,18 @@ pub type Executor = tokio::runtime::Runtime;
 
 impl crate::Executor for Executor {
     fn new() -> Result<Self, futures::io::Error> {
-        // Camellia: `Runtime::new()` is `new_multi_thread().enable_all()`, and
-        // `enable_all` constructs the epoll-backed IO driver whenever tokio's
-        // `net` feature is compiled in (builder.rs:377-382). Fuchsia has no
-        // epoll, so that fails at start-up with "the futures executor could not
-        // be created" -- measured on FEMU 2026-09-05. Feature-gating cannot
-        // avoid it: tokio is one GN target and other in-tree consumers need
-        // `net`, so the features unify.
+        // Camellia: `Runtime::new()` is `new_multi_thread().enable_all()`,
+        // which also starts the I/O driver (mio, over fdio's `poll(2)` on
+        // Fuchsia) whenever tokio's `net` feature is compiled in -- and it
+        // always is: tokio is one GN target and other in-tree consumers need
+        // `net`, so the features unify. The I/O driver is left off on purpose
+        // (DEBT22, src/camellia/documentation/debt22_tokio_io_driver.md):
+        // Camellia apps reach the network and files through FIDL on
+        // `fuchsia_async`, and mio on Fuchsia makes blocking sockets from its
+        // own constructors and loses a half-closed stream's reads. (It used
+        // to fail at start-up, "the futures executor could not be created",
+        // measured 2026-09-05; that was libc's wrong `EFD_CLOEXEC`, fixed by
+        // DEBT22's libc-efd-cloexec.patch, not a missing epoll.)
         //
         // Only the *time* driver is wanted here: it is what backs
         // `iced::time::every`, which is the whole reason this backend is

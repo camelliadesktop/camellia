@@ -1,0 +1,23 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// N1: the desktop's language, formats and time zone, for every app that
+// links a Camellia client runtime. `camellia_posix_locale` reads them before
+// `main` and sets the environment (LANGUAGE, LC_*, TZ, TZDIR) that the app's
+// crates expect (documentation/g8_n0_intl_design.md §6). Optional: without
+// them the app runs in English and UTC.
+{
+    use: [
+        {
+            protocol: "fuchsia.intl.PropertyProvider",
+            availability: "optional",
+        },
+        {
+            directory: "tzdata-zoneinfo",
+            rights: [ "r*" ],
+            path: "/config/tzdata/zoneinfo",
+            availability: "optional",
+        },
+    ],
+}

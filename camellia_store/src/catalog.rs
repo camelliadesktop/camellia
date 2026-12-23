@@ -111,6 +111,7 @@ pub fn entries(
     catalog: &Catalog,
     packaged: &[PackagedApp],
     pinned: &[String],
+    languages: &[String],
 ) -> Vec<fapps::CatalogEntry> {
     catalog
         .apps
@@ -127,10 +128,12 @@ pub fn entries(
                     (Some(offered), Some(running)) if offered > running
                 )
             });
+            let mut shown = app.metadata.clone();
+            shown.localize(languages);
             fapps::CatalogEntry {
                 package: Some(app.package.clone()),
-                name: Some(app.metadata.name.clone()),
-                summary: Some(app.metadata.summary.clone()),
+                name: Some(shown.name),
+                summary: Some(shown.summary),
                 version: Some(app.metadata.version.clone()),
                 app_id: Some(app.metadata.id.clone()),
                 installed_version: installed.map(|i| i.metadata.version.clone()),
@@ -199,7 +202,7 @@ mod tests {
             packaged("older", "1.0.0"),
             packaged("rebuilt", "1.0.0"),
         ];
-        let e = entries(&c, &installed, &pinned);
+        let e = entries(&c, &installed, &pinned, &[]);
         let updates: Vec<_> = e
             .iter()
             .map(|e| (e.package.as_deref().unwrap(), e.update_available.unwrap()))

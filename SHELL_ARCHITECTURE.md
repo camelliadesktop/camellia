@@ -4,7 +4,7 @@ How Camellia is built, and why. Camellia is a floating-first, COSMIC-style
 desktop shell for Fuchsia: a window manager and compositor
 (`camellia_wm`), a fleet of shell components built on libcosmic, and the
 system services a desktop needs (settings, accounts, files, app delivery,
-fonts), all running on Fuchsia F33 on top of Scenic's Flatland.
+fonts, languages), all running on Fuchsia F33 on top of Scenic's Flatland.
 
 Related documents: [README.md](README.md) (setup, build, run, test),
 [camellia_wm/README.md](camellia_wm/README.md) (the window manager as a user
@@ -52,12 +52,14 @@ core/session-manager/session:session          camellia_session  (the system laye
 │   │               wallpaper (camellia_bg), on-screen display
 │   ├── #settings   the Settings app            (privileged; own collection)
 │   ├── #store      the Store app               (privileged; own collection)
+│   ├── #monitor    the System Monitor          (privileged; own collection)
+│   ├── #about      About Camellia
 │   └── #greeter    setup, login, recovery, unlock
 ├── camellia_settings        configuration, themes, the app library
 ├── camellia_notifications   notification store, timers, history
 ├── camellia_clipboard       clipboard and drag data
 ├── camellia_font_server     the font collection
-├── camellia_icons, camellia_wallpapers       routed read-only directories
+├── camellia_icons, camellia_wallpapers, camellia_zoneinfo   routed read-only directories
 ├── camellia_media_player    media playback service
 ├── camellia_accounts        accounts and their encrypted volumes
 ├── camellia_app_host        the one launch path, by app id
@@ -93,13 +95,16 @@ Files app's URL goes to `#files_app`, everything else to `#elements`.
 **Privileged applications** are windows, not shell surfaces, that hold what
 ordinary apps never may. Settings holds the settings managers, account
 management and the app permissions; the Store holds the catalogue and the
-store's installer. The window manager launches each by a fixed verb
-(`WindowManager.OpenSettings`, `OpenStore`) into its own collection, each
+store's installer; the System Monitor holds Quit and Force Quit
+(`camellia.apps.AppControl`) and the platform's job and memory readers. The
+window manager launches each by a fixed verb (`WindowManager.OpenSettings`,
+`OpenStore`, `OpenMonitor`) into its own collection, each
 offered exactly what it uses. An offer to a collection reaches every member,
 so a shared collection would be a shared privilege.
 
 **Applets** are the panel's static children (clock, volume, network, power,
-notifications, workspace indicator), each offered only its own
+notifications, workspace indicator, and the system monitor, off by
+default), each offered only its own
 capabilities, started and stopped by the panel and shown per account in the
 order Settings sets. An installed app may add its own applet behind the
 `panel.applet` permission; the app host runs it in the user layer's
@@ -126,8 +131,8 @@ All Camellia protocols are in `fidl/`.
     properties within its grants.
   - **`WindowManager`** is for shell components only: enumerate and control
     windows and workspaces, layouts, hosted surfaces (an applet's rectangle
-    in the panel), opening Settings and the Store, and toggling shell
-    surfaces.
+    in the panel), opening Settings, the Store, the System Monitor and
+    About, and toggling shell surfaces.
   - `Popup` / `Positioner`, `WindowGeometryRegistry`, `DragTarget`,
     `FocusObserver` (the clipboard alone) and `AppActivator` (the app host
     alone).
@@ -347,6 +352,15 @@ GPU, a design that follows the NUC's Vulkan driver.
   of sans, mono and serif families. Clients register the whole collection
   lazily, one shared memory object per file mapped on first use, and no
   font is compiled into any binary. Users can install their own fonts.
+- **Language and region.** Each account orders its languages; the time zone
+  and the login screen's language are the machine's. `camellia_settings`
+  writes them through to the platform's `fuchsia.settings.Intl`, and
+  everything reads them back from `fuchsia.intl.PropertyProvider`. An app gets
+  a POSIX locale environment before `main` (`camellia_posix_locale`) and the
+  time zone files (`camellia_zoneinfo`), so a ported app needs no change. Camellia's own text is in Fluent catalogues
+  (`camellia_l10n`), whose formatter writes dates, times and numbers as the
+  first language does. A language change relaunches the shell at once and
+  reaches an app at its next start.
 - **Assets.** The COSMIC symbolic icons (`camellia_icons`) and the
   wallpapers (`camellia_wallpapers`) are routed read-only directories,
   shipped once and read at run time.
@@ -480,7 +494,8 @@ has to be rewritten for Fuchsia anyway. So:
 ## 10. Not in scope, and open questions
 
 **Not in scope:**
-- an on-screen keyboard and IME text entry (the platform's IME service is
+- an on-screen keyboard and IME text entry, which typing Chinese, Japanese
+  and Korean needs (the platform's IME service is
   unused under Camellia's keyboard interposer);
 - accessibility;
 - screen capture;
@@ -498,8 +513,7 @@ has to be rewritten for Fuchsia anyway. So:
 - Wi-Fi;
 - a second instance of one app;
 - a clipboard between web pages and the system (WebEngine has no clipboard API
-  in this release);
-- translations.
+  in this release).
 
 [ROADMAP_WM.md](ROADMAP_WM.md) and [ROADMAP_LIBCOSMIC.md](ROADMAP_LIBCOSMIC.md)
 track them.

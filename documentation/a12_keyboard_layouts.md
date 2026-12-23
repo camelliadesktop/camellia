@@ -180,9 +180,9 @@ xkb has a second capital sigma there and reaches `ΐ` only by dialytika
 *then* tonos, a three-key sequence the one-slot composer does not do.
 Operator request, 2026-09-13.
 
-**Labels** are the two-letter code upper-cased (`EL` for `gr` -- the
-indicator shows the *language* code, as every desktop does; the table
-carries both).
+**Labels** are the layout's own name upper-cased (`GR`). They were a mix,
+`EL` and `SL` beside 23 country codes, until A12b
+([g8_n0_intl_design.md](g8_n0_intl_design.md) §26).
 
 ### 3.2 Translation at the seam
 
@@ -282,6 +282,11 @@ a standalone applet would need the panel to offer that privilege onward into
 `#applets` for a two-letter label. It becomes an applet the day an applet
 needs its own popup (a layout *menu*), which is when the privilege question
 is worth answering.
+
+**Since A12b** a click opens the list of installed layouts in a popup of the
+panel's own, so that question never arose, and `CycleLayout`, left with no
+caller, is gone from the protocol: `Mod+Shift+Space` cycles inside the window
+manager.
 
 ### 3.6 Settings
 
@@ -413,7 +418,7 @@ Three phases, three commits, one day.
 Inspect. **Phase 3** -- `WatchLayout` / `SetLayout` / `CycleLayout` on
 `WindowManager`, the panel's slot, the Settings Layouts editor (ordered
 list: move up / move down / remove, "Add layout" over the rest of the
-shipped set), `layout_names.rs` written by the same generator run so the
+shipped set), `layout_names.rs` (now `camellia_layouts`) written by the same generator run so the
 two sides cannot disagree (pinned by a Settings-app test that reads the
 WM's tables).
 

@@ -5,6 +5,7 @@
 //! Which screen the greeter shows, and the words it uses
 //! (u5_greeter_lock.md §3.2). Pure, so every transition is tested off-device.
 
+use camellia_l10n::fl;
 use fidl_camellia_accounts::AccountError;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -206,17 +207,16 @@ pub fn can_set(first: &str, second: &str, policy_ok: bool) -> bool {
 
 /// What to say about a failed call: the shared table
 /// (`camellia_session_client::error_text`).
-pub fn message(error: AccountError) -> &'static str {
+pub fn message(error: AccountError) -> String {
     camellia_session_client::error_text(error)
 }
 
 /// "Try again in 30 seconds" / "in 2 minutes".
 pub fn wait_text(seconds: u64) -> String {
     if seconds <= 60 {
-        format!("Try again in {seconds} second{}.", if seconds == 1 { "" } else { "s" })
+        fl!("wait-seconds", count = seconds)
     } else {
-        let minutes = seconds.div_ceil(60);
-        format!("Try again in {minutes} minutes.")
+        fl!("wait-minutes", count = seconds.div_ceil(60))
     }
 }
 
@@ -385,9 +385,9 @@ mod tests {
 
     #[test]
     fn waits_read_naturally() {
-        assert_eq!(wait_text(1), "Try again in 1 second.");
-        assert_eq!(wait_text(30), "Try again in 30 seconds.");
-        assert_eq!(wait_text(61), "Try again in 2 minutes.");
-        assert_eq!(wait_text(3600), "Try again in 60 minutes.");
+        assert_eq!(camellia_l10n::plain(&wait_text(1)), "Try again in 1 second.");
+        assert_eq!(camellia_l10n::plain(&wait_text(30)), "Try again in 30 seconds.");
+        assert_eq!(camellia_l10n::plain(&wait_text(61)), "Try again in 2 minutes.");
+        assert_eq!(camellia_l10n::plain(&wait_text(3600)), "Try again in 60 minutes.");
     }
 }

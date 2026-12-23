@@ -47,6 +47,10 @@ _camellia_core_shards = [
           # P0 §4.5: pkg-cache's full resolver, for camellia_store.
           "//src/camellia/camellia_store/meta/camellia_store.core_shard.cml",
 
+          # M1: the System Monitor's read-only statistics
+          # (RootJobForInspect, memory_monitor2's MemoryMonitor).
+          "//src/camellia/camellia_monitor_app/meta/camellia_monitor.core_shard.cml",
+
           # BR1: Chromium WebEngine (`context_provider.cm`, for Camellia
           # Browser; the package is in base) + the tzdata-icu offer the
           # platform shard omits.
@@ -57,6 +61,18 @@ _camellia_core_shards = [
     ]
   },
 ]
+
+# G8c: network time. workbench holds the first sample, and every later one,
+# back a day (86400 s), so a device with a wrong clock shows the wrong time
+# for a day. Sample at start -- timekeeper retries every 10 s until its first
+# valid sample, so a device that boots offline is set soon after it connects
+# -- and then hourly. `use_connectivity` stays off: that retry does its work,
+# and a network that blocks the reachability probe would never sync with it.
+# See //src/camellia/documentation/g8_n0_intl_design.md section 20.
+_camellia_timekeeper = {
+  first_sampling_delay_sec = 0
+  back_off_time_between_pull_samples_sec = 3600
+}
 
 # A standalone Camellia device (the NUC, H0a): Camellia's session is the one
 # session_manager starts at boot, and every Camellia package is in **base**,
@@ -73,6 +89,7 @@ _camellia_core_shards = [
 # builds. See //src/camellia/documentation/t0_t1_scripted_input.md.
 assembly_developer_overrides("camellia_standalone") {
   platform = {
+    timekeeper = _camellia_timekeeper
     ui = {
       with_synthetic_device_support = true
 
@@ -131,6 +148,7 @@ assembly_developer_overrides("camellia_live") {
     netboot_mode = true
   }
   platform = {
+    timekeeper = _camellia_timekeeper
     ui = {
       with_synthetic_device_support = true
 

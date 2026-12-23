@@ -3,6 +3,7 @@
 // found in the LICENSE file.
 {
     include: [
+        "//src/camellia/winit_fuchsia_runtime/meta/intl.shard.cml",
         "inspect/client.shard.cml",
         "syslog/client.shard.cml",
     ],
@@ -52,18 +53,7 @@
             availability: "optional",
         },
 
-        // A20a: local time. The zone comes from the profile, the offset at a
-        // given moment from `TimeZones` (so the platform owns the tz
-        // database). Optional: without them the clock shows UTC.
-        {
-            protocol: [
-                "fuchsia.intl.PropertyProvider",
-                "fuchsia.intl.TimeZones",
-            ],
-            availability: "optional",
-        },
-
-        // A20a, U6: the chosen format and the week start
+        // A20a, U6: the chosen style
         // (`/user_state/clock.prefs`), in the logged-in account's
         // `state/system/clock`, opened at start-up. A protocol, not storage:
         // an optional storage use hangs (S1 §8, h7 §2), and the accounts

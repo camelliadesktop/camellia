@@ -260,6 +260,15 @@ type AppStorageError = flexible enum {
     IO = 2;
 };
 
+/// M1 (documentation/m1_system_monitor.md §5.6): what an app's folders hold
+/// for the logged-in account, in bytes of file content.
+type AppStorageUsage = struct {
+    /// Its hidden folder, `apps/<app_id>`.
+    data_bytes uint64;
+    /// Its visible folder, `files/AppData/<app_id>`.
+    documents_bytes uint64;
+};
+
 /// P3: an uninstalled app's folders (S0 section 4.6). Served by the files
 /// service; the user layer exposes it, and only the app host opens it (for
 /// the store). See //src/camellia/documentation/p3_store_per_account.md.
@@ -275,4 +284,11 @@ open protocol AppStorage {
         name string:255;
         documents AppDocuments;
     }) -> () error AppStorageError;
+
+    /// M1: what the app's two folders hold. A folder that does not exist
+    /// holds 0. `INVALID` if `app_id` is not an app id; `IO` if a folder
+    /// could not be read, or held too much to walk.
+    flexible Usage(struct {
+        app_id string:255;
+    }) -> (AppStorageUsage) error AppStorageError;
 };

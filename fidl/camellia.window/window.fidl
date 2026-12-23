@@ -107,7 +107,7 @@ type WorkspacesInfo = table {
 type LayoutInfo = table {
     /// The active layout's xkb name, e.g. `"gr"`.
     1: active_name string:16;
-    /// Its indicator label, e.g. `"EL"` -- what a panel shows.
+    /// Its indicator label, e.g. `"GR"` -- what a panel shows.
     2: active_label string:8;
     /// The installed layouts in cycle order (`input.layouts`), by name.
     3: order vector<string:16>:32;
@@ -168,6 +168,12 @@ closed protocol WindowManager {
     /// `#about` collection.
     strict OpenAbout() -> () error OpenSettingsError;
 
+    /// M1: raise the System Monitor's window, or launch
+    /// `camellia_monitor_app` into the `#monitor` collection, the only place
+    /// `camellia.apps.AppControl` and the platform's task and memory
+    /// statistics are offered.
+    strict OpenMonitor() -> () error OpenSettingsError;
+
     /// A12: the active keyboard layout and the installed order. Hanging get,
     /// with the same semantics as `WatchWindows`. Shell-only like the rest of
     /// this protocol: an application gets the layout's *effect* in every
@@ -176,14 +182,11 @@ closed protocol WindowManager {
         info LayoutInfo;
     });
 
-    /// A12: select an installed layout by name -- what a layout menu does.
+    /// A12: select an installed layout by name -- what the panel's layout
+    /// list does. (`Mod+Shift+Space` cycles inside the window manager.)
     strict SetLayout(struct {
         name string:16;
     }) -> () error SetLayoutError;
-
-    /// A12: the next installed layout -- what the panel's indicator does when
-    /// clicked, and what `Mod+Shift+Space` does.
-    strict CycleLayout() -> ();
 
     /// Focuses, raises, and un-minimizes `id`, switching to its workspace if
     /// it is not on the active one. This is what a dock click means; it is

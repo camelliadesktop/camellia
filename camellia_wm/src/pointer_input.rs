@@ -642,12 +642,9 @@ impl CamelliaWm {
         // the latch goes to the WM for the whole drag, and any child holding an
         // open stream is closed out cleanly rather than left mid-hover. A
         // blocked press likewise, so its release and drag go nowhere either.
-        let route_target = if mod_drag.is_some() || modal.is_some() {
-            crate::render::hover::HoverTarget::Desktop
-        } else {
-            target
-        };
-        let routing = self.pointer.router.route(&route_target, sample.pressed_mask);
+        let desktop = crate::render::hover::HoverTarget::Desktop;
+        let route_target = if mod_drag.is_some() || modal.is_some() { &desktop } else { &target };
+        let routing = self.pointer.router.route(route_target, sample.pressed_mask);
 
         // G4a: a button transition is an exact anchor, exactly as it is for
         // D7's grab. The cursor must be drawn where the click actually landed,
@@ -667,7 +664,7 @@ impl CamelliaWm {
         // Before the routing below, so the press that dismisses a menu still
         // reaches whatever is under it: dismissing is not consuming.
         if newly_pressed != 0 {
-            self.dismiss_popups_for_press(xi, yi)?;
+            self.dismiss_popups_for_press(&target)?;
         }
 
         if let Some((id, intent, button)) = mod_drag {

@@ -12,6 +12,89 @@
     id: "org.camelliadesktop.Play",
     name: "Camellia Play",
     summary: "Play videos",
+    // N3: drafts (camellia_l10n/README.md); what is left out is English.
+    translations: {
+        "de": (
+            summary: "Videos abspielen",
+            reasons: {
+                "files.videos": "Die Videos in Ihrem Videos-Ordner abspielen",
+                "files.music": "Die Musik in Ihrem Music-Ordner abspielen",
+                "network": "Videos und Musik aus dem Internet abspielen",
+            },
+        ),
+        "el": (
+            summary: "Αναπαραγωγή βίντεο",
+            reasons: {
+                "files.videos": "Αναπαραγωγή των βίντεο στον φάκελο Videos",
+                "files.music": "Αναπαραγωγή της μουσικής στον φάκελο Music",
+                "network": "Αναπαραγωγή βίντεο και μουσικής από το διαδίκτυο",
+            },
+        ),
+        "es": (
+            summary: "Reproduce vídeos",
+            reasons: {
+                "files.videos": "Reproducir los vídeos de tu carpeta Videos",
+                "files.music": "Reproducir la música de tu carpeta Music",
+                "network": "Reproducir vídeos y música de internet",
+            },
+        ),
+        "fr": (
+            summary: "Lire des vidéos",
+            reasons: {
+                "files.videos": "Lire les vidéos de votre dossier Videos",
+                "files.music": "Lire la musique de votre dossier Music",
+                "network": "Lire des vidéos et de la musique depuis Internet",
+            },
+        ),
+        "it": (
+            summary: "Riproduci video",
+            reasons: {
+                "files.videos": "Riprodurre i video della tua cartella Videos",
+                "files.music": "Riprodurre la musica della tua cartella Music",
+                "network": "Riprodurre video e musica da Internet",
+            },
+        ),
+        "nl": (
+            summary: "Video’s afspelen",
+            reasons: {
+                "files.videos": "De video’s in uw map Videos afspelen",
+                "files.music": "De muziek in uw map Music afspelen",
+                "network": "Video’s en muziek van internet afspelen",
+            },
+        ),
+        "pl": (
+            summary: "Odtwarzanie filmów",
+            reasons: {
+                "files.videos": "Odtwarzanie filmów z folderu Videos",
+                "files.music": "Odtwarzanie muzyki z folderu Music",
+                "network": "Odtwarzanie filmów i muzyki z internetu",
+            },
+        ),
+        "pt": (
+            summary: "Reproduzir vídeos",
+            reasons: {
+                "files.videos": "Reproduzir os vídeos da sua pasta Videos",
+                "files.music": "Reproduzir a música da sua pasta Music",
+                "network": "Reproduzir vídeos e música da Internet",
+            },
+        ),
+        "ro": (
+            summary: "Redarea videoclipurilor",
+            reasons: {
+                "files.videos": "Redarea videoclipurilor din dosarul Videos",
+                "files.music": "Redarea muzicii din dosarul Music",
+                "network": "Redarea videoclipurilor și a muzicii de pe internet",
+            },
+        ),
+        "sv": (
+            summary: "Spela upp videor",
+            reasons: {
+                "files.videos": "Spela upp videorna i din mapp Videos",
+                "files.music": "Spela upp musiken i din mapp Music",
+                "network": "Spela upp videor och musik från internet",
+            },
+        ),
+    },
     version: "0.1.0",
     component: "meta/camellia_play.cm",
     icon: (file: "data/icon.svg", fallback: "applications-multimedia"),

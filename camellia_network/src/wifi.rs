@@ -7,6 +7,8 @@
 //! asks for out. Its own types, so it is tested without FIDL;
 //! [`crate::wifi_client`] converts.
 
+use camellia_l10n::fl;
+
 /// A network's security, as wlancfg names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Security {
@@ -130,14 +132,14 @@ pub struct Row {
 }
 
 impl Row {
-    pub fn label(&self) -> &'static str {
+    pub fn label(&self) -> String {
         match self.state {
-            RowState::Connected => "Connected",
-            RowState::Connecting => "Connecting...",
-            RowState::Saved => "Saved",
-            RowState::Available if self.id.security.secured() => "Password needed",
-            RowState::Available => "Connect",
-            RowState::Unsupported => "Not supported",
+            RowState::Connected => fl!("network-connected"),
+            RowState::Connecting => fl!("network-connecting"),
+            RowState::Saved => fl!("network-saved"),
+            RowState::Available if self.id.security.secured() => fl!("network-password"),
+            RowState::Available => fl!("network-connect"),
+            RowState::Unsupported => fl!("network-unsupported"),
         }
     }
 }

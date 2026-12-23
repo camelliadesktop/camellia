@@ -149,7 +149,12 @@ impl Store {
             &declared,
             &self.image_declared(&metadata.id),
         );
+        let size = self.packaged.borrow().sizes.get(package).copied();
+        let mut metadata = metadata.clone();
+        metadata.localize(&self.languages.borrow());
         fapps::AppInfo {
+            package_bytes: size.map(|(total, _)| total),
+            shared_bytes: size.map(|(_, shared)| shared),
             app_id: Some(metadata.id.clone()),
             name: Some(metadata.name.clone()),
             version: Some(metadata.version.clone()),
@@ -176,14 +181,100 @@ impl Store {
         }
     }
 
+    /// M1 (m1_system_monitor.md §5.6): what `app_id`'s folders hold for the
+    /// logged-in account, measured by the user layer's files service through
+    /// the app host (the uninstall path; no route of its own). As the
+    /// bindings flatten `AppStorageUsage`: (data, documents).
+    async fn storage_of(&self, app_id: &str) -> Result<(u64, u64), fapps::AppsError> {
+        let Some(account) = self.current_account() else {
+            return Err(fapps::AppsError::NotLoggedIn);
+        };
+        if self.running_metadata(app_id).is_none() {
+            return Err(fapps::AppsError::UnknownApp);
+        }
+        let remover = fuchsia_component::client::connect_to_protocol::<fapps::AppRemoverMarker>()
+            .map_err(|e| {
+            log::warn!("M1: no AppRemover: {e:#}");
+            fapps::AppsError::Unavailable
+        })?;
+        match remover.storage_usage(&account, app_id).await {
+            Ok(Ok(usage)) => Ok(usage),
+            Ok(Err(fapps::RemoveAppError::NotLoggedIn | fapps::RemoveAppError::WrongAccount)) => {
+                Err(fapps::AppsError::NotLoggedIn)
+            }
+            other => {
+                log::warn!("M1: StorageUsage({app_id}): {other:?}");
+                Err(fapps::AppsError::Unavailable)
+            }
+        }
+    }
+
+    /// M1 (m1_system_monitor.md §10.8): the listed apps' package sizes, read
+    /// only when asked for (at `Apps.List`), a few packages at a time, and
+    /// kept per version; nothing is read at boot.
+    async fn update_sizes(&self) {
+        const AT_ONCE: usize = 8;
+        let visible = self.visible_urls();
+        let missing = self.packaged.borrow().missing_blobs(&visible);
+        if !missing.is_empty() {
+            let start = std::time::Instant::now();
+            let count = missing.len();
+            let read: Vec<(String, Option<sizes::Blobs>)> = futures::stream::iter(missing)
+                .map(|url| async move {
+                    let blobs = Packaged::read_blobs_of(&url).await;
+                    (url, blobs)
+                })
+                .buffer_unordered(AT_ONCE)
+                .collect()
+                .await;
+            let mut packaged = self.packaged.borrow_mut();
+            for (url, blobs) in read {
+                if let Some(blobs) = blobs {
+                    packaged.record_blobs(url, blobs);
+                }
+            }
+            log::info!("M1: read {count} packages' sizes in {} ms", start.elapsed().as_millis());
+        }
+        // Visible now: an install or an account change may have landed
+        // while the packages were read.
+        self.packaged.borrow_mut().update_sizes(&self.visible_urls());
+    }
+
     /// P7c: `camellia.apps.Apps` (Settings > Apps, `store-ctl`).
     pub(crate) async fn serve_apps(
         &self,
         mut stream: fapps::AppsRequestStream,
     ) -> Result<(), Error> {
-        while let Some(request) = stream.try_next().await? {
+        // M1: folder measurements run beside the other requests, a few at a
+        // time (each holds a thread in the files service); everything else
+        // is answered in order.
+        const MEASURE_AT_ONCE: usize = 8;
+        let mut measuring = futures::stream::FuturesUnordered::new();
+        loop {
+            let request = if measuring.len() >= MEASURE_AT_ONCE {
+                if let Some(sent) = measuring.next().await {
+                    sent?;
+                }
+                continue;
+            } else {
+                futures::select! {
+                    request = stream.try_next().fuse() => request?,
+                    sent = measuring.select_next_some() => {
+                        sent?;
+                        continue;
+                    }
+                }
+            };
+            let Some(request) = request else { break };
             match request {
                 fapps::AppsRequest::List { responder } => {
+                    if self.current_account().is_none() {
+                        responder.send(Err(fapps::AppsError::NotLoggedIn))?;
+                        continue;
+                    }
+                    self.update_sizes().await;
+                    // Again: a logout or an account change may have landed
+                    // while the packages were read.
                     let Some(account) = self.current_account() else {
                         responder.send(Err(fapps::AppsError::NotLoggedIn))?;
                         continue;
@@ -200,6 +291,12 @@ impl Store {
                         .map(|(package, metadata)| self.app_info(&account, package, metadata))
                         .collect();
                     responder.send(Ok(&infos))?;
+                }
+                fapps::AppsRequest::GetStorage { app_id, responder } => {
+                    measuring.push(async move {
+                        let result = self.storage_of(&app_id).await;
+                        responder.send(result).map_err(Error::from)
+                    });
                 }
                 fapps::AppsRequest::SetPermission { app_id, permission, granted, responder } => {
                     let result = match (self.current_account(), self.running_metadata(&app_id)) {
@@ -233,6 +330,8 @@ impl Store {
                 }
             }
         }
+        // The client has gone: its measurements are dropped unanswered (the
+        // files service finishes a walk already started; nobody waits).
         Ok(())
     }
 

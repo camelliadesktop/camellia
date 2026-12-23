@@ -24,6 +24,8 @@
 //! size and the window manager centres a surface of exactly that size on
 //! the edge, so the surface *is* the pill and clicks beside it fall through.
 
+camellia_l10n::catalogue!();
+
 mod model;
 mod motion;
 mod settings;
@@ -257,7 +259,7 @@ impl Dock {
             next.insert(at.min(next.len()), v);
         }
         self.view_items = next;
-        publish_items(self.model.items.len());
+        publish_items(&self.model.items);
         self.report_size();
         // Drops on the shell: which app each icon's drop target stands for.
         winit_fuchsia_runtime::dnd::set_drop_apps(
@@ -430,6 +432,11 @@ impl Dock {
             ClickAction::OpenStore => {
                 if let Err(e) = request(Request::OpenStore) {
                     log::warn!("P5: OpenStore request failed: {e}");
+                }
+            }
+            ClickAction::OpenMonitor => {
+                if let Err(e) = request(Request::OpenMonitor) {
+                    log::warn!("M1: OpenMonitor request failed: {e}");
                 }
             }
             // E4: the first button toggles the launcher.
@@ -1052,16 +1059,19 @@ async fn main() -> Result<(), anyhow::Error> {
 /// `root/dock/items`: how many items the dock shows (the launcher button,
 /// favourites and running apps; not those sliding out), so a test can wait
 /// for the library to have arrived before it judges the pill (DEBT13).
-fn publish_items(count: usize) {
-    static ITEMS: std::sync::OnceLock<fuchsia_inspect::UintProperty> = std::sync::OnceLock::new();
-    let property = ITEMS.get_or_init(|| {
+/// `root/dock/names` (N3): what it calls them, in the reader's language.
+fn publish_items(items: &[model::Item]) {
+    use fuchsia_inspect::{Property, StringProperty, UintProperty};
+    static NODE: std::sync::OnceLock<(UintProperty, StringProperty)> = std::sync::OnceLock::new();
+    let (count, names) = NODE.get_or_init(|| {
         let root = fuchsia_inspect::component::inspector().root();
         let node = root.create_child("dock");
-        let property = node.create_uint("items", 0);
+        let properties = (node.create_uint("items", 0), node.create_string("names", ""));
         root.record(node);
-        property
+        properties
     });
-    fuchsia_inspect::Property::set(property, count as u64);
+    count.set(items.len() as u64);
+    names.set(&items.iter().map(|i| i.name()).collect::<Vec<_>>().join(", "));
 }
 
 /// Drops on the shell: an icon's drop-target id, stable for its app (so the

@@ -1,0 +1,15 @@
+--- a/src/security/policy/component_manager_policy_eng.json5
++++ b/src/security/policy/component_manager_policy_eng.json5
+@@ -195,6 +195,12 @@
+                 target_monikers: [
+                     "/toolbox",
+                     "/core/testing/vfs-compliance-tests:**",
++
++                    // Camellia (M1): the System Monitor reads per-component
++                    // CPU time through the root job for inspection (read-only:
++                    // no kill, no process memory). Eng only until P0d. See
++                    // //src/camellia/documentation/m1_system_monitor.md.
++                    "/core/session-manager/session:session/camellia_wm/monitor:monitor",
+                 ],
+             },
+             {

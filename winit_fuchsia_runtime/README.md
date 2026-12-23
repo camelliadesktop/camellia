@@ -19,6 +19,11 @@ the application's winit event loop starts with a real window. Shell surfaces
 and applets call `bootstrap_as(SurfaceRole::ShellSurface)`, which skips the
 per-window state that only a window has.
 
+**Language and time zone.** Before `main`, `camellia_posix_locale` reads the
+desktop's profile and sets `LANGUAGE`, `LC_*`, `TZ` and `TZDIR`, which the
+application's own i18n and time crates read as on Linux. The manifest includes
+`meta/intl.shard.cml`; what an app got is in its Inspect tree (`locale/`).
+
 **Presentation.** Frames rendered by iced's tiny-skia backend (through the
 forked `softbuffer`) land in sysmem VMOs and are presented over
 `fuchsia.ui.composition.Flatland`:

@@ -274,6 +274,9 @@ impl CamelliaWm {
             config: AppConfig::default(),
             metrics: crate::render::metrics::WmMetrics::new(),
             liveness: crate::render::watchdog::LivenessWatchdog::new(),
+            intl_inspect: crate::intl::IntlInspect::new(
+                fuchsia_inspect::component::inspector().root(),
+            ),
             inspect,
             base_config: AppConfig::default(),
             // E1: connected once at bring-up. Optional in the same sense as the
@@ -376,6 +379,8 @@ impl CamelliaWm {
                 z_pin: HashMap::new(),
                 laid_out_rects: HashMap::new(),
                 laid_out_z: HashMap::new(),
+                window_stack: Vec::new(),
+                stack: Vec::new(),
                 transitions: HashMap::new(),
             },
             shell: ShellState {
@@ -387,6 +392,7 @@ impl CamelliaWm {
                 settings_tile: None,
                 store_tile: None,
                 about_tile: None,
+                monitor_tile: None,
                 sync_pending: false,
             },
             popups: PopupState {
@@ -404,8 +410,10 @@ impl CamelliaWm {
                 user_state_account: None,
                 session_state: None,
                 accounts_absent: false,
+                accounts_gone_at: None,
                 last_input: zx::MonotonicInstant::get(),
                 idle_lock_sent: false,
+                intl: Default::default(),
             },
             lifecycle: LifecycleState {
                 pending_initial_state: HashMap::new(),
@@ -443,6 +451,11 @@ impl CamelliaWm {
                 error!("G3: the compiled-in defaults do not apply either: {e:?}");
             }
         }
+        // G8a: the gate's section, before the first launch waits on it.
+        let _ = wm.session.intl.on_config(
+            crate::layout::intl_gate::section(&config_text),
+            crate::shell::now_ms() as u64,
+        );
         // Every later snapshot arrives as a message.
         if let Some(settings) = settings {
             settings.start_pump(wm.internal_sender.clone());

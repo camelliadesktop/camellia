@@ -481,6 +481,7 @@ class Session:
         self.wm_clear = []
         # E5: take the notifications down first -- a toast is a popup of the
         # panel's applet, and the panel goes with the config below.
+        self.posted += getattr(self, "marks", {}).pop(_NOTIFIED, [])
         for posted in self.posted:
             device.notify_ctl(f"dismiss {posted}")
         if self.posted:
@@ -658,10 +659,13 @@ def _step_value(value, marks):
     `*` path segment matches every child (`windows/*/damage/...`). K9:
     `shell = "<child>"` reads a shell surface's tree (`camellia_bg`). U8:
     `component = "<session child>"` reads a system component's tree
-    (`camellia_accounts`, `camellia_settings`, ...)."""
-    if sum(k in value for k in ("of", "shell", "component")) > 1:
+    (`camellia_accounts`, `camellia_settings`, ...). G8c:
+    `platform = "<moniker>"` reads a platform component's
+    (`core/timekeeper`). DEBT19: `at_most = <n>`
+    waits until a number is no greater than `n`."""
+    if sum(k in value for k in ("of", "shell", "component", "platform")) > 1:
         raise ScenarioError(
-            "a `value` step reads one of `of`, `shell`, `component`"
+            "a `value` step reads one of `of`, `shell`, `component`, `platform`"
         )
     moniker = (
         waits.element_moniker(value["of"])
@@ -670,8 +674,12 @@ def _step_value(value, marks):
         if "shell" in value
         else f"{device.SESSION_MONIKER}/{value['component']}"
         if "component" in value
-        else None
+        else value.get("platform")
     )
+    if sum(k in value for k in ("equals", "contains", "at_most")) != 1:
+        raise ScenarioError(
+            "a `value` step has one of `equals`, `contains`, `at_most`"
+        )
     if "contains" in value:
         waits.wait_contains(
             value["path"],
@@ -679,6 +687,8 @@ def _step_value(value, marks):
             excludes=value.get("excludes"),
             moniker=moniker,
         )
+    elif "at_most" in value:
+        waits.wait_at_most(value["path"], value["at_most"], moniker=moniker)
     else:
         waits.wait_value(value["path"], value["equals"], moniker=moniker)
 
@@ -863,7 +873,37 @@ def _step_store(value, marks):
         )
 
 
+def _step_notifications(value, marks):
+    """M1: `{ notifications = { contains = "Disk full", lacks = "..." } }`
+    runs `notify-ctl <run>` (default `active`: what is up now, from any
+    sender) and checks its output; `run = "clear"` empties the history."""
+    run = value.get("run", "active")
+    out = device.notify_ctl(run)
+    if value.get("contains", "") not in out:
+        raise ScenarioError(
+            f"notify-ctl {run}: wanted {value['contains']!r}, got {out!r}"
+        )
+    lacks = value.get("lacks")
+    if lacks and lacks in out:
+        raise ScenarioError(f"notify-ctl {run}: {lacks!r} is there: {out!r}")
+
+
+def _step_notify(value, marks):
+    """`{ notify = '<notify-ctl notify args>' }`: post a notification in the
+    middle of a scenario (the scenario-level `notify` posts before the
+    steps), then wait for the frame to settle. Taken down with the
+    scenario's own (`_NOTIFIED` in `marks`)."""
+    marks.setdefault(_NOTIFIED, []).append(device.notify(value))
+    waits.wait_still()
+
+
+# The key in a scenario's `marks` under which `notify` steps keep the ids
+# they posted, for the teardown. Not a window name (marks are `as = ...`).
+_NOTIFIED = " notified"
+
+
 STEPS = {
+    "notify": _step_notify,
     "window": _step_window,
     "mark": _step_mark,
     "windows": _step_windows,
@@ -884,6 +924,7 @@ STEPS = {
     "power": _step_power,
     "sees": _step_sees,
     "store": _step_store,
+    "notifications": _step_notifications,
 }
 
 
@@ -912,7 +953,9 @@ def _accounts_rm(value):
 
 
 def _accounts_put(value):
-    """S3.2: `"put <path> <text>"` stages a file there (folders made)."""
+    """S3.2: `"put <path> <text>"` stages a file there (folders made);
+    DEBT20: `"replace <path> <text>"` writes it beside and renames it over,
+    as an editor saves."""
     out = device.accounts_ctl(value)
     if not out.startswith("wrote"):
         raise ScenarioError(f"accounts-ctl {value}: {out.strip()}")
@@ -1050,6 +1093,14 @@ def _accounts_logout(value):
         raise ScenarioError("the window manager restarted during logout")
 
 
+def _accounts_session_restart(value):
+    """H7 §9: the whole session restarts, launching nothing on its way out."""
+    device.session_restart()
+    launched = device.launches_while_ending()
+    if launched:
+        raise ScenarioError(f"launched while the session ended: {launched}")
+
+
 ACCOUNTS = {
     # U4: the harness's account logs in again.
     "login": lambda value: device.ensure_logged_in(),
@@ -1070,11 +1121,14 @@ ACCOUNTS = {
     "second-exists": _accounts_second_listed,
     "second-absent": _accounts_second_listed,
     "empty-trash": _accounts_empty_trash,
+    "session-restart": _accounts_session_restart,
 }
 
 ACCOUNTS_PREFIXED = {
     "rm": _accounts_rm,
     "put": _accounts_put,
+    # DEBT20: as `put`, but written beside the file and renamed over it.
+    "replace": _accounts_put,
     "cat": _accounts_cat,
     "gone": _accounts_gone,
     "count": _accounts_count,
@@ -1237,7 +1291,9 @@ def probe(name, scenario, scratch="/tmp", marks=None):
     # A probe of a scene that can never be whole-frame still (a panel up)
     # takes one capture rather than waiting for a stability that will not
     # come; choosing rects is a human step anyway.
-    if scenario.get("stable_regions_only") and not _crop_regions(scenario):
+    if scenario.get("stable_regions_only") and not _crop_regions(
+        scenario, marks
+    ):
         raw = device.screenshot(os.path.join(scratch, "b8", name))
         width, height = EXPECTED_SIZE
         frame = (width, height, pngio.from_bgra(width, height, raw))

@@ -11,6 +11,7 @@ rustc_binary("camellia_panel_bin") {
   with_unit_tests = true
   sources = [
     "src/applets.rs",
+    "src/layouts.rs",
     "src/main.rs",
     "src/menu.rs",
     "src/power_button.rs",
@@ -18,12 +19,34 @@ rustc_binary("camellia_panel_bin") {
     "src/workspaces.rs",
   ]
 
-  # F0: the catalogue is held to the manifest's static children and offers.
-  inputs = [ "meta/camellia_panel.cml" ]
+  # The translations (camellia_l10n/README.md); F0: the manifest, whose static
+  # children and offers the applet catalogue is held to.
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_panel.ftl",
+    "i18n/el/camellia_panel.ftl",
+    "i18n/en/camellia_panel.ftl",
+    "i18n/es/camellia_panel.ftl",
+    "i18n/fr/camellia_panel.ftl",
+    "i18n/it/camellia_panel.ftl",
+    "i18n/nl/camellia_panel.ftl",
+    "i18n/pl/camellia_panel.ftl",
+    "i18n/pt/camellia_panel.ftl",
+    "i18n/ro/camellia_panel.ftl",
+    "i18n/sv/camellia_panel.ftl",
+    "meta/camellia_panel.cml",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_panel",
+  ]
   test_deps = [ "//src/camellia/testing/camellia_cml" ]
   deps = [
     "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
     "//src/camellia/camellia_apps",
+    "//src/camellia/camellia_l10n",
+    "//src/camellia/camellia_layouts",
     "//src/camellia/camellia_relaunch",
     "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
     "//src/camellia/fidl/camellia.settings:camellia.settings_rust",

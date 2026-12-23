@@ -425,6 +425,9 @@ fn the_packaged_config_agrees_with_the_code_defaults() {
     assert_eq!(packaged.keybindings.get("Mod+Shift+M").map(String::as_str), Some("restore_last"));
     assert_eq!(packaged.keybindings.get("Mod+Shift+F").map(String::as_str), Some("maximize"));
     assert_eq!(packaged.keybindings.get("Mod+Space").map(String::as_str), Some("toggle_float"));
+    // M1: the System Monitor's chord parses to its action.
+    assert_eq!(packaged.keybindings.get("Mod+Shift+Escape").map(String::as_str), Some("monitor"));
+    assert_eq!(crate::keyboard::Action::parse("monitor"), Some(crate::keyboard::Action::Monitor));
     // Mode-specific arrow tables: tiling focus/swap and floating snap.
     assert_eq!(packaged.tiling_keybindings.get("Mod+Left").map(String::as_str), Some("focus_left"));
     assert_eq!(

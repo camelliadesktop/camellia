@@ -1,0 +1,30 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_test.gni")
+
+# DEBT22: tokio's I/O driver on Fuchsia (mio's poll(2) selector over fdio),
+# measured on device: traffic over a hermetic netstack's loopback, wakeups,
+# and idle CPU.
+rustc_test("camellia_tokio_net_test") {
+  edition = "2024"
+  source_root = "src/main.rs"
+  sources = [ "src/main.rs" ]
+  deps = [
+    "//sdk/rust/zx",
+    "//src/lib/fuchsia-runtime",
+    "//third_party/rust_crates:libc",
+    "//third_party/rust_crates:socket2",
+    "//third_party/rust_crates:tokio",
+  ]
+}
+
+fuchsia_unittest_package("camellia_tokio_net_tests") {
+  manifest = "meta/camellia_tokio_net_tests.cml"
+  deps = [
+    ":camellia_tokio_net_test",
+    "//src/connectivity/network/netstack3:component-for-tests",
+  ]
+}

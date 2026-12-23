@@ -56,6 +56,21 @@ impl Store {
                 fapps::InstallerRequest::CheckForUpdates { responder } => {
                     responder.send(self.check_for_updates().await.as_ref().map_err(|e| *e))?;
                 }
+                fapps::InstallerRequest::CheckDiskSpace { responder } => {
+                    let result = self.check_disk_space().await.map_err(|e| {
+                        log::warn!("M1: checking free space: {e:#}");
+                        fapps::InstallError::Storage
+                    });
+                    // The bindings flatten the `DiskSpace` payload to a tuple.
+                    responder.send(
+                        result.map(|s| (s.total_bytes, s.free_bytes, s.level, s.simulated)),
+                    )?;
+                }
+                fapps::InstallerRequest::SimulateFreeSpace { payload, responder } => {
+                    log::info!("M1: free space simulated: {:?}", payload.free_bytes);
+                    self.disk_space.simulated.set(payload.free_bytes);
+                    responder.send()?;
+                }
                 fapps::InstallerRequest::_UnknownMethod { ordinal, .. } => {
                     log::warn!("P0: unknown Installer method {ordinal}");
                 }
@@ -173,6 +188,7 @@ impl Store {
             log::info!("P0b: a system update is already {}", self.update_phase.get().name());
             return Ok(());
         }
+        self.refuse_if_disk_full().await?;
         match system_update::start(url).await {
             Ok(monitor) => {
                 self.set_phase(Phase::Running);
@@ -248,6 +264,8 @@ impl Store {
     ) -> Result<camellia_apps::metadata::AppMetadata, fapps::InstallError> {
         let package = installed::package(url).ok_or(fapps::InstallError::InvalidUrl)?;
         let _guard = self.lock.lock().await;
+        // M1: nothing is fetched onto a full disk.
+        self.refuse_if_disk_full().await?;
 
         let resolver = fuchsia_component::client::connect_to_protocol_at_path::<
             fpkg::PackageResolverMarker,

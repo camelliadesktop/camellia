@@ -7,6 +7,7 @@
 //! the hover label's text; the wheel's step. Pure.
 //! See //src/camellia/documentation/f6_workspace_indicator.md.
 
+use camellia_l10n::fl;
 use winit_fuchsia_runtime::shell::{WindowState, WindowSummary};
 
 /// How one workspace's rectangle looks.
@@ -57,12 +58,11 @@ pub fn looks(active: u32, visible: &[u32]) -> Vec<Look> {
 
 /// The hover label: "Workspace 2 -- 3 windows", "-- 1 window", "-- empty".
 pub fn label(index: u32, visible: u32) -> String {
-    let what = match visible {
-        0 => "empty".to_string(),
-        1 => "1 window".to_string(),
-        n => format!("{n} windows"),
-    };
-    format!("Workspace {} \u{2014} {what}", index + 1)
+    let number = index + 1;
+    match visible {
+        0 => fl!("workspace-empty", number = number),
+        count => fl!("workspace-windows", number = number, count = count),
+    }
 }
 
 /// The rectangle under `x` (relative to the indicator's left edge), with
@@ -115,9 +115,9 @@ mod tests {
 
     #[test]
     fn the_label_counts_visible_windows() {
-        assert_eq!(label(1, 3), "Workspace 2 \u{2014} 3 windows");
-        assert_eq!(label(0, 1), "Workspace 1 \u{2014} 1 window");
-        assert_eq!(label(3, 0), "Workspace 4 \u{2014} empty");
+        assert_eq!(camellia_l10n::plain(&label(1, 3)), "Workspace 2 \u{2014} 3 windows");
+        assert_eq!(camellia_l10n::plain(&label(0, 1)), "Workspace 1 \u{2014} 1 window");
+        assert_eq!(camellia_l10n::plain(&label(3, 0)), "Workspace 4 \u{2014} empty");
     }
 
     #[test]

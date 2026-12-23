@@ -28,6 +28,22 @@ in `base_packages.gni`'s `camellia_cache_packages`, add the file to this
 crate's test list (`APP_RONS` in `src/lib.rs`, and BUILD.gn's `inputs`),
 and, for a place other than last, its id to `apps.ron`'s `order`.
 
+**N3: other languages.** `app.ron` may carry the name, the summary and the
+permission reasons in other languages; whatever is left out shows in English:
+
+```ron
+translations: {
+    "el": (
+        name: "Αρχεία",
+        summary: "Περιήγηση και οργάνωση των αρχείων σας",
+        reasons: {"network": "Συγχρονισμός των αρχείων σας"},
+    ),
+},
+```
+
+`de` also serves `de-AT`. `languages` is something else: what the app's own
+interface is translated into, for its Store page.
+
 **P7: permissions.** An app declares what it needs in `app.ron`, each
 with a reason the user is shown:
 

@@ -6,6 +6,7 @@
 // See //src/camellia/documentation/f5_audio_volume_osd.md.
 {
     include: [
+        "//src/camellia/winit_fuchsia_runtime/meta/intl.shard.cml",
         "inspect/client.shard.cml",
         "syslog/client.shard.cml",
     ],

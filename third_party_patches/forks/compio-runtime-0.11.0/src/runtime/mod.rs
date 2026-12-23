@@ -42,7 +42,13 @@ use send_wrapper::SendWrapper;
 use crate::runtime::time::{TimerFuture, TimerKey, TimerRuntime};
 use crate::{BufResult, affinity::bind_to_cpu_set, runtime::scheduler::Scheduler};
 
-scoped_tls::scoped_thread_local!(static CURRENT_RUNTIME: Runtime);
+// Camellia (DEBT10): the runtime `enter`ed on this thread, a clone of its
+// `Rc` handle, in place of scoped-tls's raw pointer (`scoped_thread_local!`).
+// scoped-tls carries the Fuchsia tree's non-production tag; this needs no
+// `unsafe`. Set only by `enter`, for the length of its closure.
+thread_local! {
+    static CURRENT_RUNTIME: RefCell<Option<Runtime>> = const { RefCell::new(None) };
+}
 
 /// Type alias for `Task<Result<T, Box<dyn Any + Send>>>`, which resolves to an
 /// `Err` when the spawned future panicked.
@@ -101,10 +107,11 @@ impl Runtime {
     /// Try to perform a function on the current runtime, and if no runtime is
     /// running, return the function back.
     pub fn try_with_current<T, F: FnOnce(&Self) -> T>(f: F) -> Result<T, F> {
-        if CURRENT_RUNTIME.is_set() {
-            Ok(CURRENT_RUNTIME.with(f))
-        } else {
-            Err(f)
+        // Clone the handle and release the borrow before calling `f`, so `f`
+        // may call `with_current` or `enter` again.
+        match CURRENT_RUNTIME.with(|c| c.borrow().clone()) {
+            Some(runtime) => Ok(f(&runtime)),
+            None => Err(f),
         }
     }
 
@@ -119,17 +126,31 @@ impl Runtime {
             panic!("not in a compio runtime")
         }
 
-        if CURRENT_RUNTIME.is_set() {
-            CURRENT_RUNTIME.with(f)
-        } else {
-            not_in_compio_runtime()
+        match CURRENT_RUNTIME.with(|c| c.borrow().clone()) {
+            Some(runtime) => f(&runtime),
+            None => not_in_compio_runtime(),
         }
     }
 
     /// Set this runtime as current runtime, and perform a function in the
     /// current scope.
     pub fn enter<T, F: FnOnce() -> T>(&self, f: F) -> T {
-        CURRENT_RUNTIME.set(self, f)
+        // Puts the previous runtime back when `enter` ends, also on a panic,
+        // so a nested `enter` restores the outer one.
+        struct Reset(Option<Runtime>);
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                let previous = self.0.take();
+                // `replace` releases the borrow before `ours` is dropped:
+                // dropping a `Runtime` can call `enter` (`impl Drop`).
+                if let Ok(ours) = CURRENT_RUNTIME.try_with(|c| c.replace(previous)) {
+                    drop(ours);
+                }
+            }
+        }
+        let previous = CURRENT_RUNTIME.with(|c| c.replace(Some(self.clone())));
+        let _reset = Reset(previous);
+        f()
     }
 
     fn spawn_impl<F: Future + 'static>(&self, future: F) -> Task<F::Output> {

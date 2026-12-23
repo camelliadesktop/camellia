@@ -1,0 +1,71 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+
+# M1: the panel's monitor applet (static child "monitor" of camellia_panel).
+rustc_binary("camellia_monitor_applet_bin") {
+  edition = "2024"
+  source_root = "src/main.rs"
+  with_unit_tests = true
+  sources = [
+    # The System Monitor's widget and formatting, shared by path.
+    "../camellia_monitor_app/src/graph.rs",
+    "src/main.rs",
+    "src/readings.rs",
+    "src/source.rs",
+  ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_monitor_applet.ftl",
+    "i18n/el/camellia_monitor_applet.ftl",
+    "i18n/en/camellia_monitor_applet.ftl",
+    "i18n/es/camellia_monitor_applet.ftl",
+    "i18n/fr/camellia_monitor_applet.ftl",
+    "i18n/it/camellia_monitor_applet.ftl",
+    "i18n/nl/camellia_monitor_applet.ftl",
+    "i18n/pl/camellia_monitor_applet.ftl",
+    "i18n/pt/camellia_monitor_applet.ftl",
+    "i18n/ro/camellia_monitor_applet.ftl",
+    "i18n/sv/camellia_monitor_applet.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_monitor_applet",
+  ]
+  deps = [
+    "//sdk/fidl/fuchsia.kernel:fuchsia.kernel_rust",
+    "//sdk/fidl/fuchsia.memorypressure:fuchsia.memorypressure_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/camellia_l10n",
+    "//src/camellia/camellia_monitor",
+    "//src/camellia/winit_fuchsia_runtime",
+    "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fidl/rust/fidl",
+    "//src/lib/fuchsia",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-component",
+    "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:libcosmic",
+    "//third_party/rust_crates:log",
+  ]
+}
+
+fuchsia_component("camellia_monitor_applet_component") {
+  component_name = "camellia_monitor_applet"
+  manifest = "meta/camellia_monitor_applet.cml"
+  deps = [ ":camellia_monitor_applet_bin" ]
+}
+
+fuchsia_package("camellia_monitor_applet") {
+  package_name = "camellia_monitor_applet"
+  deps = [ ":camellia_monitor_applet_component" ]
+}
+
+fuchsia_unittest_package("camellia_monitor_applet_tests") {
+  deps = [ ":camellia_monitor_applet_bin_test" ]
+}

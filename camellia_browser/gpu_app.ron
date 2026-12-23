@@ -14,6 +14,69 @@
     id: "org.camelliadesktop.BrowserGpu",
     name: "Demo: Camellia Browser (GPU)",
     summary: "The demo web browser, pages drawn on the GPU",
+    // N3: drafts (camellia_l10n/README.md); what is left out is English.
+    translations: {
+        "de": (
+            reasons: {
+                "network": "Webseiten aus dem Internet laden",
+                "web.content": "Den Code der geöffneten Webseiten ausführen",
+            },
+        ),
+        "el": (
+            reasons: {
+                "network": "Φόρτωση ιστοσελίδων από το διαδίκτυο",
+                "web.content": "Εκτέλεση του κώδικα των ιστοσελίδων που ανοίγετε",
+            },
+        ),
+        "es": (
+            reasons: {
+                "network": "Cargar páginas web de internet",
+                "web.content": "Ejecutar el código de las páginas web que abras",
+            },
+        ),
+        "fr": (
+            reasons: {
+                "network": "Charger des pages web depuis Internet",
+                "web.content": "Exécuter le code des pages web que vous ouvrez",
+            },
+        ),
+        "it": (
+            reasons: {
+                "network": "Caricare pagine web da Internet",
+                "web.content": "Eseguire il codice delle pagine web che apri",
+            },
+        ),
+        "nl": (
+            reasons: {
+                "network": "Webpagina’s van internet laden",
+                "web.content": "De code van de webpagina’s die u opent uitvoeren",
+            },
+        ),
+        "pl": (
+            reasons: {
+                "network": "Wczytywanie stron internetowych",
+                "web.content": "Uruchamianie kodu otwieranych stron",
+            },
+        ),
+        "pt": (
+            reasons: {
+                "network": "Carregar páginas web da Internet",
+                "web.content": "Executar o código das páginas web que abrir",
+            },
+        ),
+        "ro": (
+            reasons: {
+                "network": "Încărcarea paginilor web de pe internet",
+                "web.content": "Rularea codului paginilor web pe care le deschideți",
+            },
+        ),
+        "sv": (
+            reasons: {
+                "network": "Läsa in webbsidor från internet",
+                "web.content": "Köra koden på webbsidorna du öppnar",
+            },
+        ),
+    },
     version: "0.1.0",
     component: "meta/camellia_browser_gpu.cm",
     icon: (file: "data/icon.svg", fallback: "web-browser"),

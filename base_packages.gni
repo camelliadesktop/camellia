@@ -46,6 +46,7 @@ camellia_base_packages = [
   "//src/camellia/camellia_audio_applet:camellia_audio_applet",
   "//src/camellia/camellia_network_applet:camellia_network_applet",
   "//src/camellia/camellia_power_applet:camellia_power_applet",
+  "//src/camellia/camellia_monitor_applet:camellia_monitor_applet",
   "//src/camellia/camellia_clock_applet:camellia_clock_applet",
   "//src/camellia/camellia_notifications_applet:camellia_notifications_applet",
 
@@ -60,6 +61,9 @@ camellia_base_packages = [
 
   # About Camellia, launched by the WM into its `#about` collection.
   "//src/camellia/camellia_about:camellia_about",
+
+  # M1: the System Monitor, launched by the WM into its `#monitor` collection.
+  "//src/camellia/camellia_monitor_app:camellia_monitor_app",
 
   # The media playback service (a session child; not an app).
   "//src/camellia/camellia-media-player:camellia-media-player",

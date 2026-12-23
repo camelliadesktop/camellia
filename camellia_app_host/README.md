@@ -11,6 +11,7 @@ into the logged-in user's layer (U4). A static child of `camellia_session`.
 | `fuchsia.element.Manager` | the session (`ffx session add`) | forwarded to the logged-in user's `element_manager` |
 | `camellia.apps.AppRemover` | the store | uninstall's clean-up: ask the app to close, stop it, remove its folders (P3b) |
 | `camellia.apps.AppRestarter` | Settings | restart a running app after a permission change (P7b) |
+| `camellia.apps.AppControl` | the System Monitor | `Quit(app_id)` (ask to close, as the title bar does; may be declined) and `ForceQuit(app_id)` (end it now), M1 |
 
 ## Launching, and grants (P7)
 
@@ -36,7 +37,7 @@ platform `element_manager` turns into `CreateChildArgs.dynamic_offers`
 
 | File | |
 |---|---|
-| `src/main.rs` | the protocols, launching, uninstall and restart (`stop_app`) |
+| `src/main.rs` | the protocols, launching, and ending an app (`stop_app`: `ask_to_close`, then `end_app`) for uninstall, restart, Quit and Force Quit |
 | `src/grants.rs` | the offers for a set of grants, the annotation, stripping (unit-tested) |
 | `src/coalesce.rs` | one launch per app id within a short window |
 | `tests/` | the hermetic test (`app_host_test`) |

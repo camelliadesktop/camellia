@@ -184,6 +184,29 @@
             to: "#applets",
         },
 
+        // N1: the language and the time zone, for the runtime's locale
+        // environment (g8_n0_intl_design.md §6). `#elements` and
+        // `#files_app` get the profile below, with the rest of theirs.
+        {
+            protocol: "fuchsia.intl.PropertyProvider",
+            from: "parent",
+            to: [
+                "#applets",
+                "#camellia_file_chooser",
+            ],
+        },
+        {
+            directory: "tzdata-zoneinfo",
+            from: "parent",
+            to: [
+                "#applets",
+                "#camellia_file_chooser",
+                "#elements",
+                "#files_app",
+            ],
+            availability: "optional",
+        },
+
         // Dependencies for elements
         {
             protocol: [ "camellia.media.playback.Player" ],

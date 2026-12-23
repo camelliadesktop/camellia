@@ -1,0 +1,43 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// M1: carry the System Monitor's read-only statistics from core into
+// session-manager.
+//
+// - fuchsia.kernel.RootJobForInspect: core has it from root
+//   (core.root_shard.cml) and offers it only to its own consumers. The
+//   monitor enumerates jobs and reads their CPU time; the handle cannot kill
+//   a task or read a process's memory. The security policy names its user
+//   (component-policy-monitor.patch, eng only).
+// - fuchsia.memory.attribution.plugin.MemoryMonitor: memory_monitor2's
+//   per-component attribution. Its own core shard exposes it to core only.
+//   memory_monitor2 exists when the product selects memory monitor V2
+//   (workbench does); elsewhere the offer has no source, hence
+//   source_availability "unknown".
+//
+// session_manager.cml offers both on into #session
+// (third_party_patches/session-manager-monitor.patch), and camellia_session
+// to the System Monitor's collection alone.
+//
+// Injected by the `camellia_standalone` and `camellia_live` assembly
+// overrides in //local/BUILD.gn. See
+// //src/camellia/documentation/m1_system_monitor.md.
+{
+    offer: [
+        {
+            protocol: "fuchsia.kernel.RootJobForInspect",
+            from: "parent",
+            to: "#session-manager",
+            availability: "optional",
+            source_availability: "unknown",
+        },
+        {
+            protocol: "fuchsia.memory.attribution.plugin.MemoryMonitor",
+            from: "#memory_monitor2",
+            to: "#session-manager",
+            availability: "optional",
+            source_availability: "unknown",
+        },
+    ],
+}

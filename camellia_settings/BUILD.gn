@@ -11,12 +11,15 @@ rustc_binary("bin") {
   edition = "2024"
 
   deps = [
+    "//sdk/fidl/fuchsia.intl:fuchsia.intl_rust",
     "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+    "//sdk/fidl/fuchsia.settings:fuchsia.settings_rust",
     "//sdk/rust/zx",
 
     # S4: the library schema, to check a default names a listed app.
     "//src/camellia/camellia_apps:schema",
     "//src/camellia/camellia_hanging_get",
+    "//src/camellia/camellia_relaunch",
     "//src/camellia/camellia_session_client",
 
     # C16: the bundled wallpaper index, for each wallpaper's hint colour.
@@ -25,12 +28,16 @@ rustc_binary("bin") {
     "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
     "//src/lib/diagnostics/inspect/runtime/rust",
     "//src/lib/diagnostics/inspect/rust",
+    "//src/lib/fidl/rust/fidl",
     "//src/lib/fuchsia",
     "//src/lib/fuchsia-async",
     "//src/lib/fuchsia-component",
     "//third_party/rust_crates:anyhow",
     "//third_party/rust_crates:cosmic-theme",
     "//third_party/rust_crates:futures",
+
+    # G8a: language tags, likely regions and the IANA zone list.
+    "//third_party/rust_crates:icu",
     "//third_party/rust_crates:log",
     "//third_party/rust_crates:ron",
     "//third_party/rust_crates:serde",
@@ -41,11 +48,13 @@ rustc_binary("bin") {
     "src/associations.rs",
     "src/convert.rs",
     "src/files.rs",
+    "src/intl.rs",
     "src/lint.rs",
     "src/machine_keys.rs",
     "src/main.rs",
     "src/packaged.rs",
     "src/persist.rs",
+    "src/setui.rs",
     "src/store.rs",
     "src/theme.rs",
   ]
@@ -54,6 +63,7 @@ rustc_binary("bin") {
     # C10: the lint checks the spec sheet it generates against this doc.
     "../documentation/c10_theme_spec_and_lint.md",
     "data/defaults.ron",
+    "../camellia_files/app.ron",
     "data/apps.ron",
     "data/themes/camellia-dark.ron",
     "data/themes/camellia-light.ron",

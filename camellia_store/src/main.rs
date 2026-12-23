@@ -20,10 +20,14 @@
 //!
 //! See //src/camellia/documentation/p0_software_delivery_spike.md.
 
+camellia_l10n::catalogue!();
+
 mod catalog;
 mod installed;
 mod packaged;
 mod permissions;
+mod sizes;
+mod space;
 mod system_update;
 mod updates;
 
@@ -31,6 +35,7 @@ mod updates;
 mod apps_service;
 mod catalog_service;
 mod check;
+mod disk_space;
 mod installer;
 
 #[cfg(test)]
@@ -135,6 +140,8 @@ enum Incoming {
 /// The installed set and what changes it. One change at a time (`lock`):
 /// each is fetch, persist, pin, and two must not interleave.
 struct Store {
+    /// N3: the desktop's languages, for the apps' names.
+    languages: RefCell<Vec<String>>,
     installed: RefCell<Installed>,
     /// The image's cache packages, pinned at their hashes (from boot).
     image: Vec<String>,
@@ -176,19 +183,24 @@ struct Store {
     update_next_check_s: fuchsia_inspect::UintProperty,
     apps_updated: fuchsia_inspect::UintProperty,
     app_update_failures: fuchsia_inspect::UintProperty,
+    /// M1: the free-space check (`disk_space.rs`).
+    disk_space: disk_space::DiskSpace,
 }
 
 impl Store {
+    /// P3: the pinned versions the logged-in account sees.
+    fn visible_urls(&self) -> Vec<String> {
+        let installed = self.installed.borrow();
+        let pinned = installed::plan(&installed, &self.image).urls;
+        installed::visible(&installed, &self.image, &pinned, self.account.borrow().as_deref())
+    }
+
     /// P1: read the metadata of every pinned version not read yet, rebuild
     /// the list, and answer the parked watchers if it changed.
     async fn refresh_packaged(&self) {
         use fuchsia_inspect::Property;
         // P3: what the logged-in account sees, of the pinned versions.
-        let visible = {
-            let installed = self.installed.borrow();
-            let pinned = installed::plan(&installed, &self.image).urls;
-            installed::visible(&installed, &self.image, &pinned, self.account.borrow().as_deref())
-        };
+        let visible = self.visible_urls();
         // P7: the image's versions too: what they declare is an image app's
         // default grant.
         let mut wanted = visible.clone();
@@ -291,6 +303,7 @@ impl Store {
                 // grant on its behalf.
                 self.load_decisions(id.as_deref());
                 *self.account.borrow_mut() = id;
+                self.reset_disk_space().await;
                 self.refresh_packaged().await;
                 if login {
                     let _ = self.logins.unbounded_send(());
@@ -301,6 +314,7 @@ impl Store {
             log::warn!("P3: SessionObserver closed; clearing active account and reconnecting");
             self.load_decisions(None);
             *self.account.borrow_mut() = None;
+            self.reset_disk_space().await;
             self.refresh_packaged().await;
             fuchsia_async::Timer::new(backoff).await;
             backoff = (backoff * 2).min(std::time::Duration::from_secs(2));
@@ -412,6 +426,7 @@ async fn main() -> Result<(), Error> {
         installed: RefCell::new(installed),
         image,
         cache,
+        languages: RefCell::default(),
         lock: Mutex::new(()),
         installs: root.create_uint("installs", 0),
         uninstalls: root.create_uint("uninstalls", 0),
@@ -438,6 +453,7 @@ async fn main() -> Result<(), Error> {
         update_next_check_s: updates_node.create_uint("next_check_s", 0),
         apps_updated: updates_node.create_uint("apps_updated", 0),
         app_update_failures: updates_node.create_uint("app_update_failures", 0),
+        disk_space: disk_space::DiskSpace::new(&root),
     };
     root.record(updates_node);
     root.record(account_node);
@@ -534,6 +550,8 @@ async fn main() -> Result<(), Error> {
     // resolver wait for it (it may need the network).
     // P6: the update timer's first check refreshes it again later.
     let _ = futures::join!(
+        // N3: the notifications in the desktop's language.
+        l10n::CATALOGUE.follow(|languages| *store.languages.borrow_mut() = languages),
         serving,
         store.refresh_catalog(),
         store.follow_account(),

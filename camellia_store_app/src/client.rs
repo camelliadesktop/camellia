@@ -9,6 +9,7 @@
 //! answer comes back as an application message, as in the Settings app.
 
 use camellia_apps::catalog::CatalogApp;
+use camellia_l10n::fl;
 use fidl_camellia_apps as fapps;
 use fidl_camellia_files as ffiles;
 use fuchsia_component::client::connect_to_protocol;
@@ -39,12 +40,11 @@ where
 }
 
 fn catalog() -> Result<fapps::CatalogProxy, String> {
-    connect_to_protocol::<fapps::CatalogMarker>().map_err(|e| format!("no Catalog: {e}"))
+    connect_to_protocol::<fapps::CatalogMarker>().map_err(failed)
 }
 
 fn installer() -> Result<fapps::StoreInstallerProxy, String> {
-    connect_to_protocol::<fapps::StoreInstallerMarker>()
-        .map_err(|e| format!("no StoreInstaller: {e}"))
+    connect_to_protocol::<fapps::StoreInstallerMarker>().map_err(failed)
 }
 
 /// P6b: the largest icon the Store draws (the catalogue tool and the store
@@ -55,48 +55,49 @@ const MAX_LISTING: u64 = 1024 * 1024;
 
 fn read(buffer: fidl_fuchsia_mem::Buffer, max_bytes: u64) -> Result<Vec<u8>, String> {
     if buffer.size > max_bytes {
-        return Err(format!("payload of {} bytes exceeds {max_bytes} byte limit", buffer.size));
+        return Err(failed(format!(
+            "payload of {} bytes exceeds {max_bytes} byte limit",
+            buffer.size
+        )));
     }
-    let len = usize::try_from(buffer.size)
-        .map_err(|_| format!("invalid payload size {}", buffer.size))?;
+    let len = usize::try_from(buffer.size).map_err(failed)?;
     let mut bytes = vec![0; len];
-    buffer.vmo.read(&mut bytes, 0).map_err(|e| e.to_string())?;
+    buffer.vmo.read(&mut bytes, 0).map_err(failed)?;
     Ok(bytes)
+}
+
+/// A failure that is not the user's to fix: the log has the detail.
+fn failed(e: impl std::fmt::Display) -> String {
+    log::warn!("P5: the Store's call failed: {e}");
+    fl!("store-failed")
 }
 
 fn catalog_error(e: fapps::CatalogError) -> String {
     match e {
-        fapps::CatalogError::Unavailable => {
-            "Can't reach the Store. Check your connection and try again.".into()
-        }
-        fapps::CatalogError::Invalid => {
-            "The Store's list could not be verified; showing the last one.".into()
-        }
-        fapps::CatalogError::NoneYet => {
-            "Can't reach the Store yet. Check your connection and try again.".into()
-        }
-        fapps::CatalogError::NotListed => "That app is no longer offered.".into(),
-        other => format!("The Store refused: {other:?}"),
+        fapps::CatalogError::Unavailable => fl!("store-unreachable"),
+        fapps::CatalogError::Invalid => fl!("store-unverified"),
+        fapps::CatalogError::NoneYet => fl!("store-not-yet"),
+        fapps::CatalogError::NotListed => fl!("no-longer-offered"),
+        other => failed(format!("{other:?}")),
     }
 }
 
 /// What an install or uninstall error means to the user.
 pub fn install_error(e: fapps::InstallError, name: &str) -> String {
+    let app = name.to_string();
     match e {
-        fapps::InstallError::FetchFailed => {
-            format!("Couldn't download {name}. Check your connection and try again.")
+        fapps::InstallError::FetchFailed => fl!("download-failed", app = app),
+        fapps::InstallError::NotLoggedIn => fl!("log-in-first"),
+        fapps::InstallError::AppBusy => fl!("app-busy", app = app),
+        fapps::InstallError::IdTaken => fl!("app-conflict", app = app),
+        fapps::InstallError::NotListed => fl!("app-not-offered", app = app),
+        fapps::InstallError::CleanupFailed => fl!("app-cleanup-failed", app = app),
+        fapps::InstallError::NotInstalled => fl!("app-not-installed", app = app),
+        fapps::InstallError::NoSpace => fl!("no-space", app = app),
+        other => {
+            log::warn!("P5: {name}: {other:?}");
+            fl!("app-failed", app = app)
         }
-        fapps::InstallError::NotLoggedIn => "Log in to install or remove apps.".into(),
-        fapps::InstallError::AppBusy => format!("Close {name} first: it has unsaved work."),
-        fapps::InstallError::IdTaken => {
-            format!("{name} conflicts with an app already on this computer.")
-        }
-        fapps::InstallError::NotListed => format!("{name} is no longer offered."),
-        fapps::InstallError::CleanupFailed => {
-            format!("Couldn't remove {name}'s files; nothing was changed.")
-        }
-        fapps::InstallError::NotInstalled => format!("{name} is not installed."),
-        other => format!("{name}: {other:?}"),
     }
 }
 
@@ -111,7 +112,7 @@ pub fn load<M: Send + 'static>(
         move || async move {
             let catalog = catalog()?;
             let warning = if refresh {
-                match catalog.refresh().await.map_err(|e| e.to_string())? {
+                match catalog.refresh().await.map_err(failed)? {
                     Ok(_) => None,
                     Err(e) => Some(catalog_error(e)),
                 }
@@ -119,8 +120,8 @@ pub fn load<M: Send + 'static>(
                 None
             };
             let (entries, system_update) =
-                catalog.list().await.map_err(|e| e.to_string())?.map_err(catalog_error)?;
-            let installed = installer()?.list().await.map_err(|e| e.to_string())?;
+                catalog.list().await.map_err(failed)?.map_err(catalog_error)?;
+            let installed = installer()?.list().await.map_err(failed)?;
             Ok((Snapshot { entries, installed, system_update }, warning))
         },
         map,
@@ -134,11 +135,8 @@ pub fn icon<M: Send + 'static>(
 ) -> cosmic::app::Task<M> {
     call(
         move || async move {
-            let buffer = catalog()?
-                .get_icon(&package)
-                .await
-                .map_err(|e| e.to_string())?
-                .map_err(catalog_error)?;
+            let buffer =
+                catalog()?.get_icon(&package).await.map_err(failed)?.map_err(catalog_error)?;
             read(buffer, MAX_ICON)
         },
         map,
@@ -152,13 +150,10 @@ pub fn listing<M: Send + 'static>(
 ) -> cosmic::app::Task<M> {
     call(
         move || async move {
-            let buffer = catalog()?
-                .get_listing(&package)
-                .await
-                .map_err(|e| e.to_string())?
-                .map_err(catalog_error)?;
-            let text = String::from_utf8(read(buffer, MAX_LISTING)?).map_err(|e| e.to_string())?;
-            ron::from_str(&text).map_err(|e| e.to_string())
+            let buffer =
+                catalog()?.get_listing(&package).await.map_err(failed)?.map_err(catalog_error)?;
+            let text = String::from_utf8(read(buffer, MAX_LISTING)?).map_err(failed)?;
+            ron::from_str(&text).map_err(failed)
         },
         map,
     )
@@ -175,7 +170,7 @@ pub fn install<M: Send + 'static>(
             installer()?
                 .install_from_catalog(&package)
                 .await
-                .map_err(|e| e.to_string())?
+                .map_err(failed)?
                 .map_err(|e| install_error(e, &name))
         },
         map,
@@ -196,7 +191,7 @@ pub fn uninstall<M: Send + 'static>(
             installer()?
                 .uninstall(&package, documents)
                 .await
-                .map_err(|e| e.to_string())?
+                .map_err(failed)?
                 .map_err(|e| install_error(e, &name))
         },
         map,
@@ -212,11 +207,14 @@ pub fn open<M: Send + 'static>(
     call(
         move || async move {
             connect_to_protocol::<fapps::LauncherMarker>()
-                .map_err(|e| e.to_string())?
+                .map_err(failed)?
                 .launch(&app_id)
                 .await
-                .map_err(|e| e.to_string())?
-                .map_err(|e| format!("Couldn't open it: {e:?}"))
+                .map_err(failed)?
+                .map_err(|e| {
+                    log::warn!("P5: cannot open the app: {e:?}");
+                    fl!("open-failed")
+                })
         },
         map,
     )
@@ -232,8 +230,8 @@ pub fn system_update<M: Send + 'static>(
             installer()?
                 .start_system_update()
                 .await
-                .map_err(|e| e.to_string())?
-                .map_err(|e| install_error(e, "The system update"))
+                .map_err(failed)?
+                .map_err(|e| install_error(e, &fl!("system-update")))
         },
         map,
     )

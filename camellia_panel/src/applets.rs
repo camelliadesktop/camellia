@@ -35,6 +35,9 @@ pub struct Applet {
     pub width: f32,
     /// Where it goes when no setting says.
     pub zone: Zone,
+    /// Shown when no setting names its zone; `false` for an applet an
+    /// account turns on (M1's monitor).
+    pub shown: bool,
 }
 
 /// Every applet the panel can host (F0 §2.1). Widths are the slots, sized to
@@ -43,15 +46,17 @@ pub struct Applet {
 /// close together, macOS-style (the panel adds `APPLET_SPACING`).
 pub const CATALOGUE: &[Applet] = &[
     // A20a: the clock and its calendar.
-    Applet { name: "clock", width: 240.0, zone: Zone::Center },
+    Applet { name: "clock", width: 240.0, zone: Zone::Center, shown: true },
     // F5: the volume; its popup's slider, mute and output.
-    Applet { name: "audio", width: 28.0, zone: Zone::End },
+    Applet { name: "audio", width: 28.0, zone: Zone::End, shown: true },
     // F4: the network status; its popup's interfaces and (F4b) Wi-Fi.
-    Applet { name: "network", width: 28.0, zone: Zone::End },
+    Applet { name: "network", width: 28.0, zone: Zone::End, shown: true },
     // F3: the battery, or mains.
-    Applet { name: "power", width: 32.0, zone: Zone::End },
+    Applet { name: "power", width: 32.0, zone: Zone::End, shown: true },
     // E5: the bell, whose toasts hang under it.
-    Applet { name: "notifications", width: 36.0, zone: Zone::End },
+    Applet { name: "notifications", width: 36.0, zone: Zone::End, shown: true },
+    // M1: CPU over memory, two sparklines; off until an account turns it on.
+    Applet { name: "monitor", width: 48.0, zone: Zone::End, shown: false },
 ];
 
 /// The applet the end zone always ends with (operator, 2026-11-26): the bell
@@ -117,9 +122,11 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// The catalogue's own placement: every applet, in its default zone.
+    /// The catalogue's own placement: every applet shown by default, in its
+    /// default zone.
     pub fn defaults() -> Layout {
-        let zone = |z: Zone| CATALOGUE.iter().filter(|a| a.zone == z).map(|a| a.name).collect();
+        let zone =
+            |z: Zone| CATALOGUE.iter().filter(|a| a.shown && a.zone == z).map(|a| a.name).collect();
         Layout {
             start: zone(Zone::Start),
             center: zone(Zone::Center),
@@ -503,11 +510,15 @@ mod tests {
         only("fuchsia.net.reachability.Monitor", "network");
         only("fuchsia.wlan.policy.ClientProvider", "network");
         only("fuchsia.power.battery.BatteryManager", "power");
-        only("fuchsia.intl.PropertyProvider", "clock");
-        only("fuchsia.intl.TimeZones", "clock");
         only("camellia.accounts.UserState.clock", "clock");
+        only("fuchsia.kernel.Stats", "monitor");
+        only("fuchsia.memorypressure.Provider", "monitor");
         for child in CATALOGUE {
             let offered = manifest.offered_to(&format!("#{}", child.name));
+            // N1: every applet's language and time zone.
+            for shared in ["fuchsia.intl.PropertyProvider", "tzdata-zoneinfo"] {
+                assert!(offered.iter().any(|c| c == shared), "{}: {shared}", child.name);
+            }
             assert!(!offered.iter().any(|c| c == "camellia.accounts.Session"), "{}", child.name);
             assert!(
                 !offered.iter().any(|c| c == "camellia.window.WindowManager"),

@@ -9,6 +9,7 @@
 //! a `WatchWindows` snapshot into an ordered item list; [`click`] and [`menu`] are the click
 //! policy and the context menu's rows. The view draws whatever these say.
 
+use camellia_l10n::fl;
 use std::collections::HashMap;
 
 pub use camellia_apps::AppEntry;
@@ -60,7 +61,7 @@ impl Item {
 
     pub fn name(&self) -> String {
         match &self.kind {
-            ItemKind::Launcher => "Launcher".to_string(),
+            ItemKind::Launcher => fl!("launcher"),
             ItemKind::App(a) => a.name.clone(),
             ItemKind::Foreign { title, app_id } => {
                 if title.is_empty() {
@@ -219,6 +220,8 @@ pub enum ClickAction {
     OpenSettings,
     /// P5.
     OpenStore,
+    /// M1: open (or raise) the System Monitor, as `OpenStore` does the Store.
+    OpenMonitor,
     Activate(u64),
     OpenLauncher,
     Nothing,
@@ -237,6 +240,7 @@ pub fn click(item: &Item) -> ClickAction {
             Some(camellia_apps::LaunchKind::Launch(id)) => ClickAction::Launch(id),
             Some(camellia_apps::LaunchKind::Settings) => ClickAction::OpenSettings,
             Some(camellia_apps::LaunchKind::Store) => ClickAction::OpenStore,
+            Some(camellia_apps::LaunchKind::Monitor) => ClickAction::OpenMonitor,
             _ => ClickAction::Nothing,
         };
     }
@@ -278,16 +282,16 @@ impl MenuRow {
         match self {
             MenuRow::Window { title, .. } => {
                 if title.is_empty() {
-                    "Window".to_string()
+                    fl!("window")
                 } else {
                     title.clone()
                 }
             }
             MenuRow::Divider => String::new(),
-            MenuRow::MinimizeAll(_) => "Minimize all".to_string(),
-            MenuRow::CloseAll(_) => "Close all".to_string(),
-            MenuRow::Pin { .. } => "Pin to dock".to_string(),
-            MenuRow::Unpin { .. } => "Unpin from dock".to_string(),
+            MenuRow::MinimizeAll(_) => fl!("minimize-all"),
+            MenuRow::CloseAll(_) => fl!("close-all"),
+            MenuRow::Pin { .. } => fl!("pin"),
+            MenuRow::Unpin { .. } => fl!("unpin"),
         }
     }
 }
@@ -299,8 +303,9 @@ pub fn menu(item: &Item) -> Option<Vec<MenuRow>> {
         return None;
     }
     let mut rows = Vec::new();
-    for (n, w) in item.windows.iter().enumerate() {
-        let title = if w.title.is_empty() { format!("Window {}", n + 1) } else { w.title.clone() };
+    for (n, w) in (1u32..).zip(&item.windows) {
+        let title =
+            if w.title.is_empty() { fl!("window-number", number = n) } else { w.title.clone() };
         rows.push(MenuRow::Window { id: w.id, title, focused: w.focused });
     }
     if !item.windows.is_empty() {
@@ -328,6 +333,7 @@ mod tests {
         AppEntry {
             id: stem.into(),
             name: name.into(),
+            names: Default::default(),
             icon: "x".into(),
             icon_file: String::new(),
             url: format!("fuchsia-pkg://fuchsia.com/{stem}_pkg#meta/{stem}.cm"),

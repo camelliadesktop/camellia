@@ -6,6 +6,7 @@
 //! grid, wallpaper fit, desktop colour, subtle wallpaper tinting, workspaces,
 //! motion, and app launcher.
 
+use camellia_l10n::fl;
 use cosmic::Element;
 use cosmic::iced::{Alignment, Color, Length};
 use cosmic::widget::{button, column, container, row, settings, spin_button, text, toggler};
@@ -19,7 +20,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let mut col = settings::view_column(Vec::new());
 
     // Unified GNOME-style wallpaper grid + Fit row.
-    let mut wall = settings::section().title("Wallpaper");
+    let mut wall = settings::section().title(fl!("wallpaper"));
     wall = wall.add(unified_wallpaper_grid(app));
     for r in schema::rows_for(Page::Wallpaper).filter(|r| r.section == "Wallpaper") {
         wall = wall.add(row_item(app, r));
@@ -28,16 +29,16 @@ pub fn view(app: &App) -> Element<'_, Message> {
 
     // Desktop colour & subtle wallpaper tinting.
     if let Some(t) = &app.theme {
-        let mut desk = settings::section().title("Background & tinting");
+        let mut desk = settings::section().title(fl!("background-tinting"));
         desk = desk.add(
-            settings::item::builder("Solid desktop colour")
-                .description("Shown behind transparent areas or when no wallpaper is selected.")
+            settings::item::builder(fl!("solid-desktop-colour"))
+                .description(fl!("solid-desktop-colour-description"))
                 .control(
                     row::with_capacity(2)
                         .spacing(spacing.space_xxs)
                         .align_y(Alignment::Center)
                         .push(picker_button(app, PickerKey::Desktop))
-                        .push(button::standard("Follow theme").on_press(Message::Theme(
+                        .push(button::standard(fl!("follow-theme")).on_press(Message::Theme(
                             crate::appearance_page::ThemeMsg::DesktopFollowTheme,
                         ))),
                 ),
@@ -45,14 +46,14 @@ pub fn view(app: &App) -> Element<'_, Message> {
         let on = t.hint.enabled.unwrap_or(true);
         let pct = (t.hint.strength.unwrap_or(0.03) * 100.0).round() as u32;
         desk = desk.add(
-            settings::item::builder("Tint windows with wallpaper")
-                .description("Subtly blends your wallpaper's colour into surfaces and menus.")
+            settings::item::builder(fl!("tint-windows"))
+                .description(fl!("tint-windows-description"))
                 .control(toggler(on).on_toggle(|v| {
                     Message::Theme(crate::appearance_page::ThemeMsg::HintEnabled(v))
                 })),
         );
-        desk = desk.add(settings::item::builder("Tint strength").control(spin_button(
-            format!("{pct}%"),
+        desk = desk.add(settings::item::builder(fl!("tint-strength")).control(spin_button(
+            camellia_l10n::format::percent(pct as f32 / 100.0),
             pct,
             1,
             0,
@@ -61,14 +62,14 @@ pub fn view(app: &App) -> Element<'_, Message> {
         )));
         desk =
             desk.add(
-                settings::item::builder("Tint colour")
-                    .description("Auto samples your current wallpaper.")
+                settings::item::builder(fl!("tint-colour"))
+                    .description(fl!("tint-colour-description"))
                     .control(
                         row::with_capacity(2)
                             .spacing(spacing.space_xxs)
                             .align_y(Alignment::Center)
                             .push(picker_button(app, PickerKey::Hint))
-                            .push(button::standard("Auto").on_press(Message::Theme(
+                            .push(button::standard(fl!("auto")).on_press(Message::Theme(
                                 crate::appearance_page::ThemeMsg::HintAuto,
                             ))),
                     ),
@@ -81,7 +82,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         if section == "Wallpaper" {
             continue;
         }
-        let mut s = settings::section().title(section);
+        let mut s = settings::section().title(schema::section_title(section));
         for r in schema::rows_for(Page::Wallpaper).filter(|r| r.section == section) {
             s = s.add(row_item(app, r));
         }
@@ -145,7 +146,7 @@ fn unified_wallpaper_grid(app: &App) -> Element<'_, Message> {
     let mut chips: Vec<Element<'_, Message>> = Vec::with_capacity(choices.len() + 1);
 
     let none_selected = active_sel.is_empty();
-    let none_box = container(text::caption("Solid colour"))
+    let none_box = container(text::caption(fl!("solid-colour")))
         .width(Length::Fill)
         .height(Length::Fill)
         .center_x(Length::Fill)
@@ -210,16 +211,12 @@ fn unified_wallpaper_grid(app: &App) -> Element<'_, Message> {
     }
 
     let caption = active_caption.unwrap_or_else(|| {
-        if app.wallpapers.is_empty() {
-            "No bundled wallpapers available.".to_string()
-        } else {
-            "Solid desktop colour".to_string()
-        }
+        if app.wallpapers.is_empty() { fl!("no-wallpapers") } else { fl!("solid-desktop-colour") }
     });
 
     column::with_capacity(3)
         .spacing(spacing.space_xs)
-        .push(text::caption("Split thumbnails automatically adapt between light and dark mode."))
+        .push(text::caption(fl!("split-thumbnails")))
         .push(cosmic::widget::flex_row(chips).spacing(spacing.space_xs))
         .push(text::caption(caption))
         .into()

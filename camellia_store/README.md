@@ -36,12 +36,21 @@ architecture) and `p1`...`p7c_*.md` (each step).
   app host routes to an app at launch.
 - **The system update** (`system_update.rs`): `fuchsia.update.installer`
   with the reboot held, then a "Restart to update" notification.
+- **App sizes** (M1, `sizes.rs`): each listed app's package (uncompressed,
+  each file once) and the part shared with another app's package, from
+  `meta/contents`, read at the first `Apps.List` and kept per version;
+  `Apps.GetStorage` asks the app host for its folders.
+- **Free space** (M1, `disk_space.rs`, `space.rs`): the logged-in
+  account's volume on the update timer and before every install, update
+  and system update; a notification when it gets low (below the smaller
+  of 10% and 2 GiB) or critical (500 MiB), where installs are refused
+  (`NO_SPACE`).
 
 ## Protocols (`camellia.apps`) and who gets them
 
 | Protocol | Holders | For |
 |---|---|---|
-| `Installer` | `store-ctl` only | install by pinned URL, any system update URL (the operator's) |
+| `Installer` | `store-ctl` only | install by pinned URL, any system update URL (the operator's); M1's free-space check and its test override |
 | `StoreInstaller` | the Store app, Settings | catalogue installs, uninstall, the offered system update |
 | `Catalog` | the Store app, `store-ctl` | browse, listings, icons |
 | `Apps` | Settings, `store-ctl` | every app with details and permissions; grant / revoke |
@@ -66,7 +75,8 @@ Privilege is routing; `src/routing.rs` holds the manifests to this table
 `ffx inspect show core/session-manager/session:session/camellia_store`:
 `boot/` (the pins set at boot), `installs`, `uninstalls`, `catalog_*`,
 `updates/` (`checks`, `last_result`, `next_check_s`, `apps_updated`,
-`running_version`), `account/decisions_bound`, `system_update`.
+`running_version`), `account/decisions_bound`, `system_update`,
+`disk_space/` (`free_bytes`, `total_bytes`, `level`).
 
 ## Source map
 
@@ -77,7 +87,8 @@ Privilege is routing; `src/routing.rs` holds the manifests to this table
 | `catalog_service.rs` | `Catalog`, what the catalogue offers this device |
 | `check.rs` | the update timer and check |
 | `apps_service.rs` | `Apps`, `Grants`, the account's decisions |
-| `installed.rs`, `packaged.rs`, `catalog.rs`, `permissions.rs`, `updates.rs`, `system_update.rs` | pure rules and helpers, unit-tested |
+| `disk_space.rs` | the free-space check and its notification |
+| `installed.rs`, `packaged.rs`, `catalog.rs`, `permissions.rs`, `updates.rs`, `system_update.rs`, `sizes.rs`, `space.rs` | pure rules and helpers, unit-tested |
 | `routing.rs` | the routing tests |
 
 ---

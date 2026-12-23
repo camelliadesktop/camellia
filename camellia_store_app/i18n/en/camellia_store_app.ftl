@@ -1,0 +1,71 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+title = Application Store
+explore = Explore
+installed = Installed
+updates = Updates
+working = Working…
+install = Install
+update = Update
+open = Open
+update-all = Update all
+update-system = Update the system
+loading-store = Loading the Store…
+up-to-date = Everything is up to date.
+none-installed = No apps installed from the Store yet.
+nothing-here = Nothing to show yet.
+no-longer-offered = This app is no longer offered.
+version = Version { $version }
+version-installed = Version { $version } (installed { $installed })
+uninstall = Uninstall
+remove-update = Remove update
+included = Included with Camellia.
+loading = Loading…
+details-failed = Could not load app details: { $why }
+can = This app can
+about = About
+whats-new = What's new
+everyone = Suitable for everyone
+collects-nothing = Collects no data and does not use the network.
+collects-nothing-network = Collects no data; uses the network.
+collects = Collects: { $what }.
+information = Information
+licence = Licence: { $value }
+category = Category: { $value }
+age-rating = Age rating: { $value }
+privacy = Privacy: { $value }
+languages = Languages: { $value }
+links = Links
+website = Website
+support = Support
+source = Source
+privacy-policy = Privacy policy
+
+system-downloading = Downloading the system update. You'll be asked to restart when it's ready.
+will-be-able = { $app } will be able to:
+change-later = You can change this later in Settings > Apps.
+install-question = Install { $app }?
+cancel = Cancel
+uninstall-question = Uninstall { $app }?
+uninstall-body = Keep { $app }'s files in Application Data > Uninstalled, or delete them. Its settings are removed either way.
+keep-files = Keep its files
+delete-files = Delete its files
+try-again = Try again
+
+store-unreachable = Can't reach the Store. Check your connection and try again.
+store-unverified = The Store's list could not be verified; showing the last one.
+store-not-yet = Can't reach the Store yet. Check your connection and try again.
+store-failed = Something went wrong in the Store. Try again.
+download-failed = Couldn't download { $app }. Check your connection and try again.
+log-in-first = Log in to install or remove apps.
+app-busy = Close { $app } first: it has unsaved work.
+app-conflict = { $app } conflicts with an app already on this computer.
+app-not-offered = { $app } is no longer offered.
+app-cleanup-failed = Couldn't remove { $app }'s files; nothing was changed.
+app-not-installed = { $app } is not installed.
+no-space = Not enough space for { $app }. Remove apps or files you do not need first.
+app-failed = Something went wrong with { $app }. Try again.
+open-failed = Couldn't open it. Try again.
+system-update = The system update

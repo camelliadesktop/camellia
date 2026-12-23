@@ -19,11 +19,14 @@
 //! thing a menu contract lacked was surviving the user's clicks elsewhere,
 //! and that is phase 2's `Positioner.sticky`.
 
+camellia_l10n::catalogue!();
+
 mod card;
 mod client;
 mod history;
 mod stack;
 
+use camellia_l10n::fl;
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::{Alignment, Length, Subscription, window};
 use cosmic::widget::{button, column, container, icon, mouse_area, row, text, toggler};
@@ -188,7 +191,10 @@ impl NotificationsApplet {
                 history::POPUP_WIDTH as f32,
                 history::POPUP_HEIGHT as f32,
             ),
-            exit_on_close_request: false,
+            // A dismissal closes it in iced too, never leaking it (M1 §10.7);
+            // never resizable: no CSD border to turn a click into a resize (T5a).
+            exit_on_close_request: true,
+            resizable: false,
             decorations: false,
             ..Default::default()
         });
@@ -202,10 +208,11 @@ impl NotificationsApplet {
     fn history_view(&self) -> Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
         let now = zx::MonotonicInstant::get().into_nanos();
+        let formats = camellia_l10n::format::current();
 
         let header = row![
-            text::heading("Notifications").width(Length::Fill),
-            text::caption("Do not disturb"),
+            text::heading(fl!("notifications")).width(Length::Fill),
+            text::caption(fl!("do-not-disturb")),
             toggler(self.do_not_disturb).on_toggle(Message::SetDoNotDisturb),
         ]
         .spacing(spacing.space_xs)
@@ -214,7 +221,7 @@ impl NotificationsApplet {
         let mut items = column![].spacing(spacing.space_xxs);
         if self.history.is_empty() {
             items = items.push(
-                container(text::body("No notifications"))
+                container(text::body(fl!("none")))
                     .width(Length::Fill)
                     .padding(spacing.space_m)
                     .center_x(Length::Fill),
@@ -222,13 +229,13 @@ impl NotificationsApplet {
         }
         for e in &self.history {
             let n = &e.notice;
-            let app = if n.app_name.is_empty() { "Notification" } else { n.app_name.as_str() };
+            let app = if n.app_name.is_empty() { fl!("notification") } else { n.app_name.clone() };
             let mut top = row![].spacing(spacing.space_xs).align_y(Alignment::Center);
             if !n.app_icon.is_empty() {
                 top = top.push(icon::from_name(n.app_icon.as_str()).size(16));
             }
             top = top.push(text::caption(app).width(Length::Fill));
-            top = top.push(text::caption(history::relative(now, e.closed_at)));
+            top = top.push(text::caption(formats.moment(history::wall_time(now, e.closed_at))));
             top = top.push(card::close_button(Message::RemoveEntry(n.id)));
             let mut body = column![top, text::body(n.summary.as_str())].spacing(2);
             let line = history::one_line(&n.body, 44);
@@ -247,7 +254,7 @@ impl NotificationsApplet {
 
         let footer = row![
             cosmic::widget::space::horizontal().width(Length::Fill),
-            button::standard("Clear").on_press(Message::ClearHistory),
+            button::standard(fl!("clear")).on_press(Message::ClearHistory),
         ];
 
         container(
@@ -334,7 +341,10 @@ impl NotificationsApplet {
             };
             let (win, spawn) = window::open(window::Settings {
                 size: cosmic::iced::Size::new(stack::CARD_WIDTH as f32, height as f32),
-                exit_on_close_request: false,
+                // A dismissal closes it in iced too, never leaking it (M1 §10.7);
+                // never resizable: no CSD border to turn a click into a resize (T5a).
+                exit_on_close_request: true,
+                resizable: false,
                 decorations: false,
                 ..Default::default()
             });

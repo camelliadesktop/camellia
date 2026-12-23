@@ -17,13 +17,16 @@
 
 use fidl::endpoints::ServerEnd;
 use fidl_fuchsia_io as fio;
-use futures::future::BoxFuture;
-use std::sync::Arc;
+use futures::StreamExt as _;
+use futures::future::{AbortHandle, Abortable, BoxFuture};
+use std::sync::{Arc, Mutex, Weak};
 use vfs::directory::dirents_sink::{self, AppendResult};
 use vfs::directory::entry::{EntryInfo, GetEntryInfo};
 use vfs::directory::entry_container::{Directory, DirectoryWatcher, MutableDirectory};
 use vfs::directory::mutable::connection::MutableConnection;
 use vfs::directory::traversal_position::TraversalPosition;
+use vfs::directory::watchers::Watchers;
+use vfs::directory::watchers::event_producers::{SingleNameEventProducer, StaticVecEventProducer};
 use vfs::execution_scope::ExecutionScope;
 use vfs::node::Node;
 use vfs::object_request::ObjectRequestRef;
@@ -66,6 +69,16 @@ pub struct DocumentDir {
     staging_path: Option<std::path::PathBuf>,
     /// Whether the app may change the file.
     writable: bool,
+    /// DEBT20: the app's `Directory.Watch` connections.
+    watch: Mutex<WatchState>,
+}
+
+/// DEBT20: who watches the document, and the task forwarding the real
+/// folder's watch while anyone does.
+struct WatchState {
+    watchers: Watchers,
+    count: usize,
+    upstream: Option<AbortHandle>,
 }
 
 impl Drop for DocumentDir {
@@ -96,7 +109,14 @@ impl DocumentDir {
         writable: bool,
         staging_path: std::path::PathBuf,
     ) -> Arc<Self> {
-        Arc::new(Self { name, parent, staging, staging_path: Some(staging_path), writable })
+        Arc::new(Self {
+            name,
+            parent,
+            staging,
+            staging_path: Some(staging_path),
+            writable,
+            watch: Mutex::new(WatchState { watchers: Watchers::new(), count: 0, upstream: None }),
+        })
     }
 
     /// A connection to the document, `PERM_READABLE` plus `PERM_WRITABLE`
@@ -228,16 +248,47 @@ impl Directory for DocumentDir {
         Ok((TraversalPosition::End, sink.seal()))
     }
 
+    /// DEBT20: a watch sees the document's one name: `EXISTING` for `.` and
+    /// it, `IDLE`, then `ADDED` / `REMOVED` of it from the real folder's
+    /// watch (a save that renames a new file over it is both), and `DELETED`
+    /// if that folder goes. The app's temporary files are not reported.
+    /// `Watchers` honours each watcher's mask. The forwarding task runs on
+    /// the connection's `scope` and is aborted when the last watcher goes.
     fn register_watcher(
         self: Arc<Self>,
-        _scope: ExecutionScope,
-        _mask: fio::WatchMask,
-        _watcher: DirectoryWatcher,
+        scope: ExecutionScope,
+        mask: fio::WatchMask,
+        watcher: DirectoryWatcher,
     ) -> Result<(), Status> {
-        Err(Status::NOT_SUPPORTED)
+        let mut state = self.watch.lock().unwrap();
+        let controller = state.watchers.add(scope.clone(), self.clone(), mask, watcher);
+        controller.send_event(&mut StaticVecEventProducer::existing(vec![
+            ".".to_string(),
+            self.name.clone(),
+        ]));
+        controller.send_event(&mut SingleNameEventProducer::idle());
+        state.count += 1;
+        if state.upstream.is_none() {
+            let (handle, registration) = AbortHandle::new_pair();
+            let forward = forward_watch(Arc::downgrade(&self), Clone::clone(&self.parent));
+            scope.spawn(async move {
+                let _ = Abortable::new(forward, registration).await;
+            });
+            state.upstream = Some(handle);
+        }
+        Ok(())
     }
 
-    fn unregister_watcher(self: Arc<Self>, _key: usize) {}
+    fn unregister_watcher(self: Arc<Self>, key: usize) {
+        let mut state = self.watch.lock().unwrap();
+        state.watchers.remove(key);
+        state.count = state.count.saturating_sub(1);
+        if state.count == 0 {
+            if let Some(handle) = state.upstream.take() {
+                handle.abort();
+            }
+        }
+    }
 }
 
 impl MutableDirectory for DocumentDir {
@@ -311,6 +362,41 @@ fn forward(dir: &fio::DirectoryProxy, name: &str, flags: fio::Flags, request: Ob
     let _ = dir.open(name, flags, &options, request.into_channel());
 }
 
+/// DEBT20: forwards the real folder's events for the document's name to its
+/// watchers, until aborted or the folder's watch ends.
+async fn forward_watch(document: Weak<DocumentDir>, parent: fio::DirectoryProxy) {
+    let mask = fio::WatchMask::ADDED | fio::WatchMask::REMOVED | fio::WatchMask::DELETED;
+    let mut upstream = match fuchsia_fs::directory::Watcher::new_with_mask(&parent, mask).await {
+        Ok(upstream) => upstream,
+        Err(error) => {
+            log::warn!("document watch: cannot watch the document's folder: {error}");
+            // Not left set: the next watcher tries again.
+            if let Some(document) = document.upgrade() {
+                document.watch.lock().unwrap().upstream = None;
+            }
+            return;
+        }
+    };
+    use fuchsia_fs::directory::WatchEvent;
+    while let Some(Ok(message)) = upstream.next().await {
+        let Some(document) = document.upgrade() else { return };
+        let mut state = document.watch.lock().unwrap();
+        if message.event == WatchEvent::DELETED {
+            state.watchers.send_event(&mut SingleNameEventProducer::deleted());
+        } else if message.filename.as_os_str() == document.name.as_str() {
+            if message.event == WatchEvent::ADD_FILE {
+                state.watchers.send_event(&mut SingleNameEventProducer::added(&document.name));
+            } else if message.event == WatchEvent::REMOVE_FILE {
+                state.watchers.send_event(&mut SingleNameEventProducer::removed(&document.name));
+            }
+        }
+    }
+    // The folder's watch ended: a later watcher starts another.
+    if let Some(document) = document.upgrade() {
+        document.watch.lock().unwrap().upstream = None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,6 +407,79 @@ mod tests {
         assert_eq!(split("Notes/hello.txt"), Ok(("Notes", "hello.txt")));
         assert_eq!(split("Music/Live/a b.ogg"), Ok(("Music/Live", "a b.ogg")));
         assert_eq!(split("AppData/x/y.txt"), Ok(("AppData/x", "y.txt")));
+    }
+
+    /// DEBT20: a document in a fresh folder under the test's `/tmp`, served
+    /// on its own scope; the proxy is the app's view of it.
+    fn document(case: &str) -> (std::path::PathBuf, fio::DirectoryProxy, Arc<DocumentDir>) {
+        let root = std::path::PathBuf::from("/tmp").join(case);
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("parent")).unwrap();
+        std::fs::create_dir_all(root.join("staging")).unwrap();
+        std::fs::write(root.join("parent/doc.txt"), b"one").unwrap();
+        let open = |dir: &str| {
+            let path = root.join(dir);
+            fuchsia_fs::directory::open_in_namespace(
+                path.to_str().unwrap(),
+                fio::PERM_READABLE | fio::PERM_WRITABLE,
+            )
+            .unwrap()
+        };
+        let document = DocumentDir::new_with_staging_path(
+            "doc.txt".to_string(),
+            open("parent"),
+            open("staging"),
+            true,
+            root.join("staging"),
+        );
+        let (proxy, server) = fidl::endpoints::create_proxy::<fio::DirectoryMarker>();
+        document.serve(ExecutionScope::new(), server);
+        (root, proxy, document)
+    }
+
+    async fn next(watcher: &mut fuchsia_fs::directory::Watcher) -> (WatchEvent, String) {
+        let message = watcher.next().await.expect("the watch ended").expect("a watch message");
+        (message.event, message.filename.to_string_lossy().into_owned())
+    }
+
+    /// Writes `doc.txt` as an editor saves: a new file renamed over it.
+    fn save(root: &std::path::Path) {
+        std::fs::write(root.join("parent/doc.tmp"), b"two, longer").unwrap();
+        std::fs::rename(root.join("parent/doc.tmp"), root.join("parent/doc.txt")).unwrap();
+    }
+
+    use fuchsia_fs::directory::WatchEvent;
+
+    #[fuchsia::test]
+    async fn a_watch_lists_the_document_then_reports_its_saves_only() {
+        let (root, proxy, _document) = document("debt20_document_watch");
+        let mut watcher = fuchsia_fs::directory::Watcher::new(&proxy).await.unwrap();
+        assert_eq!(next(&mut watcher).await, (WatchEvent::EXISTING, ".".to_string()));
+        assert_eq!(next(&mut watcher).await, (WatchEvent::EXISTING, "doc.txt".to_string()));
+        assert_eq!(next(&mut watcher).await.0, WatchEvent::IDLE);
+
+        // A neighbour in the real folder, and the save's temporary name, are
+        // not the document's to report.
+        std::fs::write(root.join("parent/other.txt"), b"x").unwrap();
+        save(&root);
+        let mut seen = Vec::new();
+        while !seen.contains(&(WatchEvent::ADD_FILE, "doc.txt".to_string())) {
+            let (event, name) = next(&mut watcher).await;
+            assert_eq!(name, "doc.txt", "{event:?} for a name that is not the document");
+            seen.push((event, name));
+        }
+    }
+
+    #[fuchsia::test]
+    async fn a_watch_honours_its_mask() {
+        let (root, proxy, _document) = document("debt20_document_watch_mask");
+        let mut watcher =
+            fuchsia_fs::directory::Watcher::new_with_mask(&proxy, fio::WatchMask::ADDED)
+                .await
+                .unwrap();
+        // No EXISTING or IDLE, no REMOVED: the save's ADDED is the first.
+        save(&root);
+        assert_eq!(next(&mut watcher).await, (WatchEvent::ADD_FILE, "doc.txt".to_string()));
     }
 
     #[test]

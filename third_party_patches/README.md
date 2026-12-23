@@ -50,15 +50,18 @@ reproduce the tested crate versions.
 | Patch | Targets | Purpose |
 |---|---|---|
 | `cargo-toml.patch` | `//third_party/rust_crates/Cargo.toml` | Consumer deps, `[patch.*]`, `[gn.package.*]` env/cfg injections, `//src/camellia/render/*` visibility |
+| `notify-fuchsia-backend.patch` | `//third_party/rust_crates/forks/notify/` (`src/lib.rs`, `README.fuchsia`, new `src/fuchsia.rs`) | DEBT20: `FuchsiaWatcher`, notify's `RecommendedWatcher` on Fuchsia, over fuchsia.io's `Directory.Watch` (a fork fuchsia.git tracks, so a patch, not a copy under `forks/`); its Fuchsia-only GN deps are `[gn.package.notify]` in `cargo-toml.patch` |
+| `libc-efd-cloexec.patch` | `//third_party/rust_crates/forks/libc-0.2.190/` (`src/fuchsia/mod.rs`, `README.fuchsia`) | DEBT22: backports rust-lang/libc `e43b467f8e` (libc 0.2.192): `EFD_CLOEXEC` is Fuchsia's `O_CLOEXEC`, not Linux's value, with which `eventfd` fails `EINVAL` and tokio's I/O driver cannot start. Drop at libc 0.2.192 or later |
 | `cargo-config.patch` | `//third_party/rust_crates/.cargo/config.toml` | `[source.*]` redirects pinning transitive git deps to `vendored-sources` |
 | `cargo-gnaw-cfg.patch` | `//tools/cargo-gnaw/src/cfg.rs` | Windows target triples + default-false unknown cfgs |
 | `rust-crates-visibility.patch` | `//third_party/rust_crates/visibility.gni` | Adds `camellia_files` and `camellia_edit` to `regex_visibility` |
 | `workbench.patch` | `//products/workbench/` | Open-fonts collection, full-stack audio, `fuchsia.web.ContextProvider` + session capabilities |
 | `mediaplayer.patch` | `//sdk/fidl/fuchsia.scheduler.deprecated/`, `//src/media/lib/ffmpeg/`, `//build/cpp/hlcpp_visibility.gni`, `//sdk/lib/fidl/hlcpp/`, `session_manager.core_shard.cml` | Media player visibility and codec factory routing |
-| `intl-timezones.patch` | `//src/intl/intl_services/{main.cc,meta/intl.core_shard.cml}` | Serves and offers `fuchsia.intl.TimeZones` to `#session-manager` |
 | `session-manager-volumes.patch` | `//src/session/bin/session_manager/meta/session_manager.cml{,.golden}` | Offers `fuchsia.fs.startup.Volumes` and `volumes` directory into `#session` |
 | `pkg-cache-full-resolver.patch` | `//src/session/bin/session_manager/meta/session_manager.cml{,.golden}` | Offers `Resolver-pkg-cache` and `PackageResolver-pkg-cache` into `#session` |
+| `session-manager-monitor.patch` | `//src/session/bin/session_manager/meta/session_manager.cml{,.golden}` | Offers `fuchsia.kernel.RootJobForInspect` and `fuchsia.memory.attribution.plugin.MemoryMonitor` into `#session` (M1; the core-to-session-manager half is `camellia_monitor_app/meta/camellia_monitor.core_shard.cml`) |
 | `component-policy-package-cache.patch` | `//src/security/policy/component_manager_policy_eng.json5` | Allowlists `camellia_store` for `PackageCache`, `Resolver-full`, and `PackageResolver-full` |
+| `component-policy-monitor.patch` | `//src/security/policy/component_manager_policy_eng.json5` | Allowlists the System Monitor (`camellia_wm/monitor:monitor`) for `fuchsia.kernel.RootJobForInspect` (read-only; M1) |
 | `component-policy-browser.patch` | `//src/security/policy/component_manager_policy_base.json5` | Allowlists `fuchsia.kernel.VmexResource` for Camellia Browser (`Browser`, `BrowserGpu`) |
 | `chromium-web-engine-visibility.patch` | `//src/chromium/generate_chromium_targets.gni` | Allows `//local/*` to include `web_engine_pkg` in base |
 | `element-manager-dynamic-offers.patch` | `//src/session/bin/element_manager/src/element_manager.rs` | Converts `element_manager/dynamic_offers` annotation into `CreateChildArgs.dynamic_offers` (with unit tests) |
@@ -67,14 +70,15 @@ reproduce the tested crate versions.
 | `x64-board-no-fake-battery.patch` | `//boards/x64/BUILD.bazel` | Removes `fuchsia::fake_battery` from `_COMMON_PROVIDED_FEATURES` on x64 |
 | `intel-hda-qemu-codec.patch` | `//src/media/audio/drivers/intel-hda/codecs/qemu/BUILD.gn` | Names the QEMU HDA codec's manifest `qemu-audio-codec.cm` again (F33 bug: its DML migration renamed it `qemu.cm`, which the `intel_hda` bundle and the `driver_symbols` thread allowlist do not know), so FEMU's sound card gets a driver (H0d §6) |
 | `goldfish-display-vsync.patch` | `//src/graphics/display/drivers/goldfish-display/` (`display-engine.{cc,h}`, `BUILD.gn`, new `vsync-schedule{.h,.cc,-test.cc}`) | A tick that posts a frame reports its vsync when the host's sync event says the frame is shown, with the tick's timestamp (a late host is reported at the next tick); unchanged configs are not re-posted. FEMU composites at 60 Hz instead of 30 (H0d §5) |
-| `bazel-visibility.patch` | `BUILD.bazel` + generated `BUILD.gn` of 9 Bazel-migrated targets | Adds `//src/camellia:__subpackages__` visibility (regenerated with `fx bazel2gn`) |
+| `bazel-visibility.patch` | `BUILD.bazel` + generated `BUILD.gn` of 10 Bazel-migrated targets | Adds `//src/camellia:__subpackages__` visibility (regenerated with `fx bazel2gn`) |
 
 ### 2.2 Local assembly & emulator files
 
 - `local-BUILD.gn` → `//local/BUILD.gn`: `camellia_standalone` (H0a) and `camellia_live`
   (H0b, `netboot_mode = true`) overrides. Imports `camellia_base_packages` and
   `camellia_cache_packages` from `//src/camellia/base_packages.gni`, injects core shards
-  (accounts volumes, store, WebEngine), enables upgradable packages, configures setui Audio,
+  (accounts volumes, store, WebEngine), enables upgradable packages, configures setui Audio
+  and network time (G8c: timekeeper samples at boot and hourly),
   and pins Scenic's display pixel density to 1.0 (`scale.factor` is Camellia's sole scale).
 - `local-camellia_emu_large.json` → `//local/camellia_emu_large.json`: 1920×1080 landscape,
   4 CPUs, 8 GB RAM, HDA audio, mouse pointer.
@@ -111,7 +115,7 @@ baseline plus `patches/<name>.patch` delta (verified byte-for-byte by
 
 | Fork (`forks/<name>/`) | Upstream / Epoch | Patch (`patches/`) | Deployed to `//third_party/rust_crates/forks/`? | Summary of Fuchsia delta |
 |---|---|---|---|---|
-| `libcosmic` | `pop-os/libcosmic` `430f3d48` (Epoch 1.11.0) + `iced` `229186b5` | `libcosmic-fuchsia.patch` | Yes | `/icons` dir lookup, `include_bytes!` fallback i18n, `camellia.settings` theme feed, `autosize`, Fuchsia Open With & file chooser hooks, `tiny_skia` damage + stride + `Outdated`, `iced_wgpu` Fuchsia compositor (`window/fuchsia.rs`), tokio `enable_time()` executor, D&D gates |
+| `libcosmic` | `pop-os/libcosmic` `430f3d48` (Epoch 1.11.0) + `iced` `229186b5` | `libcosmic-fuchsia.patch` | Yes | `/icons` dir lookup, `camellia.settings` theme feed, `autosize`, Fuchsia Open With & file chooser hooks, `tiny_skia` damage + stride + `Outdated`, `iced_wgpu` Fuchsia compositor (`window/fuchsia.rs`), tokio `enable_time()` executor, D&D gates |
 | `winit_cosmic` | `pop-os/winit` `cosmic-0.14` (`0.31.0-beta.2`) | `winit-fuchsia.patch` | Yes | `winit-fuchsia/` backend crate (event loop, scale, title, move/resize, maximize/minimize, `request_size`, cursor icon/visibility); non-Fuchsia backends stripped |
 | `softbuffer_cosmic` | `pop-os/softbuffer` `cosmic-4.0` (`0.4.1`) | `softbuffer-cosmic-fuchsia.patch` | Yes | Callback-driven `src/fuchsia.rs` (`PresentFn`, `PresentedFrame`, `KeepAlive`) |
 | `window_clipboard_cosmic` | `pop-os/window_clipboard` | `window-clipboard-fuchsia.patch` | Yes | `src/platform/fuchsia.rs` clipboard + in-app & cross-app D&D hooks; non-empty `dnd/src/platform/dummy.rs` |
@@ -120,9 +124,10 @@ baseline plus `patches/<name>.patch` delta (verified byte-for-byte by
 | `raw-window-handle` | `0.6.2` | *(blessed copy only)* | Yes | `RawWindowHandle::Fuchsia` / `RawDisplayHandle::Fuchsia` (iced-0.14 path) |
 | `softbuffer` | `0.4.6` | *(blessed copy only)* | Yes | `src/backends/fuchsia.rs` (iced-0.14 path) |
 | `atomicwrites_cosmic` | `rust-atomicwrites` | *(blessed copy only, no delta)* | Yes | Path-redirect target for `[patch.crates-io]` |
-| `compio-driver-0.11.4`, `compio-runtime-0.11.0` | crates.io | *(blessed copy only)* | Yes | `impl AsRawFd` gated `not(target_os = "fuchsia")` |
+| `compio-driver-0.11.4`, `compio-runtime-0.11.0` | crates.io | *(blessed copy only)* | Yes | `impl AsRawFd` gated `not(target_os = "fuchsia")`; compio-runtime's current-runtime slot is a std `thread_local!` (an `Rc` clone), not `scoped-tls`, whose dependency is removed, so nothing Camellia ships carries the non-production tag (DEBT10) |
+| `polling-3.11.0` | crates.io | *(blessed copy only)* | Yes | `src/fuchsia.rs`: a Zircon-port backend chosen ahead of poll(2) on Fuchsia (DEBT19); under the crate's own licence, written to go upstream |
 | `recently-used-xbel-1.2.0` | crates.io | *(blessed copy only)* | Yes | `dir()` honours `$XDG_DATA_HOME` |
-| `cosmic-text-0.19.0` | crates.io | *(blessed copy only)* | Yes | `syntect` uses `default-fancy` (pure Rust, no Oniguruma) |
+| `cosmic-text-0.19.0` | crates.io | *(blessed copy only)* | Yes | `syntect` uses `default-fancy` (pure Rust, no Oniguruma); N5: a script's fallback family at its nearest weight (`font/fallback/mod.rs`), and Han shapes chosen by subtag, so `zh-Hant` is Traditional (`unix.rs`) |
 | `cryoglyph` | `iced-rs/cryoglyph` `e429a025` | *(blessed copy only)* | Yes | `[dev-dependencies]` and `[[bench]]` stripped |
 | `cosmic-syntax-theme` | `pop-os/cosmic-syntax-theme` `b1e1eb0` | *(blessed copy only)* | Yes | `build = false`; pre-rendered `.tmTheme` files in `compat/cosmic-syntax-theme/` |
 
@@ -165,7 +170,7 @@ TP=src/camellia/third_party_patches
 for f in raw-window-handle softbuffer softbuffer_cosmic winit_cosmic \
          libcosmic window_clipboard_cosmic atomicwrites_cosmic \
          compio-driver-0.11.4 compio-runtime-0.11.0 cosmic-text-0.19.0 \
-         cosmic-syntax-theme cryoglyph recently-used-xbel-1.2.0; do
+         cosmic-syntax-theme cryoglyph recently-used-xbel-1.2.0 polling-3.11.0; do
   rsync -a --delete \
     --exclude '.git' --exclude 'target' --exclude '.github' \
     --exclude 'BUILD.bazel' --exclude 'Cargo.lock' \
@@ -203,6 +208,11 @@ TP=src/camellia/third_party_patches
 
 git diff -- third_party/rust_crates/Cargo.toml         > $TP/cargo-toml.patch
 git diff -- third_party/rust_crates/.cargo/config.toml > $TP/cargo-config.patch
+{ git diff -- third_party/rust_crates/forks/notify/README.fuchsia \
+              third_party/rust_crates/forks/notify/src/lib.rs
+  git diff --no-index -- /dev/null third_party/rust_crates/forks/notify/src/fuchsia.rs
+} > $TP/notify-fuchsia-backend.patch
+git diff -- third_party/rust_crates/forks/libc-0.2.190    > $TP/libc-efd-cloexec.patch
 git diff -- tools/cargo-gnaw/src/cfg.rs                > $TP/cargo-gnaw-cfg.patch
 git diff -- third_party/rust_crates/visibility.gni     > $TP/rust-crates-visibility.patch
 git diff -- products/workbench                         > $TP/workbench.patch
@@ -211,9 +221,7 @@ git diff -- build/cpp/hlcpp_visibility.gni sdk/fidl/fuchsia.scheduler.deprecated
             src/media/lib/ffmpeg/BUILD.gn \
             src/session/bin/session_manager/meta/session_manager.core_shard.cml \
             > $TP/mediaplayer.patch
-git diff -- src/intl/intl_services/meta/intl.core_shard.cml \
-            src/intl/intl_services/main.cc             > $TP/intl-timezones.patch
-git diff -- src/security/policy/component_manager_policy_eng.json5  > $TP/component-policy-package-cache.patch
+git diff -- src/security/policy/component_manager_policy_eng.json5  > $TP/component-policy-package-cache.patch  # then split, below
 git diff -- src/security/policy/component_manager_policy_base.json5 > $TP/component-policy-browser.patch
 git diff -- src/chromium/generate_chromium_targets.gni > $TP/chromium-web-engine-visibility.patch
 git diff -- src/session/bin/element_manager/src/element_manager.rs  > $TP/element-manager-dynamic-offers.patch
@@ -228,8 +236,12 @@ git diff -- src/graphics/display/drivers/goldfish-display > $TP/goldfish-display
 git reset -q src/graphics/display/drivers/goldfish-display/vsync-schedule*
 
 # Shared-file patches:
-# - session-manager-volumes.patch and pkg-cache-full-resolver.patch both touch
-#   session_manager.cml{,.golden}; refresh hunks into their respective patches.
+# - session-manager-volumes.patch, pkg-cache-full-resolver.patch and
+#   session-manager-monitor.patch all touch session_manager.cml{,.golden};
+#   refresh hunks into their respective patches.
+# - component-policy-package-cache.patch and component-policy-monitor.patch
+#   both touch component_manager_policy_eng.json5; the monitor's hunk is the
+#   RootJobForInspect allowlist entry.
 # - bazel-visibility.patch: diff the BUILD.bazel / BUILD.gn pairs named in it.
 
 cp local/BUILD.gn $TP/local-BUILD.gn

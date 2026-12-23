@@ -247,3 +247,106 @@ async fn nothing_launches_with_nobody_logged_in_and_a_new_login_starts_clean() -
     log_out().await?;
     Ok(())
 }
+
+/// M1: the System Monitor's Quit and Force Quit
+/// (documentation/m1_system_monitor.md §5.3).
+#[fuchsia::test]
+async fn quit_and_force_quit_end_an_app_and_it_can_start_again_at_once() -> Result<(), Error> {
+    log_out().await?;
+    log_in().await?;
+    // Past any launch an earlier test made (a finished launch is joined
+    // within Dt).
+    sleep(PAST_DT).await;
+    let launcher = launcher()?;
+    let control = connect_to_protocol::<fapps::AppControlMarker>()?;
+
+    // Force Quit ends a running app without asking.
+    launcher.launch(A).await?.map_err(|e| anyhow!("Launch(A): {e:?}"))?;
+    assert_eq!(elements().await?, [A]);
+    control.force_quit(A).await?.map_err(|e| anyhow!("ForceQuit(A): {e:?}"))?;
+    assert!(elements().await?.is_empty(), "A ended");
+    assert_eq!(control.force_quit(A).await?, Err(fapps::AppControlError::NotRunning));
+
+    // It starts again at once: the ended launch is not joined (within Dt).
+    launcher.launch(A).await?.map_err(|e| anyhow!("Launch(A) again: {e:?}"))?;
+    assert_eq!(elements().await?, [A], "a fresh launch, not the old one joined");
+
+    // Quit: the app's windows close (the fake WM agrees), then it ends.
+    assert_eq!(control.quit(A).await?, Ok(false));
+    assert!(elements().await?.is_empty());
+    assert_eq!(control.quit(A).await?, Err(fapps::AppControlError::NotRunning));
+
+    // Quit on an app that says no (unsaved work: the fake WM declines for
+    // ProbeB) leaves it running; Force Quit then ends it.
+    launcher.launch(B).await?.map_err(|e| anyhow!("Launch(B): {e:?}"))?;
+    assert_eq!(control.quit(B).await?, Ok(true), "declined");
+    assert_eq!(elements().await?, [B], "still running");
+    control.force_quit(B).await?.map_err(|e| anyhow!("ForceQuit(B): {e:?}"))?;
+    assert!(elements().await?.is_empty());
+
+    // Not app ids: nothing outside the user layer's apps can be named.
+    for bad in ["../camellia_wm", "camellia_wm", "org.camelliadesktop.", ""] {
+        assert_eq!(control.force_quit(bad).await?, Err(fapps::AppControlError::NotRunning));
+    }
+
+    // Nobody logged in.
+    log_out().await?;
+    assert_eq!(control.force_quit(A).await?, Err(fapps::AppControlError::NotLoggedIn));
+    assert_eq!(control.quit(A).await?, Err(fapps::AppControlError::NotLoggedIn));
+    Ok(())
+}
+
+/// DEBT18: `AppRemover` acts for the logged-in account only
+/// (documentation/debt18_app_host_account_checks.md). The fake
+/// `SessionObserver` reports "alice"; the store would send a stale account
+/// after a switch in flight.
+#[fuchsia::test]
+async fn app_remover_refuses_another_account_and_nobody_logged_in() -> Result<(), Error> {
+    let remover = connect_to_protocol::<fapps::AppRemoverMarker>()?;
+
+    // Nobody logged in: no user layer.
+    log_out().await?;
+    assert_eq!(
+        remover.remove_app("alice", A, "Probe A", ffiles::AppDocuments::Keep).await?,
+        Err(fapps::RemoveAppError::NotLoggedIn)
+    );
+    assert_eq!(
+        remover.storage_usage("alice", A).await?.map(|_| ()),
+        Err(fapps::RemoveAppError::NotLoggedIn)
+    );
+
+    log_in().await?;
+    // Past any launch an earlier test made (a finished launch is joined
+    // within Dt).
+    sleep(PAST_DT).await;
+    launcher()?.launch(B).await?.map_err(|e| anyhow!("Launch(B): {e:?}"))?;
+    assert_eq!(elements().await?, [B]);
+
+    // Another account: refused, and nothing touched.
+    assert_eq!(
+        remover.remove_app("bob", B, "Probe B", ffiles::AppDocuments::Delete).await?,
+        Err(fapps::RemoveAppError::WrongAccount)
+    );
+    assert_eq!(
+        remover.storage_usage("bob", B).await?.map(|_| ()),
+        Err(fapps::RemoveAppError::WrongAccount)
+    );
+    assert_eq!(elements().await?, [B], "not asked to close, not stopped");
+
+    // The logged-in account passes the check (positive controls, so the
+    // refusals above test the comparison, not a check that cannot pass).
+    // RemoveApp asks B to close; the fake WM says no for ProbeB.
+    assert_eq!(
+        remover.remove_app("alice", B, "Probe B", ffiles::AppDocuments::Keep).await?,
+        Err(fapps::RemoveAppError::Declined)
+    );
+    assert_eq!(elements().await?, [B], "declined: still running");
+    // StorageUsage reaches the user layer, which has no files service here.
+    assert_eq!(
+        remover.storage_usage("alice", B).await?.map(|_| ()),
+        Err(fapps::RemoveAppError::StorageFailed)
+    );
+
+    log_out().await?;
+    Ok(())
+}

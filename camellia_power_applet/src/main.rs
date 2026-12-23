@@ -12,9 +12,12 @@
 //! (`fuchsia.power.battery.BatteryManager`), offered nothing else beyond the
 //! drawing set. See //src/camellia/documentation/f3_power.md.
 
+camellia_l10n::catalogue!();
+
 mod power;
 mod source;
 
+use camellia_l10n::fl;
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::{Alignment, Length, Subscription, window};
 use cosmic::widget::{column, container, icon, mouse_area, row, text};
@@ -47,6 +50,8 @@ struct AppletInspect {
     level_percent: fuchsia_inspect::UintProperty,
     charging: fuchsia_inspect::BoolProperty,
     popup_open: fuchsia_inspect::BoolProperty,
+    /// The popup's second line, in the applet's language (N2).
+    status: fuchsia_inspect::StringProperty,
     _node: fuchsia_inspect::Node,
 }
 
@@ -58,6 +63,7 @@ impl AppletInspect {
             level_percent: node.create_uint("level_percent", 0),
             charging: node.create_bool("charging", false),
             popup_open: node.create_bool("popup_open", false),
+            status: node.create_string("status", ""),
             _node: node,
         }
     }
@@ -144,11 +150,13 @@ impl PowerApplet {
                 self.inspect.state.set("mains");
                 self.inspect.level_percent.set(0);
                 self.inspect.charging.set(false);
+                self.inspect.status.set(&fl!("no-battery"));
             }
             Power::Battery(b) => {
                 self.inspect.state.set("battery");
                 self.inspect.level_percent.set(u64::from(b.percent()));
                 self.inspect.charging.set(b.charge == Charge::Charging);
+                self.inspect.status.set(&camellia_l10n::plain(&b.state_line()));
             }
         }
     }
@@ -159,15 +167,15 @@ impl PowerApplet {
             match self.power {
                 Power::Mains => (
                     icon::from_name(MAINS_ICON).size(20).into(),
-                    "On mains power".into(),
-                    "No battery".into(),
+                    fl!("on-mains-power"),
+                    fl!("no-battery"),
                     String::new(),
                 ),
                 Power::Battery(b) => (
                     battery_glyph(&b, 1.25),
-                    format!("{}%", b.percent()),
+                    fl!("level", percent = b.percent().to_string()),
                     b.state_line(),
-                    b.source_line().to_string(),
+                    b.source_line(),
                 ),
             };
         let mut lines =
@@ -215,6 +223,7 @@ impl Application for PowerApplet {
             height: APPLET_HEIGHT,
             inspect: AppletInspect::new(),
         };
+        applet.publish();
         (applet, Task::none())
     }
 
@@ -261,7 +270,10 @@ impl Application for PowerApplet {
                 }
                 let (id, spawn) = window::open(window::Settings {
                     size: cosmic::iced::Size::new(POPUP_WIDTH as f32, POPUP_HEIGHT as f32),
-                    exit_on_close_request: false,
+                    // A dismissal closes it in iced too, never leaking it (M1 §10.7);
+                    // never resizable: no CSD border to turn a click into a resize (T5a).
+                    exit_on_close_request: true,
+                    resizable: false,
                     decorations: false,
                     ..Default::default()
                 });

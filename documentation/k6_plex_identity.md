@@ -52,7 +52,7 @@ too.
 | Chinese (Simplified, Traditional, Hong Kong), Japanese, Korean | **IBM Plex Sans SC / TC / JP / KR** (companions, §4); Hong Kong uses TC; code points a companion lacks (e.g. Korean Hanja) fall to Noto Sans CJK |
 | Polytonic Greek, the missing extended Cyrillic letters, IPA | Noto Sans |
 | Emoji | Noto Color Emoji |
-| Armenian, Georgian, Bengali and the other Indic scripts, Ethiopic, Lao, Khmer, Myanmar, Sinhala | the matching Noto family |
+| Armenian, Georgian, Bengali and the other Indic scripts (Gurmukhi and Ol Chiki since N5), Ethiopic, Lao, Khmer, Myanmar, Sinhala | the matching Noto family |
 
 IBM publishes **no** Plex for anything in the last three rows. Noto is the
 right fallback for them anyway.

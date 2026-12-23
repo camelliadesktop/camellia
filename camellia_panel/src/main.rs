@@ -28,12 +28,16 @@
 //!   first use of `iced::time::every` anywhere in Camellia, and therefore the
 //!   first real exercise of the tokio time driver A8 phase 0 enabled.
 
+camellia_l10n::catalogue!();
+
 mod applets;
+mod layouts;
 mod menu;
 mod power_button;
 mod settings;
 mod workspaces;
 
+use camellia_l10n::fl;
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::core::{Rectangle, id};
 use cosmic::iced::{Alignment, Length, Subscription, window};
@@ -74,11 +78,21 @@ fn overflow_button_id() -> id::Id {
 /// own applet menus are 360 wide (`applet::popup_container`), so the width is
 /// at least not foreign.
 const MENU_WIDTH: u32 = 360;
+/// A12b: the keyboard-layout list's: its widest name in any language.
+const LAYOUTS_WIDTH: u32 = 260;
 /// A page taller than this scrolls (logical px).
 const MENU_MAX_HEIGHT: f32 = 720.0;
 
 fn menu_autosize_id() -> id::Id {
     id::Id::new("camellia-panel-menu-autosize")
+}
+
+fn layouts_button_id() -> id::Id {
+    id::Id::new("camellia-panel-layouts")
+}
+
+fn layouts_autosize_id() -> id::Id {
+    id::Id::new("camellia-panel-layouts-autosize")
 }
 
 /// F0: an applet that fails this many times in a row without a healthy run
@@ -211,9 +225,11 @@ pub struct Panel {
     /// From E0's `WatchWorkspaces`. `None` until the first reply arrives, so
     /// the indicator can be absent rather than wrong.
     workspaces: Option<Workspaces>,
-    /// A12: the active keyboard layout's label (`"EL"`), from
-    /// `WatchLayout`. `None` until the first reply, as above.
-    layout_label: Option<String>,
+    /// A12: the keyboard layouts, from `WatchLayout`. `None` until the first
+    /// reply, as above.
+    layouts: Option<layouts::Layouts>,
+    /// A12b: the layout list's popup, while open.
+    layouts_window: Option<window::Id>,
     /// The system menu's popup window, while one is open.
     menu_window: Option<window::Id>,
     /// F6: every window (`WatchWindows`), for which workspaces hold a
@@ -347,8 +363,11 @@ pub enum Message {
     Relaunch(&'static str, u64),
     /// The system-menu button was pressed: measure it, then open.
     SystemMenu,
-    /// A12: the layout indicator was pressed: cycle.
-    CycleLayout,
+    /// A12b: the layout indicator was pressed: measure it, open the list
+    /// under it; a row of the list was pressed.
+    Layouts,
+    LayoutsAnchor(Option<Rectangle>),
+    SetLayout(String),
     MenuAnchor(Option<Rectangle>),
     /// A row of the menu was activated.
     MenuEntry(menu::Entry),
@@ -377,6 +396,55 @@ pub enum Message {
     WsLabelAt(u32, Option<Rectangle>),
 }
 
+/// A menu's rows on the popup's surface, as high as they need.
+fn menu_surface<'a>(
+    items: cosmic::widget::Column<'a, Message, cosmic::Theme>,
+    id: id::Id,
+) -> Element<'a, Message> {
+    // Autosized in height (E4 §14): `menu::height` is only the size the
+    // popup opens at and the `Reposition` on a page change is only its
+    // guess; the truth is this container's measured height, which the
+    // toolkit asks the window manager for on every redraw that differs.
+    // The scrollable caps it so a long page scrolls instead of growing
+    // past the display.
+    let surface = container(cosmic::widget::scrollable(items))
+        .padding(menu::PADDING as u16)
+        .width(Length::Fill)
+        // Transcribed from libcosmic's `applet::popup_container`
+        // (`applet/mod.rs:371-388`) rather than invented: the **surface**
+        // colour (`background.base`), its `on` for text, a one-pixel
+        // divider border, and `radius_m`.
+        //
+        // `radius_m` is not a detail. The window manager cuts this popup's
+        // drop shadow at `[theme] popup_corner_radius`, which is 16 =
+        // `radius_m` precisely so the shadow's inner arc meets the
+        // client's corner (A8 §17.1). `Container::List` rounds at
+        // `radius_s` (8), so the two disagreed by eight pixels at every
+        // corner -- C6 §10's crescent, in its third place.
+        .class(cosmic::style::Container::custom(|theme| {
+            let cosmic = theme.cosmic();
+            let surface = cosmic.background(theme.transparent);
+            cosmic::iced::widget::container::Style {
+                icon_color: Some(cosmic::iced::Color::from(surface.on)),
+                text_color: Some(cosmic::iced::Color::from(surface.on)),
+                background: Some(cosmic::iced::Background::Color(cosmic::iced::Color::from(
+                    surface.base,
+                ))),
+                border: cosmic::iced::Border {
+                    radius: cosmic.corner_radii.radius_m.into(),
+                    width: 1.0,
+                    color: cosmic::iced::Color::from(surface.divider),
+                },
+                shadow: Default::default(),
+                snap: true,
+            }
+        }));
+    cosmic::widget::autosize::autosize(surface, id)
+        .auto_width(false)
+        .max_height(MENU_MAX_HEIGHT)
+        .into()
+}
+
 impl Panel {
     /// F7: ask the worker to send a `Session` verb; a refusal comes back
     /// as `ShellEvent::SessionRefused`.
@@ -388,18 +456,18 @@ impl Panel {
         }
     }
 
-    /// The system menu's placement for a given height: under its button,
-    /// hanging from the bar's bottom edge.
+    /// A menu's placement for a given size: under its button, hanging from
+    /// the bar's bottom edge.
     fn menu_positioner(
         &self,
         b: Rectangle,
-        height: u32,
+        size: (u32, u32),
     ) -> winit_fuchsia_runtime::popup::Positioner {
         winit_fuchsia_runtime::popup::Positioner {
             offset_y: winit_fuchsia_runtime::popup::bar_menu_gap(),
             ..winit_fuchsia_runtime::popup::Positioner::menu_under(
                 (b.x as u32, 0, b.width as u32, self.height.round() as u32),
-                (MENU_WIDTH, height),
+                size,
             )
         }
     }
@@ -442,7 +510,7 @@ impl Panel {
         let rows = menu::rows(self.menu_page);
         if rows.is_empty() {
             items = items.push(
-                container(text::body("Nothing here yet"))
+                container(text::body(fl!("nothing-here")))
                     .padding(spacing.space_s)
                     .width(Length::Fill)
                     .height(Length::Fixed(menu::EMPTY_H as f32))
@@ -484,48 +552,7 @@ impl Panel {
             );
         }
 
-        // Autosized in height (E4 §14): `menu::height` is only the size the
-        // popup opens at and the `Reposition` on a page change is only its
-        // guess; the truth is this container's measured height, which the
-        // toolkit asks the window manager for on every redraw that differs.
-        // The scrollable caps it so a long page scrolls instead of growing
-        // past the display.
-        let surface = container(cosmic::widget::scrollable(items))
-            .padding(menu::PADDING as u16)
-            .width(Length::Fill)
-            // Transcribed from libcosmic's `applet::popup_container`
-            // (`applet/mod.rs:371-388`) rather than invented: the **surface**
-            // colour (`background.base`), its `on` for text, a one-pixel
-            // divider border, and `radius_m`.
-            //
-            // `radius_m` is not a detail. The window manager cuts this popup's
-            // drop shadow at `[theme] popup_corner_radius`, which is 16 =
-            // `radius_m` precisely so the shadow's inner arc meets the
-            // client's corner (A8 §17.1). `Container::List` rounds at
-            // `radius_s` (8), so the two disagreed by eight pixels at every
-            // corner -- C6 §10's crescent, in its third place.
-            .class(cosmic::style::Container::custom(|theme| {
-                let cosmic = theme.cosmic();
-                let surface = cosmic.background(theme.transparent);
-                cosmic::iced::widget::container::Style {
-                    icon_color: Some(cosmic::iced::Color::from(surface.on)),
-                    text_color: Some(cosmic::iced::Color::from(surface.on)),
-                    background: Some(cosmic::iced::Background::Color(cosmic::iced::Color::from(
-                        surface.base,
-                    ))),
-                    border: cosmic::iced::Border {
-                        radius: cosmic.corner_radii.radius_m.into(),
-                        width: 1.0,
-                        color: cosmic::iced::Color::from(surface.divider),
-                    },
-                    shadow: Default::default(),
-                    snap: true,
-                }
-            }));
-        cosmic::widget::autosize::autosize(surface, menu_autosize_id())
-            .auto_width(false)
-            .max_height(MENU_MAX_HEIGHT)
-            .into()
+        menu_surface(items, menu_autosize_id())
     }
 
     /// Slot 2: the workspace indicator, beside it.
@@ -599,21 +626,50 @@ impl Panel {
         self.ws_inspect.states.set(&looks.iter().map(|l| l.name()).collect::<Vec<_>>().join(","));
     }
 
-    /// A12: the keyboard-layout indicator, in the end group before
-    /// "Applets". A text button showing the layout's label (`EL`, `US`);
-    /// pressing it cycles the installed layouts, the same verb as
-    /// `Mod+Shift+Space`. A panel **slot** rather than an applet, on purpose:
-    /// `WindowManager` is offered to `#shell` only, and a two-letter label is
-    /// not a reason to offer that privilege onward to an applet (design
-    /// §3.5). Absent until `WatchLayout` has answered once.
+    /// A12: the keyboard-layout indicator, in the end group before the
+    /// applets: the layout's code, small. Pressing it opens the list (A12b).
+    /// A panel **slot** rather than an applet, on purpose: `WindowManager` is
+    /// offered to `#shell` only, and this is not a reason to offer that
+    /// privilege onward (A12 §3.5). Absent until `WatchLayout` has answered
+    /// once.
     fn layout(&self) -> Element<'_, Message> {
-        match &self.layout_label {
-            Some(label) => button::custom(text::body(label.clone()))
-                .on_press(Message::CycleLayout)
-                .class(cosmic::theme::Button::AppletMenu)
-                .into(),
+        match &self.layouts {
+            Some(layouts) => container(
+                button::custom(text::caption(layouts.label.clone()))
+                    .on_press(Message::Layouts)
+                    .class(cosmic::theme::Button::AppletMenu),
+            )
+            .id(layouts_button_id())
+            .into(),
             None => cosmic::widget::space::horizontal().width(Length::Shrink).into(),
         }
+    }
+
+    /// A12b: the installed layouts, the active one ticked.
+    fn view_layouts(&self) -> Element<'_, Message> {
+        let rows = self.layouts.as_ref().map(layouts::Layouts::rows).unwrap_or_default();
+        let mut items =
+            cosmic::widget::column::with_capacity(rows.len()).spacing(menu::ROW_SPACING as u16);
+        for r in rows {
+            // The tick's place is kept, so the names line up.
+            let tick: Element<'_, Message> = if r.active {
+                icon::from_name("object-select-symbolic").size(16).into()
+            } else {
+                cosmic::widget::space::horizontal().width(Length::Fixed(16.0)).into()
+            };
+            items = items.push(
+                button::custom(
+                    row![tick, text::body(r.title).width(Length::Fill)]
+                        .spacing(cosmic::theme::spacing().space_xs)
+                        .align_y(Alignment::Center),
+                )
+                .on_press(Message::SetLayout(r.name))
+                .width(Length::Fill)
+                .height(Length::Fixed(menu::ROW_H as f32))
+                .class(cosmic::theme::Button::AppletMenu),
+            );
+        }
+        menu_surface(items, layouts_autosize_id())
     }
 
     /// F0: one zone's applets, in order -- a hole per applet, of its width.
@@ -990,7 +1046,8 @@ impl Application for Panel {
                 ws_inspect: WorkspacesInspect::new(),
                 menu_page: menu::Page::Root,
                 menu_anchor: None,
-                layout_label: None,
+                layouts: None,
+                layouts_window: None,
                 height: winit_fuchsia_runtime::initial_logical_size()
                     .map(|(_, h)| h)
                     .unwrap_or(PANEL_HEIGHT),
@@ -1049,8 +1106,8 @@ impl Application for Panel {
                         self.windows = windows;
                         self.publish_workspaces();
                     }
-                    ShellEvent::Layout { label, .. } => {
-                        self.layout_label = Some(label);
+                    ShellEvent::Layout { name, label, order } => {
+                        self.layouts = Some(layouts::Layouts { active: name, label, order });
                     }
                     // E4: the launcher's feed; the panel does not ask for it.
                     ShellEvent::ShellVisible(_) => {}
@@ -1143,11 +1200,38 @@ impl Application for Panel {
                     log::warn!("F1: could not place the {name} applet: {e}");
                 }
             }
-            Message::CycleLayout => {
+            Message::Layouts => {
+                if let Some(id) = self.layouts_window.take() {
+                    return winit_fuchsia_runtime::popup::destroy_popup(id);
+                }
+                return cosmic::iced::widget::container::visible_bounds(layouts_button_id())
+                    .map(|b| cosmic::Action::App(Message::LayoutsAnchor(b)));
+            }
+            Message::LayoutsAnchor(bounds) => {
+                let (Some(b), Some(parent), Some(layouts)) =
+                    (bounds, self.core.main_window_id(), &self.layouts)
+                else {
+                    log::warn!("A12b: the layout indicator has no visible bounds");
+                    return Task::none();
+                };
+                if self.layouts_window.is_some() {
+                    return Task::none();
+                }
+                let positioner = self.menu_positioner(b, (LAYOUTS_WIDTH, layouts.height()));
+                let id = window::Id::unique();
+                self.layouts_window = Some(id);
+                return winit_fuchsia_runtime::popup::get_popup(
+                    winit_fuchsia_runtime::popup::PopupSettings::new(parent, id, positioner),
+                );
+            }
+            Message::SetLayout(name) => {
                 if let Err(e) = winit_fuchsia_runtime::shell::request(
-                    winit_fuchsia_runtime::shell::Request::CycleLayout,
+                    winit_fuchsia_runtime::shell::Request::SetLayout { name },
                 ) {
-                    log::warn!("A12: CycleLayout request failed: {e}");
+                    log::warn!("A12b: SetLayout request failed: {e}");
+                }
+                if let Some(id) = self.layouts_window.take() {
+                    return winit_fuchsia_runtime::popup::destroy_popup(id);
                 }
             }
             Message::SystemMenu => {
@@ -1212,7 +1296,8 @@ impl Application for Panel {
                 // *under* it. `menu::height` is the size it opens at;
                 // `autosize` in the view is the truth (§14).
                 let Some(parent) = self.core.main_window_id() else { return Task::none() };
-                let positioner = self.menu_positioner(b, menu::height(self.menu_page));
+                let positioner =
+                    self.menu_positioner(b, (MENU_WIDTH, menu::height(self.menu_page)));
                 let id = window::Id::unique();
                 self.menu_window = Some(id);
                 return winit_fuchsia_runtime::popup::get_popup(
@@ -1366,6 +1451,9 @@ impl Application for Panel {
                 if self.menu_window == Some(id) {
                     self.menu_window = None;
                 }
+                if self.layouts_window == Some(id) {
+                    self.layouts_window = None;
+                }
                 if self.ws_label.is_some_and(|(w, _)| w == id) {
                     self.ws_label = None;
                 }
@@ -1427,6 +1515,7 @@ impl Application for Panel {
                 // Still over it, and nothing else open: measure it, then label.
                 if self.ws_hover == Some((index, generation))
                     && self.menu_window.is_none()
+                    && self.layouts_window.is_none()
                     && self.ws_label.is_none()
                 {
                     return cosmic::iced::widget::container::visible_bounds(ws_rect_id(index))
@@ -1437,6 +1526,7 @@ impl Application for Panel {
                 let Some(b) = bounds else { return Task::none() };
                 if self.ws_hover.map(|(i, _)| i) != Some(index)
                     || self.menu_window.is_some()
+                    || self.layouts_window.is_some()
                     || self.ws_label.is_some()
                 {
                     return Task::none();
@@ -1465,6 +1555,9 @@ impl Application for Panel {
     fn view_window(&self, id: window::Id) -> Element<'_, Message> {
         if self.menu_window == Some(id) {
             return self.view_system_menu();
+        }
+        if self.layouts_window == Some(id) {
+            return self.view_layouts();
         }
         if self.overflow_window == Some(id) {
             return self.view_overflow();

@@ -58,13 +58,6 @@ impl Layer {
         }
     }
 
-    /// G5: whether a surface in this band draws over the app windows -- and
-    /// so is consulted *before* them by the pointer hit test -- or under
-    /// them. `App` itself answers `false`: a window is not above the windows.
-    pub fn is_above_windows(self) -> bool {
-        self.rank() > Layer::App.rank()
-    }
-
     /// Parse a wlr-layer-shell-style band name (case-insensitive) for the
     /// future E1 shell-surface registration path. `App` is intentionally
     /// not parseable — it is the default for windows, not a shell band a
@@ -351,13 +344,5 @@ mod z_pin_tests {
         let mut o = order(&["b", "a"]);
         apply_z_pin(&mut o, &pin(&[("a", 0), ("gone", 1), ("b", 2)]));
         assert_eq!(o, order(&["a", "b"]));
-    }
-    #[test]
-    fn above_windows_is_the_top_two_bands() {
-        assert!(!Layer::Background.is_above_windows());
-        assert!(!Layer::Bottom.is_above_windows());
-        assert!(!Layer::App.is_above_windows());
-        assert!(Layer::Top.is_above_windows());
-        assert!(Layer::Overlay.is_above_windows());
     }
 }

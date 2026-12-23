@@ -24,8 +24,10 @@ Camellia way: `src/main.rs` runs `winit_fuchsia_runtime::bootstrap()` and then
   fork bump or any edit that adds or removes a file.**
 - Its dependencies are `//third_party/rust_crates` groups, declared in the
   tree's `Cargo.toml` consumer block (`third_party_patches/README.md` §7a).
-- It carries `non_production_tag` through compio's `scoped-tls`
-  (`documentation/tech_debt.md`, DEBT10).
+- It no longer carries `non_production_tag`: compio-runtime's fork keeps its
+  current runtime in a std `thread_local!` instead of `scoped-tls`, and
+  `//src/camellia:camellia` asserts no Camellia package depends on the tag
+  (DEBT10, `documentation/debt10_compio_scoped_tls.md`).
 
 ## Run (S3.2)
 

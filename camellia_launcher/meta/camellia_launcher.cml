@@ -8,6 +8,7 @@
 // (the library since E4 itself); this manifest adds no route.
 {
     include: [
+        "//src/camellia/winit_fuchsia_runtime/meta/intl.shard.cml",
         "inspect/client.shard.cml",
         "syslog/client.shard.cml",
     ],

@@ -328,6 +328,94 @@ class ScenarioFileTest(unittest.TestCase):
         self.assertIn("shell_surface:[]", body)
 
 
+CAMELLIA = os.path.normpath(os.path.join(HERE, "..", ".."))
+
+
+def image_app_ids():
+    """DEBT21: the app id of every application the image ships, from the
+    `app.ron` of each package in `base_packages.gni`'s
+    `camellia_cache_packages`. A GPU build's metadata is `gpu_app.ron`
+    (W5): those run in the opt-in `gpu` stage, so they are returned apart."""
+    import re
+
+    with open(os.path.join(CAMELLIA, "base_packages.gni")) as handle:
+        gni = handle.read()
+    block = re.search(r"camellia_cache_packages = \[(.*?)\]", gni, re.S)
+    labels = re.findall(r'"//src/camellia/([^":]+)', block.group(1))
+    cpu, gpu = set(), set()
+    for directory in sorted(set(labels)):
+        for name in sorted(os.listdir(os.path.join(CAMELLIA, directory))):
+            if not name.endswith("app.ron"):
+                continue
+            with open(os.path.join(CAMELLIA, directory, name)) as handle:
+                found = re.search(r'^\s*id:\s*"([^"]+)"', handle.read(), re.M)
+            if found:
+                (gpu if name.startswith("gpu_") else cpu).add(found.group(1))
+    return cpu, gpu
+
+
+class EndingLaunchesTest(unittest.TestCase):
+    """H7 §9: what the last teardown launched, read from the log."""
+
+    def test_only_the_last_teardown_counts(self):
+        import device
+
+        end = "[wm] U4: Session.WatchState ended (PeerClosed)"
+        start = "[wm] CamelliaWM starting"
+        launch = "[wm] E1: launching shell surface dock"
+        held = "[wm] H7: the session may be ending; not launching dock"
+        self.assertEqual(
+            device.ending_launches([end, launch, start, launch, end, held]), []
+        )
+        self.assertEqual(
+            device.ending_launches([end, launch, start, launch]), [launch]
+        )
+        with self.assertRaises(device.DeviceError):
+            device.ending_launches([start, launch])
+
+
+class IdleCpuCoverageTest(unittest.TestCase):
+    """DEBT21: every app the image ships is held by `apps_idle_cpu`, so a new
+    app cannot skip the idle-CPU check (DEBT19's spin went unnoticed because
+    nothing measured it). Add the app to the scenario's `apps` (or launch it
+    in its steps) and give it an `at_most` step."""
+
+    def setUp(self):
+        with open(os.path.join(HERE, "scenarios.toml"), "rb") as handle:
+            self.scenario = tomllib.load(handle)["scenario"]["apps_idle_cpu"]
+
+    def held(self):
+        out = set()
+        for step in self.scenario["steps"]:
+            value = step.get("value") or {}
+            path = value.get("path", "")
+            if "at_most" in value and path.startswith("ui/apps/"):
+                out.add(path[len("ui/apps/") :].split("/")[0])
+        return out
+
+    def test_the_image_has_apps(self):
+        cpu, gpu = image_app_ids()
+        # A parse that finds nothing would make the next test vacuous.
+        self.assertIn("org.camelliadesktop.Files", cpu)
+        self.assertIn("org.camelliadesktop.BrowserGpu", gpu)
+        self.assertFalse(cpu & gpu)
+
+    def test_every_image_app_is_held(self):
+        cpu, _ = image_app_ids()
+        missing = sorted(cpu - self.held())
+        self.assertEqual(
+            missing,
+            [],
+            "apps in the image with no idle-CPU check in apps_idle_cpu",
+        )
+
+    def test_no_gpu_build_is_held(self):
+        # The GPU builds draw on SwiftShader, which can take the emulator
+        # down when a Vulkan client tears down (W5): never in the base run.
+        _, gpu = image_app_ids()
+        self.assertEqual(sorted(gpu & self.held()), [])
+
+
 class WaitsTest(unittest.TestCase):
     """T2/T3: the pure halves of `waits.py` and the step runner -- no device."""
 
@@ -345,6 +433,16 @@ class WaitsTest(unittest.TestCase):
         self.assertTrue(m(surface, "Body("))
         self.assertFalse(m(None, "Body("))
         self.assertTrue(m("", ""))
+
+    def test_at_most(self):
+        a = self.waits.at_most
+        self.assertTrue(a(0, 20))
+        self.assertTrue(a(20, 20))
+        self.assertTrue(a(1.5, 20))
+        self.assertFalse(a(21, 20))
+        self.assertFalse(a(None, 20))
+        self.assertFalse(a("3", 20))
+        self.assertFalse(a(True, 20))
 
     def test_parse_expect(self):
         out = "0\tKeys([LeftAlt])\nexpect mouse=400,300 buttons=0x2 keys=6\n"
@@ -493,6 +591,47 @@ class WaitsTest(unittest.TestCase):
             self.assertIsNotNone(g._input_script(kind, value), kind)
         for kind in g.STEPS:
             self.assertIsNone(g._input_script(kind, "x"), kind)
+
+    def test_notifications_step_checks_what_is_and_is_not_up(self):
+        from unittest import mock
+
+        import golden_test as g
+
+        active = "1 active (newest first):\n  #3    [critical] Store: Disk full"
+        with mock.patch.object(
+            g.device, "notify_ctl", return_value=active
+        ) as ctl:
+            g._step_notifications({"contains": "Disk full"}, {})
+            ctl.assert_called_with("active")
+            g._step_notifications({"lacks": "Disk almost full"}, {})
+            with self.assertRaises(g.ScenarioError):
+                g._step_notifications({"contains": "Disk almost full"}, {})
+            with self.assertRaises(g.ScenarioError):
+                g._step_notifications({"lacks": "Disk full"}, {})
+            g._step_notifications({"run": "clear"}, {})
+            ctl.assert_called_with("clear")
+
+    def test_value_step_takes_one_comparator(self):
+        from unittest import mock
+
+        import golden_test as g
+
+        with mock.patch.object(g.waits, "wait_at_most") as at_most:
+            g._step_value({"path": "ui/x", "at_most": 20}, {})
+            at_most.assert_called_with("ui/x", 20, moniker=None)
+            # G8c: a platform component, by its whole moniker.
+            step = {"path": "x", "at_most": 1, "platform": "core/timekeeper"}
+            g._step_value(step, {})
+            at_most.assert_called_with("x", 1, moniker="core/timekeeper")
+            with self.assertRaises(g.ScenarioError):
+                g._step_value({**step, "component": "camellia_store"}, {})
+        for bad in (
+            {"path": "ui/x"},
+            {"path": "ui/x", "equals": 1, "at_most": 2},
+            {"path": "ui/x", "contains": "a", "equals": 1},
+        ):
+            with self.assertRaises(g.ScenarioError):
+                g._step_value(bad, {})
 
     def test_cat_takes_a_path_and_text_with_spaces(self):
         import golden_test as g

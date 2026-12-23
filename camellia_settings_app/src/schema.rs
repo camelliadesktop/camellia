@@ -16,6 +16,7 @@
 //! Lists (`shell_surface`) and the `keybindings` map are not
 //! rows; they have editors of their own.
 
+use camellia_l10n::fl;
 use ron::Value;
 
 /// Which nav-bar page a row belongs to.
@@ -32,6 +33,10 @@ pub enum Page {
     Fonts,
     Input,
     Keyboard,
+    /// G8b: the languages, and the login screen's.
+    RegionLanguage,
+    /// G8b: the time zone and the 24-hour clock.
+    DateTime,
     /// U7: you, and (admins) every account.
     Accounts,
     /// P7: the apps that ask for access, and their permissions.
@@ -40,7 +45,7 @@ pub enum Page {
 
 impl Page {
     /// Nav-bar order.
-    pub const ALL: [Page; 9] = [
+    pub const ALL: [Page; 11] = [
         Page::Appearance,
         Page::Wallpaper,
         Page::DockPanel,
@@ -48,21 +53,25 @@ impl Page {
         Page::Fonts,
         Page::Input,
         Page::Keyboard,
+        Page::RegionLanguage,
+        Page::DateTime,
         Page::Accounts,
         Page::Apps,
     ];
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            Page::Appearance => "Appearance",
-            Page::Wallpaper => "Wallpaper & Desktop",
-            Page::DockPanel => "Dock & Panel",
-            Page::Display => "Display",
-            Page::Fonts => "Fonts",
-            Page::Input => "Input",
-            Page::Keyboard => "Keyboard",
-            Page::Accounts => "Accounts",
-            Page::Apps => "Apps",
+            Page::Appearance => fl!("appearance"),
+            Page::Wallpaper => fl!("wallpaper-desktop"),
+            Page::DockPanel => fl!("dock-panel"),
+            Page::Display => fl!("display"),
+            Page::Fonts => fl!("fonts"),
+            Page::Input => fl!("input"),
+            Page::Keyboard => fl!("keyboard"),
+            Page::RegionLanguage => fl!("region-language"),
+            Page::DateTime => fl!("date-time"),
+            Page::Accounts => fl!("accounts"),
+            Page::Apps => fl!("apps"),
         }
     }
 
@@ -77,6 +86,8 @@ impl Page {
             Page::Fonts => "font-symbolic",
             Page::Input => "input-mouse-symbolic",
             Page::Keyboard => "input-keyboard-symbolic",
+            Page::RegionLanguage => "preferences-region-and-language-symbolic",
+            Page::DateTime => "accessories-clock-symbolic",
             Page::Accounts => "system-users-symbolic",
             Page::Apps => "package-x-generic-symbolic",
         }
@@ -118,13 +129,13 @@ pub const AUTO: &str = "auto";
 pub struct Row {
     /// Dotted path from the document root, e.g. `layout.inner_gap`.
     pub path: &'static str,
-    pub label: &'static str,
-    pub description: &'static str,
+    pub label: fn() -> String,
+    pub description: Option<fn() -> String>,
     pub kind: Kind,
     /// A unit shown after the value, or empty.
     pub unit: &'static str,
     pub page: Page,
-    /// The section heading the row sits under on its page.
+    /// The section the row sits under on its page (`section_title`).
     pub section: &'static str,
     /// Whether the window manager applies a change without a restart. G1's
     /// scale keys are the notable `false`.
@@ -133,14 +144,20 @@ pub struct Row {
 
 /// The double-click speeds the Input page offers, as a three-stop slider:
 /// faster, the 400 ms standard, slower.
-pub const DOUBLE_CLICK_STOPS: [(u32, &str); 3] =
-    [(250, "Faster"), (400, "Standard"), (600, "Slower")];
+pub const DOUBLE_CLICK_STOPS: [u32; 3] = [250, 400, 600];
 
+/// `row!(path, label id, description id or _, kind, unit, page, section)`.
 macro_rules! row {
+    ($path:literal, $label:literal, _, $kind:expr, $unit:literal, $page:ident, $section:literal) => {
+        row!(@ $path, $label, None, $kind, $unit, $page, $section)
+    };
     ($path:literal, $label:literal, $desc:literal, $kind:expr, $unit:literal, $page:ident, $section:literal) => {
+        row!(@ $path, $label, Some(|| fl!($desc)), $kind, $unit, $page, $section)
+    };
+    (@ $path:literal, $label:literal, $desc:expr, $kind:expr, $unit:literal, $page:ident, $section:literal) => {
         Row {
             path: $path,
-            label: $label,
+            label: || fl!($label),
             description: $desc,
             kind: $kind,
             unit: $unit,
@@ -179,8 +196,8 @@ pub const ROWS: &[Row] = &[
     // --- Wallpaper & Desktop -------------------------------------------
     row!(
         "background.scaling",
-        "Wallpaper fit",
-        "How the image fills the screen.",
+        "wallpaper-fit",
+        "wallpaper-fit-description",
         Kind::Enum(WALLPAPER_SCALINGS),
         "",
         Wallpaper,
@@ -188,8 +205,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "workspaces.count",
-        "Workspaces",
-        "Number of virtual desktops.",
+        "workspaces",
+        "workspaces-description",
         Kind::U32 { min: 1, max: 9, step: 1 },
         "",
         Wallpaper,
@@ -197,8 +214,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "popup.opacity",
-        "Menu & popup opacity",
-        "Transparency of menus, notifications, and the launcher.",
+        "popup-opacity",
+        "popup-opacity-description",
         Kind::F32 { min: 0.5, max: 1.0, step: 0.01 },
         "",
         Wallpaper,
@@ -206,8 +223,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "layout.live_resize",
-        "Live window resize",
-        "Update window content smoothly while dragging an edge.",
+        "live-resize",
+        "live-resize-description",
         Kind::Bool,
         "",
         Wallpaper,
@@ -215,8 +232,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "layout.detach_parked",
-        "Save memory for hidden windows",
-        "Pause rendering for minimized windows and other workspaces.",
+        "hidden-windows",
+        "hidden-windows-description",
         Kind::Bool,
         "",
         Wallpaper,
@@ -224,8 +241,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "animations.enabled",
-        "Animations",
-        "Smooth transitions when opening, closing, or switching windows.",
+        "animations",
+        "animations-description",
         Kind::Bool,
         "",
         Wallpaper,
@@ -233,8 +250,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "animations.duration_scale",
-        "Animation speed",
-        "1.0 is normal; higher values slow animations down.",
+        "animation-speed",
+        "animation-speed-description",
         Kind::F32 { min: 0.0, max: 10.0, step: 0.1 },
         "x",
         Wallpaper,
@@ -242,8 +259,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "launcher.enabled",
-        "App launcher",
-        "Open with Mod+Enter, the dock, or the system menu.",
+        "app-launcher",
+        "app-launcher-description",
         Kind::Bool,
         "",
         Wallpaper,
@@ -251,8 +268,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "launcher.width",
-        "Width",
-        "",
+        "width",
+        _,
         Kind::U32 { min: 240, max: 2000, step: 20 },
         "px",
         Wallpaper,
@@ -260,8 +277,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "launcher.height",
-        "Height",
-        "",
+        "height",
+        _,
         Kind::U32 { min: 160, max: 2000, step: 20 },
         "px",
         Wallpaper,
@@ -269,20 +286,20 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "launcher.radius",
-        "Corner radius",
-        "",
+        "corner-radius",
+        _,
         Kind::U32 { min: 0, max: 64, step: 2 },
         "px",
         Wallpaper,
         "Launcher"
     ),
     // --- Dock & Panel --------------------------------------------------
-    row!("dock.enabled", "Show dock", "", Kind::Bool, "", DockPanel, "Dock"),
-    row!("dock.position", "Position", "", Kind::Enum(DOCK_POSITIONS), "", DockPanel, "Dock"),
+    row!("dock.enabled", "show-dock", _, Kind::Bool, "", DockPanel, "Dock"),
+    row!("dock.position", "dock-position", _, Kind::Enum(DOCK_POSITIONS), "", DockPanel, "Dock"),
     row!(
         "dock.autohide",
-        "Auto-hide",
-        "Hide the dock automatically when you need more screen space.",
+        "auto-hide",
+        "auto-hide-description",
         Kind::Enum(DOCK_AUTOHIDE),
         "",
         DockPanel,
@@ -290,8 +307,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "dock.icon_size",
-        "Icon size",
-        "",
+        "icon-size",
+        _,
         Kind::U32 { min: 16, max: 128, step: 4 },
         "px",
         DockPanel,
@@ -299,8 +316,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "dock.margin",
-        "Edge margin",
-        "",
+        "edge-margin",
+        _,
         Kind::U32 { min: 0, max: 64, step: 2 },
         "px",
         DockPanel,
@@ -308,8 +325,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "dock.radius",
-        "Corner radius",
-        "",
+        "corner-radius",
+        _,
         Kind::U32 { min: 0, max: 64, step: 2 },
         "px",
         DockPanel,
@@ -317,8 +334,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "dock.opacity",
-        "Background opacity",
-        "0 is fully transparent; 1 is solid.",
+        "background-opacity",
+        "background-opacity-description",
         Kind::F32 { min: 0.0, max: 1.0, step: 0.05 },
         "",
         DockPanel,
@@ -326,8 +343,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "panel.opacity",
-        "Top bar opacity",
-        "Auto keeps top bar text readable over your wallpaper.",
+        "top-bar-opacity",
+        "top-bar-opacity-description",
         Kind::AutoF32 { min: 0.0, max: 1.0, step: 0.05 },
         "",
         DockPanel,
@@ -336,8 +353,8 @@ pub const ROWS: &[Row] = &[
     // --- Keyboard ------------------------------------------------------
     row!(
         "mod_key",
-        "Modifier key",
-        "The main shortcut key (Mod) used for window and workspace shortcuts.",
+        "modifier-key",
+        "modifier-key-description",
         Kind::Enum(MOD_KEYS),
         "",
         Keyboard,
@@ -346,8 +363,8 @@ pub const ROWS: &[Row] = &[
     // --- Input ---------------------------------------------------------
     row!(
         "input.pointer_size",
-        "Pointer size",
-        "Scaled with the display.",
+        "pointer-size",
+        "pointer-size-description",
         Kind::Enum(POINTER_SIZES),
         "",
         Input,
@@ -355,8 +372,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "input.hide_pointer_while_typing",
-        "Hide pointer while typing",
-        "Moving the mouse shows it again.",
+        "hide-pointer",
+        "hide-pointer-description",
         Kind::Bool,
         "",
         Input,
@@ -364,8 +381,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "input.double_click_ms",
-        "Double-click speed",
-        "",
+        "double-click-speed",
+        _,
         Kind::U32 { min: 100, max: 1000, step: 10 },
         "ms",
         Input,
@@ -373,8 +390,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "input.mod_drag",
-        "Quick window grab",
-        "Press Mod+G, then drag with the left button to move or right button to resize.",
+        "window-grab",
+        "window-grab-description",
         Kind::Bool,
         "",
         Input,
@@ -383,8 +400,8 @@ pub const ROWS: &[Row] = &[
     // --- Display -------------------------------------------------------
     Row {
         path: "scale.factor",
-        label: "Display scale",
-        description: "Takes effect on your next sign-in.",
+        label: || fl!("display-scale"),
+        description: None,
         kind: Kind::F32 { min: 1.0, max: 3.0, step: 0.05 },
         unit: "x",
         page: Page::Display,
@@ -393,8 +410,8 @@ pub const ROWS: &[Row] = &[
     },
     Row {
         path: "scale.content_mode",
-        label: "Older app scaling",
-        description: "Show unscaled apps sharp at 1:1 or scaled to fit. Takes effect on your next sign-in.",
+        label: || fl!("old-app-scaling"),
+        description: Some(|| fl!("old-app-scaling-description")),
         kind: Kind::Enum(CONTENT_MODES),
         unit: "",
         page: Page::Display,
@@ -403,8 +420,8 @@ pub const ROWS: &[Row] = &[
     },
     row!(
         "display.corner_radius",
-        "Rounded screen corners",
-        "Subtle rounding at the outer edges of the display (0 for square).",
+        "rounded-corners",
+        "rounded-corners-description",
         Kind::U32 { min: 0, max: 32, step: 1 },
         "px",
         Display,
@@ -412,8 +429,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "lock.idle_minutes",
-        "Lock screen after",
-        "Lock automatically when idle. Set to 0 to never lock.",
+        "lock-after",
+        "lock-after-description",
         Kind::U32 { min: 0, max: 120, step: 1 },
         "min",
         Display,
@@ -421,8 +438,8 @@ pub const ROWS: &[Row] = &[
     ),
     row!(
         "power.screen_off_minutes",
-        "Turn display off after",
-        "Turn off the screen when idle. Any key or movement wakes it. Set to 0 to disable.",
+        "screen-off-after",
+        "screen-off-after-description",
         Kind::U32 { min: 0, max: 120, step: 1 },
         "min",
         Display,
@@ -480,6 +497,11 @@ pub const STRUCTURED: &[&str] = &[
     "panel.applets.center",
     "panel.applets.end",
     "panel.applets.off",
+    // G8b: Region & Language's and Date & Time's own editors (`intl.rs`).
+    crate::intl::LANGUAGES_PATH,
+    crate::intl::HOUR_CYCLE_PATH,
+    crate::intl::TIME_ZONE_PATH,
+    crate::intl::LOGIN_LANGUAGE_PATH,
 ];
 
 /// Sensible defaults kept out of the UI on purpose (2026-09-13): chrome
@@ -527,6 +549,25 @@ pub fn sections_for(page: Page) -> Vec<&'static str> {
         }
     }
     out
+}
+
+/// What a section is called.
+pub fn section_title(section: &str) -> String {
+    match section {
+        "Wallpaper" => fl!("wallpaper"),
+        "Desktop" => fl!("desktop"),
+        "Motion" => fl!("motion"),
+        "Launcher" => fl!("launcher"),
+        "Dock" => fl!("dock"),
+        "Modifier" => fl!("modifier"),
+        "Pointer" => fl!("pointer"),
+        "Window dragging" => fl!("window-dragging"),
+        "Scale" => fl!("scale"),
+        "Screen" => fl!("screen"),
+        "Screen & power" => fl!("screen-power"),
+        "Panel" => fl!("top-bar"),
+        other => other.to_string(),
+    }
 }
 
 // --- reading a document ------------------------------------------------
@@ -760,21 +801,13 @@ mod tests {
         assert!(!installed.is_empty());
         for name in &installed {
             assert!(
-                crate::layout_names::LAYOUTS.iter().any(|(n, _, _)| n == name),
+                camellia_layouts::LAYOUTS.iter().any(|(n, _)| n == name),
                 "{name} is not a shipped layout"
             );
         }
         let lit = literal_string_list(&installed);
         let back: Value = ron::from_str(&fragment(LAYOUTS_PATH, &lit)).unwrap();
         assert_eq!(get_string_list(&back, LAYOUTS_PATH).unwrap(), installed);
-        // The Settings copy and the window manager's tables name the same set.
-        let wm = include_str!("../../camellia_wm/src/layout_data/generated.rs");
-        for (name, label, _) in crate::layout_names::LAYOUTS {
-            assert!(
-                wm.contains(&format!("name: \"{name}\", label: \"{label}\"")),
-                "{name} not in the WM tables"
-            );
-        }
     }
 
     #[test]

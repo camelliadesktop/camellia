@@ -16,20 +16,25 @@
 //! needs a protocol of its own — Flatland viewports nest, so a crashing applet
 //! takes down its own Flatland session and nothing else.
 //!
-//! A20a: local time in one of ten formats (right click cycles), a month
-//! calendar popup (left click), both choices persisted in `/data`, and one
-//! wakeup a minute ([`time_source`]). Design:
+//! A20a: local time in one of six styles (right click cycles, kept per
+//! account), a month calendar popup (left click), and one wakeup a minute
+//! ([`time_source`]). N4: words, order and week start are the first
+//! language's (`camellia_l10n::format`). Design:
 //! [documentation/a20a_clock_applet.md](../../documentation/a20a_clock_applet.md).
+
+camellia_l10n::catalogue!();
 
 mod clock;
 mod time_source;
 
-use clock::{Prefs, WeekStart};
+use camellia_l10n::{fl, format};
+use clock::Style;
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::{Alignment, Length, Subscription, window};
-use cosmic::widget::{button, column, container, divider, icon, mouse_area, row, text, toggler};
+use cosmic::widget::{button, column, container, icon, mouse_area, row, text};
 use cosmic::{Application, Element};
-use time_source::Sample;
+use jiff::civil::{Date, DateTime};
+use time_source::Tick;
 
 /// The size the applet asks for at start-up, in its own logical pixels. The
 /// panel gives it a slot and the real size arrives as a resize, which is what
@@ -40,11 +45,11 @@ const APPLET_HEIGHT: f32 = 36.0;
 /// The calendar popup, in the applet's own logical pixels. Sized
 /// arithmetically (E5's rule -- a popup is opened at a size before its content
 /// is laid out): padding 2x16, header 48, year progress 20, weekday headers 24
-/// plus six rows of 36, month navigation 32, the toggle row 36, and four
-/// section gaps of 12, with a little slack. Six rows always, so no month
+/// plus six rows of 36, month navigation 32, and three section gaps of 12,
+/// with a little slack. Six rows always, so no month
 /// changes the height.
 const POPUP_WIDTH: u32 = 360;
-const POPUP_HEIGHT: u32 = 488;
+const POPUP_HEIGHT: u32 = 408;
 const CELL_W: f32 = 40.0;
 const CELL_H: f32 = 36.0;
 const WEEK_COL_W: f32 = 32.0;
@@ -73,13 +78,14 @@ fn on_colour(alpha: f32) -> cosmic::iced::Color {
 
 pub struct ClockApplet {
     core: Core,
-    /// The latest minute from the time source.
-    now: Sample,
-    prefs: Prefs,
+    /// The desktop's date and time at the last tick.
+    now: DateTime,
+    style: Style,
+    inspect: ClockInspect,
     /// A8 phase 4d: the calendar popup, while it is open.
     popup: Option<window::Id>,
-    /// The month the calendar shows; reset to today's on every open.
-    shown: (i64, u32),
+    /// A day of the month the calendar shows; today on every open.
+    shown: Date,
     /// The applet's own surface height, in its logical pixels.
     ///
     /// Tracked rather than assumed: the panel sizes the slot, so the height
@@ -91,16 +97,14 @@ pub struct ClockApplet {
 
 #[derive(Clone, Debug)]
 pub enum Message {
-    /// A minute from the time source (or a zone change).
-    Sample(Sample),
+    /// A new minute, or the zone or the 24-hour setting changed.
+    Tick(Tick),
     /// Left click: open or close the calendar.
     Toggle,
-    /// Right click: the next format.
-    CycleFormat,
+    /// Right click: the next style.
+    CycleStyle,
     PrevMonth,
     NextMonth,
-    /// The popup's toggle: `true` is Monday first.
-    WeekStartsMonday(bool),
     /// The applet's own view koid, which only the raw window handle carries.
     PopupReady(u64),
     /// The popup went away -- dismissed by the window manager, or closed here.
@@ -109,52 +113,68 @@ pub enum Message {
     Resized(window::Id, f32),
 }
 
-fn load_prefs() -> Prefs {
+/// `root/clock` (N4): what a test can hold still. `example` is the chosen
+/// style at a fixed moment (2026-09-30 11:23 UTC) in the formats and zone the
+/// clock is using.
+struct ClockInspect {
+    example: fuchsia_inspect::StringProperty,
+    first_weekday: fuchsia_inspect::StringProperty,
+}
+
+impl ClockInspect {
+    fn new() -> ClockInspect {
+        let root = fuchsia_inspect::component::inspector().root();
+        let node = root.create_child("clock");
+        let inspect = ClockInspect {
+            example: node.create_string("example", ""),
+            first_weekday: node.create_string("first_weekday", ""),
+        };
+        root.record(node);
+        inspect
+    }
+
+    fn publish(&self, style: Style) {
+        use fuchsia_inspect::Property;
+        const EXAMPLE: jiff::Timestamp = jiff::Timestamp::constant(1_790_767_380, 0);
+        let f = format::current();
+        self.example.set(&style.render(&f, f.local(EXAMPLE)));
+        self.first_weekday.set(&format!("{:?}", f.first_weekday()));
+    }
+}
+
+fn load_style() -> Style {
     bind_user_state();
     match std::fs::read_to_string(PREFS_PATH) {
-        Ok(text) => Prefs::parse(&text),
-        // Absent on first run, or storage not routed: the defaults.
-        Err(_) => Prefs::default(),
+        Ok(text) => clock::parse_prefs(&text),
+        // Absent on first run, or storage not routed: the default.
+        Err(_) => Style::Long,
     }
 }
 
 /// Write-then-rename, so a crash mid-write keeps the previous file. A few
 /// bytes on a click, so it is done here rather than behind a writer.
-fn save_prefs(p: &Prefs) {
+fn save_style(style: Style) {
     let tmp = format!("{PREFS_PATH}.tmp");
-    if let Err(e) =
-        std::fs::write(&tmp, p.serialize()).and_then(|_| std::fs::rename(&tmp, PREFS_PATH))
+    if let Err(e) = std::fs::write(&tmp, clock::serialize_prefs(style))
+        .and_then(|_| std::fs::rename(&tmp, PREFS_PATH))
     {
         log::warn!("clock: could not save preferences ({e}); the choice lasts this session");
     }
 }
 
 impl ClockApplet {
-    fn today(&self) -> clock::Civil {
-        clock::civil(self.now.local_secs())
-    }
-
-    fn set_prefs(&mut self, prefs: Prefs) {
-        if prefs != self.prefs {
-            self.prefs = prefs;
-            save_prefs(&prefs);
-        }
-    }
-
     /// A day of the grid: dimmed outside the shown month, a little dimmed at
     /// the weekend, boxed when it is today.
-    fn day_cell(&self, cell: &clock::Cell, today: &clock::Civil) -> Element<'_, Message> {
-        let alpha = if !cell.in_month {
-            0.3
-        } else if cell.weekday >= 5 {
-            0.6
-        } else {
-            1.0
+    fn day_cell(&self, day: Date, weekend: bool) -> Element<'_, Message> {
+        let in_month = day.first_of_month() == self.shown.first_of_month();
+        let alpha = match (in_month, weekend) {
+            (false, _) => 0.3,
+            (true, true) => 0.6,
+            (true, false) => 1.0,
         };
         let label =
-            text::body(cell.day.to_string()).class(cosmic::theme::Text::Color(on_colour(alpha)));
-        let is_today = cell.in_month
-            && (cell.year, cell.month, cell.day) == (today.year, today.month, today.day);
+            text::body(day.day().to_string()).class(cosmic::theme::Text::Color(on_colour(alpha)));
+        let is_today = in_month && day == self.now.date();
         let boxed = container(label)
             .width(Length::Fixed(CELL_W))
             .height(Length::Fixed(CELL_H))
@@ -181,73 +201,60 @@ impl ClockApplet {
 
     fn calendar(&self) -> Element<'_, Message> {
         let spacing = cosmic::theme::spacing();
-        let today = self.today();
+        let f = format::current();
+        let today = self.now.date();
         let dim = |a: f32| cosmic::theme::Text::Color(on_colour(a));
 
         let header = row![
             icon::from_name("office-calendar-symbolic").size(40),
-            text::title2(format!("{} {}", clock::month_name(today.month), today.day)),
+            text::title2(f.day_month(today)),
         ]
         .spacing(spacing.space_s)
         .align_y(Alignment::Center);
 
-        let progress = clock::year_progress_percent(today.year, today.month, today.day);
+        let progress = clock::year_progress(today);
         let year_bar = row![
-            text::caption(today.year.to_string()).class(dim(0.6)),
-            cosmic::widget::determinate_linear(progress as f32 / 100.0)
+            text::caption(today.year().to_string()).class(dim(0.6)),
+            cosmic::widget::determinate_linear(progress)
                 .width(Length::Fill)
                 .girth(Length::Fixed(6.0)),
-            text::caption(format!("{progress}%")).class(dim(0.6)),
+            text::caption(format::percent(progress)).class(dim(0.6)),
         ]
         .spacing(spacing.space_s)
         .align_y(Alignment::Center);
 
-        let (year, month) = self.shown;
-        let grid = clock::month_grid(year, month, self.prefs.week_start);
+        let grid = clock::month_grid(self.shown, f.first_weekday());
+        let weekend = grid[0].map(|d| f.is_weekend(d.weekday()));
         let caption = |s: String, w: f32| {
             container(text::caption(s).class(dim(0.6)))
                 .width(Length::Fixed(w))
                 .center_x(Length::Fixed(w))
         };
-        let mut heads = row![caption("W".into(), WEEK_COL_W)];
-        for wd in self.prefs.week_start.columns() {
-            heads = heads.push(caption(clock::weekday_name(wd)[..3].to_uppercase(), CELL_W));
+        let mut heads = row![caption(f.uppercase(&fl!("week")), WEEK_COL_W)];
+        for day in grid[0] {
+            heads = heads.push(caption(f.uppercase(&f.weekday(day, true)), CELL_W));
         }
         let mut days = column![heads].spacing(0);
-        for (r, cells) in grid.rows.iter().enumerate() {
+        for week in &grid {
             let mut line = row![
-                container(text::caption(grid.weeks[r].to_string()).class(dim(0.4)))
+                container(text::caption(clock::week_number(week).to_string()).class(dim(0.4)))
                     .width(Length::Fixed(WEEK_COL_W))
                     .height(Length::Fixed(CELL_H))
                     .center_x(Length::Fixed(WEEK_COL_W))
                     .center_y(Length::Fixed(CELL_H))
             ];
-            for c in cells {
-                line = line.push(self.day_cell(c, &today));
+            for (day, weekend) in week.iter().zip(weekend) {
+                line = line.push(self.day_cell(*day, weekend));
             }
             days = days.push(line);
         }
 
         let nav = row![
             button::icon(icon::from_name("go-previous-symbolic")).on_press(Message::PrevMonth),
-            container(
-                text::caption(format!("{} {year}", clock::month_name(month).to_uppercase()))
-                    .class(dim(0.7))
-            )
-            .width(Length::Fill)
-            .center_x(Length::Fill),
+            container(text::caption(f.uppercase(&f.month_year(self.shown))).class(dim(0.7)))
+                .width(Length::Fill)
+                .center_x(Length::Fill),
             button::icon(icon::from_name("go-next-symbolic")).on_press(Message::NextMonth),
-        ]
-        .align_y(Alignment::Center);
-
-        let toggle = row![
-            text::body("Week starts on Monday"),
-            container(
-                toggler(self.prefs.week_start == WeekStart::Monday)
-                    .on_toggle(Message::WeekStartsMonday)
-            )
-            .width(Length::Fill)
-            .align_x(Alignment::End),
         ]
         .align_y(Alignment::Center);
 
@@ -256,8 +263,6 @@ impl ClockApplet {
             year_bar,
             container(days).width(Length::Fill).center_x(Length::Fill),
             nav,
-            divider::horizontal::default(),
-            toggle,
         ]
         .spacing(spacing.space_s)
         .into()
@@ -293,16 +298,18 @@ impl Application for ClockApplet {
         core.window.use_template = false;
         core.window.border_padding = Some(0);
         time_source::start();
-        // UTC until the first sample, which the worker sends at once.
-        let now = Sample { utc_secs: time_source::utc_nanos() / 1_000_000_000, offset_secs: 0 };
-        let today = clock::civil(now.local_secs());
+        let now = format::current().now();
+        let style = load_style();
+        let inspect = ClockInspect::new();
+        inspect.publish(style);
         (
             ClockApplet {
                 core,
                 now,
-                prefs: load_prefs(),
+                style,
+                inspect,
                 popup: None,
-                shown: (today.year, today.month),
+                shown: now.date(),
                 height: APPLET_HEIGHT,
             },
             Task::none(),
@@ -311,26 +318,25 @@ impl Application for ClockApplet {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Sample(s) => self.now = s,
-            Message::CycleFormat => {
-                let prefs = Prefs { format: self.prefs.format.next(), ..self.prefs };
-                self.set_prefs(prefs);
+            Message::Tick(Tick) => {
+                self.now = format::current().now();
+                self.inspect.publish(self.style);
+            }
+            Message::CycleStyle => {
+                self.style = self.style.next();
+                self.inspect.publish(self.style);
+                save_style(self.style);
             }
             Message::PrevMonth | Message::NextMonth => {
                 let forward = matches!(message, Message::NextMonth);
-                self.shown = clock::step_month(self.shown.0, self.shown.1, forward);
-            }
-            Message::WeekStartsMonday(monday) => {
-                let week_start = if monday { WeekStart::Monday } else { WeekStart::Sunday };
-                self.set_prefs(Prefs { week_start, ..self.prefs });
+                self.shown = clock::step_month(self.shown, forward);
             }
             Message::Toggle => {
                 // Pressing it again closes it, as every menu button does.
                 if let Some(id) = self.popup.take() {
                     return window::close(id);
                 }
-                let today = self.today();
-                self.shown = (today.year, today.month);
+                self.shown = self.now.date();
                 // A8 phase 4d: an applet asks for a popup exactly as the panel
                 // does, on the `WindowSelf` it was already offered -- the koid
                 // it names is its **own**, and the window manager resolves it
@@ -376,7 +382,10 @@ impl Application for ClockApplet {
                 }
                 let (id, spawn) = window::open(window::Settings {
                     size: cosmic::iced::Size::new(POPUP_WIDTH as f32, POPUP_HEIGHT as f32),
-                    exit_on_close_request: false,
+                    // A dismissal closes it in iced too, never leaking it (M1 §10.7);
+                    // never resizable: no CSD border to turn a click into a resize (T5a).
+                    exit_on_close_request: true,
+                    resizable: false,
                     decorations: false,
                     ..Default::default()
                 });
@@ -440,10 +449,10 @@ impl Application for ClockApplet {
 
     fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
-            // A20a: one sample per minute boundary, from the worker -- not a
+            // A20a: one tick per minute boundary, from the worker -- not a
             // one-second `time::every`, which presented sixty times a minute
             // for a label that changes once.
-            time_source::subscription().map(Message::Sample),
+            time_source::subscription().map(Message::Tick),
             // A8 phase 3: the window manager dismisses a popup (a click
             // elsewhere, or Escape) by injecting an ordinary `CloseRequested`.
             // Observing it is how the applet learns its calendar is gone;
@@ -462,7 +471,7 @@ impl Application for ClockApplet {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        let label = self.prefs.format.render(&self.today());
+        let label = self.style.render(&format::current(), self.now);
         // A plain `mouse_area` rather than a button: a bar clock should not
         // grow a hover chip, and it takes both buttons.
         mouse_area(
@@ -477,7 +486,7 @@ impl Application for ClockApplet {
                 .class(cosmic::style::Container::Transparent),
         )
         .on_press(Message::Toggle)
-        .on_right_press(Message::CycleFormat)
+        .on_right_press(Message::CycleStyle)
         .into()
     }
 }

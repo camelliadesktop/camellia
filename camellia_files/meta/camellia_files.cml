@@ -7,6 +7,7 @@
 // read/write (s3_file_chooser.md section 4.2). S4 adds Open With.
 {
     include: [
+        "//src/camellia/winit_fuchsia_runtime/meta/intl.shard.cml",
         "inspect/client.shard.cml",
         "syslog/client.shard.cml",
 

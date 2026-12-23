@@ -65,6 +65,14 @@
             name: "about",
             durability: "transient",
         },
+
+        // M1: the System Monitor (documentation/m1_system_monitor.md §6),
+        // the only holder of `camellia.apps.AppControl` and of the
+        // platform's task and memory statistics.
+        {
+            name: "monitor",
+            durability: "transient",
+        },
     ],
     capabilities: [
         {
@@ -101,6 +109,14 @@
             // accounts daemon as a power button press. Weak in the session
             // like `Session`; optional for test realms.
             protocol: "camellia.accounts.PowerKey",
+            availability: "optional",
+        },
+        {
+            // G8a: the profile's languages, so the shell fleet (and the
+            // greeter at boot) starts in the language it should show
+            // (`layout/intl_gate.rs`). Optional: without it the shell starts
+            // at once and never waits.
+            protocol: "fuchsia.intl.PropertyProvider",
             availability: "optional",
         },
         {
@@ -214,6 +230,7 @@
             from: "parent",
             to: [
                 "#about",
+                "#monitor",
                 "#settings",
                 "#shell",
                 "#store",
@@ -352,6 +369,7 @@
             from: "self",
             to: [
                 "#about",
+                "#monitor",
                 "#settings",
                 "#store",
             ],
@@ -364,10 +382,47 @@
             from: "parent",
             to: [
                 "#about",
+                "#monitor",
                 "#settings",
                 "#shell",
                 "#store",
             ],
+        },
+
+        // M1: the System Monitor's own set, to `#monitor` alone. AppControl
+        // quits and force-quits the logged-in account's apps (the app host's,
+        // P3b's `stop_app`); the rest is read-only: CPU and memory totals,
+        // the task tree with each task's CPU time (RootJobForInspect: no
+        // kill, no memory read; the eng security policy names the monitor),
+        // per-component memory (memory_monitor2), memory pressure, Inspect
+        // (frame and buffer counters, Fxfs and netstack) and the network
+        // interfaces. Optional where the platform may not offer it (a
+        // non-eng build, a hermetic realm): the monitor shows the gap.
+        {
+            protocol: [ "camellia.apps.AppControl" ],
+            from: "parent",
+            to: [ "#monitor" ],
+        },
+        {
+            protocol: [
+                "fuchsia.diagnostics.ArchiveAccessor",
+                "fuchsia.kernel.RootJobForInspect",
+                "fuchsia.kernel.Stats",
+                "fuchsia.memory.attribution.plugin.MemoryMonitor",
+                "fuchsia.memorypressure.Provider",
+            ],
+            from: "parent",
+            to: [ "#monitor" ],
+            availability: "optional",
+        },
+
+        // M1: the logged-in account (state only), so the Disk card names the
+        // account's own volume "You" and sums the others.
+        {
+            protocol: [ "camellia.accounts.SessionObserver" ],
+            from: "parent",
+            to: [ "#monitor" ],
+            availability: "optional",
         },
 
         // P5: the Store's protocols: the catalogue to the Store alone, and
@@ -443,6 +498,19 @@
             availability: "optional",
         },
 
+        // M1: the kernel's CPU and memory statistics and the memory pressure
+        // level (read-only), for the panel's monitor applet (a collection
+        // offer, as F3's; the panel passes them to `monitor` alone).
+        {
+            protocol: [
+                "fuchsia.kernel.Stats",
+                "fuchsia.memorypressure.Provider",
+            ],
+            from: "parent",
+            to: [ "#shell" ],
+            availability: "optional",
+        },
+
         // F3: the battery, for the panel's power applet (a collection offer,
         // as F4's and F5's; the panel passes it to `power` alone).
         {
@@ -452,15 +520,32 @@
             availability: "optional",
         },
 
-        // A20a: for the clock applet, through the panel -- local time and
-        // (U6: its preferences are offered below, from the accounts daemon).
+        // N1: the language and the time zone, for the locale environment of
+        // everything the window manager starts (g8_n0_intl_design.md §6).
         {
-            protocol: [
-                "fuchsia.intl.PropertyProvider",
-                "fuchsia.intl.TimeZones",
-            ],
+            protocol: "fuchsia.intl.PropertyProvider",
             from: "parent",
-            to: [ "#shell" ],
+            to: [
+                "#about",
+                "#greeter",
+                "#monitor",
+                "#settings",
+                "#shell",
+                "#store",
+            ],
+            availability: "optional",
+        },
+        {
+            directory: "tzdata-zoneinfo",
+            from: "parent",
+            to: [
+                "#about",
+                "#greeter",
+                "#monitor",
+                "#settings",
+                "#shell",
+                "#store",
+            ],
             availability: "optional",
         },
 
@@ -498,11 +583,13 @@
 
         // E4: the app library, read-only, to the shell (the launcher lists
         // it, the dock takes its favourites from it) and to the Settings
-        // application (which edits it through the manager above).
+        // application (which edits it through the manager above). M1: and to
+        // the System Monitor, for each running app's name and icon.
         {
             protocol: [ "camellia.settings.Library" ],
             from: "parent",
             to: [
+                "#monitor",
                 "#settings",
                 "#shell",
             ],

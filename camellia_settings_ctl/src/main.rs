@@ -51,7 +51,49 @@ usage:
   settings-ctl library reset
   settings-ctl library show
   settings-ctl assoc set <mime> <app id>     S4: the logged-in account's default app for a file type
-  settings-ctl assoc clear <mime>";
+  settings-ctl assoc clear <mime>
+  settings-ctl intl show                          G8: the language, hour cycle and time zone
+  settings-ctl intl set-languages [<tag>,...]     e.g. el,en-US; none: the login language
+  settings-ctl intl set-hour-cycle auto|h23|h12
+  settings-ctl intl set-time-zone <IANA zone>     admin; e.g. Europe/Athens
+  settings-ctl intl set-login-language <tag>      admin";
+
+/// G8a: a RON string for a tag or zone. The service validates the value;
+/// this only keeps it from ending the string early.
+fn ron_string(value: &str) -> Result<String, Error> {
+    if value.contains(['\"', '\\']) || value.chars().any(char::is_control) {
+        bail!("{value:?} is not a tag or zone name");
+    }
+    Ok(format!("\"{value}\""))
+}
+
+/// G8a: one `intl` key through `ConfigManager.Set`.
+async fn set_intl(key: &str, value: String) -> Result<(), Error> {
+    let fragment = format!("(intl: ({key}: {value}))");
+    let m = connect_to_protocol::<fsettings::ConfigManagerMarker>()?;
+    m.set(buffer(&fragment)?).await?.map_err(|e| anyhow::anyhow!("refused: {e:?}"))?;
+    println!("set {fragment}");
+    Ok(())
+}
+
+/// G8a: the `intl: (...)` block of a configuration document.
+fn intl_block(config: &str) -> Option<&str> {
+    let start = config.find("intl: (")?;
+    let mut depth = 0;
+    for (i, c) in config[start..].char_indices() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(&config[start..=start + i]);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
 
 fn buffer(text: &str) -> Result<fidl_fuchsia_mem::Buffer, Error> {
     let vmo = zx::Vmo::create(text.len() as u64)?;
@@ -318,6 +360,29 @@ async fn main() -> Result<(), Error> {
                 println!("{}", read(&b)?);
             }
         }
+        ["intl", "show"] => {
+            let c = connect_to_protocol::<fsettings::ConfigMarker>()?;
+            let snap = c.watch().await?;
+            let text = match snap.config {
+                Some(b) => read(&b)?,
+                None => String::new(),
+            };
+            println!("{}", intl_block(&text).unwrap_or("intl: (defaults)"));
+        }
+        ["intl", "set-languages"] => set_intl("languages", "[]".into()).await?,
+        ["intl", "set-languages", list] => {
+            let tags = list
+                .split(',')
+                .filter(|t| !t.is_empty())
+                .map(ron_string)
+                .collect::<Result<Vec<_>, _>>()?;
+            set_intl("languages", format!("[{}]", tags.join(", "))).await?
+        }
+        ["intl", "set-hour-cycle", value @ ("auto" | "h23" | "h12")] => {
+            set_intl("hour_cycle", ron_string(value)?).await?
+        }
+        ["intl", "set-time-zone", zone] => set_intl("time_zone", ron_string(zone)?).await?,
+        ["intl", "set-login-language", tag] => set_intl("login_language", ron_string(tag)?).await?,
         ["config", "show"] => {
             let c = connect_to_protocol::<fsettings::ConfigMarker>()?;
             let snap = c.watch().await?;

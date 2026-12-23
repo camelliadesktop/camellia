@@ -3,6 +3,7 @@
 // found in the LICENSE file.
 {
     include: [
+        "//src/camellia/winit_fuchsia_runtime/meta/intl.shard.cml",
         "inspect/client.shard.cml",
         "syslog/client.shard.cml",
     ],
@@ -46,6 +47,13 @@
         {
             name: "notifications",
             url: "fuchsia-pkg://fuchsia.com/camellia_notifications_applet#meta/camellia_notifications_applet.cm",
+            startup: "lazy",
+        },
+        {
+            // M1: CPU and memory at a glance; off unless an account turns it
+            // on.
+            name: "monitor",
+            url: "fuchsia-pkg://fuchsia.com/camellia_monitor_applet#meta/camellia_monitor_applet.cm",
             startup: "lazy",
         },
     ],
@@ -174,10 +182,40 @@
             to: [
                 "#audio",
                 "#clock",
+                "#monitor",
                 "#network",
                 "#notifications",
                 "#power",
             ],
+        },
+
+        // N1: the language and the time zone, for every applet's locale
+        // environment.
+        {
+            protocol: "fuchsia.intl.PropertyProvider",
+            from: "parent",
+            to: [
+                "#audio",
+                "#clock",
+                "#monitor",
+                "#network",
+                "#notifications",
+                "#power",
+            ],
+            availability: "optional",
+        },
+        {
+            directory: "tzdata-zoneinfo",
+            from: "parent",
+            to: [
+                "#audio",
+                "#clock",
+                "#monitor",
+                "#network",
+                "#notifications",
+                "#power",
+            ],
+            availability: "optional",
         },
         {
             directory: "icons",
@@ -185,6 +223,7 @@
             to: [
                 "#audio",
                 "#clock",
+                "#monitor",
                 "#network",
                 "#notifications",
                 "#power",
@@ -193,17 +232,7 @@
 
         // F0: each applet's own, and no other's.
         //
-        // A20a: the clock's local time and, U6, its preferences on the
-        // account's volume.
-        {
-            protocol: [
-                "fuchsia.intl.PropertyProvider",
-                "fuchsia.intl.TimeZones",
-            ],
-            from: "parent",
-            to: [ "#clock" ],
-            availability: "optional",
-        },
+        // U6: the clock's preferences on the account's volume.
         {
             protocol: "camellia.accounts.UserState.clock",
             from: "parent",
@@ -243,6 +272,18 @@
             protocol: [ "fuchsia.power.battery.BatteryManager" ],
             from: "parent",
             to: [ "#power" ],
+            availability: "optional",
+        },
+
+        // M1: the kernel's CPU and memory statistics and the memory pressure
+        // level, read-only, for the monitor applet alone.
+        {
+            protocol: [
+                "fuchsia.kernel.Stats",
+                "fuchsia.memorypressure.Provider",
+            ],
+            from: "parent",
+            to: [ "#monitor" ],
             availability: "optional",
         },
 

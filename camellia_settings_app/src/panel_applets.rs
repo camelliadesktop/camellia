@@ -13,6 +13,7 @@
 //! the keyboard layout) unless `off` names it; the bell is always last.
 //! See //src/camellia/documentation/f9_applets_page.md.
 
+use camellia_l10n::fl;
 use ron::Value;
 
 /// A zone of the bar, as the panel names it in `panel.applets`.
@@ -26,23 +27,26 @@ pub enum Zone {
 impl Zone {
     pub const ALL: [Zone; 3] = [Zone::Start, Zone::Center, Zone::End];
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            Zone::Start => "Left",
-            Zone::Center => "Centre",
-            Zone::End => "Right",
+            Zone::Start => fl!("left"),
+            Zone::Center => fl!("centre"),
+            Zone::End => fl!("right"),
         }
     }
 }
 
-/// The panel's own applets: its catalogue's names and default zones (a test
-/// holds them to it), with the title the page shows.
-pub const BUILTIN: &[(&str, &str, Zone)] = &[
-    ("clock", "Clock", Zone::Center),
-    ("audio", "Volume", Zone::End),
-    ("network", "Network", Zone::End),
-    ("power", "Battery", Zone::End),
-    ("notifications", "Notifications", Zone::End),
+/// The panel's own applets: its catalogue's names, default zones and
+/// whether each is shown when no setting names its zone (a test holds them
+/// to it), with the title the page shows.
+pub const BUILTIN: &[(&str, fn() -> String, Zone, bool)] = &[
+    ("clock", || fl!("applet-clock"), Zone::Center, true),
+    ("audio", || fl!("applet-volume"), Zone::End, true),
+    ("network", || fl!("applet-network"), Zone::End, true),
+    ("power", || fl!("applet-battery"), Zone::End, true),
+    ("notifications", || fl!("applet-notifications"), Zone::End, true),
+    // M1: off until turned on here.
+    ("monitor", || fl!("applet-monitor"), Zone::End, false),
 ];
 
 /// The applet the right group always ends with; it cannot move.
@@ -79,7 +83,7 @@ pub struct Row {
 }
 
 fn builtin_zone(name: &str) -> Option<Zone> {
-    BUILTIN.iter().find(|(n, _, _)| *n == name).map(|(_, _, z)| *z)
+    BUILTIN.iter().find(|(n, _, _, _)| *n == name).map(|(_, _, z, _)| *z)
 }
 
 fn list(doc: Option<&Value>, path: &str) -> Option<Vec<String>> {
@@ -94,7 +98,11 @@ impl Placement {
         let mut seen: Vec<String> = Vec::new();
         let mut zone = |z: Zone, key: &str| -> Vec<String> {
             let asked = list(doc, &format!("panel.applets.{key}")).unwrap_or_else(|| {
-                BUILTIN.iter().filter(|(_, _, d)| *d == z).map(|(n, _, _)| n.to_string()).collect()
+                BUILTIN
+                    .iter()
+                    .filter(|(_, _, d, shown)| *shown && *d == z)
+                    .map(|(n, _, _, _)| n.to_string())
+                    .collect()
             });
             let mut out = Vec::new();
             for n in asked {
@@ -158,8 +166,8 @@ impl Placement {
         let title = |n: &str| -> String {
             BUILTIN
                 .iter()
-                .find(|(b, _, _)| *b == n)
-                .map(|(_, t, _)| t.to_string())
+                .find(|(b, _, _, _)| *b == n)
+                .map(|(_, t, _, _)| t())
                 .or_else(|| installed.iter().find(|i| i.id == n).map(|i| i.name.clone()))
                 .unwrap_or_else(|| n.to_string())
         };
@@ -185,8 +193,8 @@ impl Placement {
                 .collect();
             let off_here = BUILTIN
                 .iter()
-                .filter(|(_, _, d)| *d == z)
-                .map(|(n, _, _)| n.to_string())
+                .filter(|(_, _, d, _)| *d == z)
+                .map(|(n, _, _, _)| n.to_string())
                 .chain(if z == Zone::End { self.off.clone() } else { Vec::new() })
                 .filter(|n| self.shown_in(n).is_none());
             for n in off_here {
@@ -330,7 +338,7 @@ mod tests {
         let panel = include_str!("../../camellia_panel/src/applets.rs");
         let catalogue = panel.matches("Applet { name: \"").count();
         assert_eq!(catalogue, BUILTIN.len(), "every catalogue entry has a row");
-        for (name, _, zone) in BUILTIN {
+        for (name, _, zone, shown) in BUILTIN {
             let z = match zone {
                 Zone::Start => "Start",
                 Zone::Center => "Center",
@@ -341,6 +349,11 @@ mod tests {
                 panel.lines().any(|l| l.contains(&format!("name: \"{name}\""))
                     && l.contains(&format!("Zone::{z}"))),
                 "{name} defaults to {z}"
+            );
+            assert!(
+                panel.lines().any(|l| l.contains(&format!("name: \"{name}\""))
+                    && l.contains(&format!("shown: {shown}"))),
+                "{name} is shown by default: {shown}"
             );
         }
         assert!(panel.contains(&format!("pub const LAST: &str = \"{LAST}\"")));
@@ -378,6 +391,7 @@ mod tests {
                 ("power", true),
                 ("notifications", true),
                 ("network", false),
+                ("monitor", false),
                 ("org.example.Weather", false)
             ]
         );

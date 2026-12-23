@@ -26,6 +26,7 @@ Re-run after any `fx update-rustc-third-party` (README "Fuchsia upgrade").
 """
 
 import argparse
+import glob
 import os
 import re
 import sys
@@ -49,12 +50,13 @@ CRATES = {
 }
 
 # Files a crate reads at compile time besides its .rs sources (include_bytes!,
-# the i18n macros), relative to the crate directory. The build's depfile check
+# the i18n macros), as globs relative to the crate directory. The build's depfile check
 # names any missing here.
 EXTRA_INPUTS = {
     "libcosmic": [
         "src/widget/button/external-link.svg",
-        "i18n/en/libcosmic.ftl",
+        # N1: every translation is embedded (RustEmbed).
+        "i18n/*/*.ftl",
     ],
 }
 
@@ -263,10 +265,10 @@ def sources_for(block, extra_inputs):
     crate_dir = os.path.dirname(src_dir)
     inputs = []
     for rel in extra_inputs:
-        path = os.path.join(crate_dir, rel)
-        if not os.path.exists(path):
-            raise SystemExit(f"EXTRA_INPUTS: {path} does not exist")
-        inputs.append("//" + os.path.relpath(path, FUCHSIA_DIR))
+        paths = sorted(glob.glob(os.path.join(crate_dir, rel)))
+        if not paths:
+            raise SystemExit(f"EXTRA_INPUTS: {rel} matches nothing")
+        inputs += ["//" + os.path.relpath(p, FUCHSIA_DIR) for p in paths]
     files = []
     for dirpath, dirnames, filenames in os.walk(src_dir):
         dirnames.sort()

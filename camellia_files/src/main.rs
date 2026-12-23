@@ -23,7 +23,9 @@ fn decode(snapshot: fsettings::LibrarySnapshot) -> Result<camellia_apps::Library
     let mut bytes = vec![0u8; buffer.size as usize];
     buffer.vmo.read(&mut bytes, 0).map_err(|e| format!("reading the library: {e:?}"))?;
     let text = String::from_utf8(bytes).map_err(|e| format!("the library is not UTF-8: {e}"))?;
-    let (library, warnings) = camellia_apps::parse(&text);
+    let (mut library, warnings) = camellia_apps::parse(&text);
+    // N3: the names Files shows, in its language.
+    library.localize(&camellia_l10n::process_languages());
     for w in warnings {
         log::warn!("library: {w}");
     }

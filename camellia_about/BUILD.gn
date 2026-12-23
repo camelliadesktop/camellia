@@ -34,8 +34,28 @@ rustc_binary("camellia_about_bin") {
   source_root = "src/main.rs"
   with_unit_tests = true
   sources = [ "src/main.rs" ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_about.ftl",
+    "i18n/el/camellia_about.ftl",
+    "i18n/en/camellia_about.ftl",
+    "i18n/es/camellia_about.ftl",
+    "i18n/fr/camellia_about.ftl",
+    "i18n/it/camellia_about.ftl",
+    "i18n/nl/camellia_about.ftl",
+    "i18n/pl/camellia_about.ftl",
+    "i18n/pt/camellia_about.ftl",
+    "i18n/ro/camellia_about.ftl",
+    "i18n/sv/camellia_about.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_about",
+  ]
   deps = [
     "//sdk/fidl/fuchsia.buildinfo:fuchsia.buildinfo_rust",
+    "//src/camellia/camellia_l10n",
     "//src/camellia/winit_fuchsia_runtime",
     "//src/lib/fuchsia",
     "//src/lib/fuchsia-component",

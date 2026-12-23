@@ -82,6 +82,12 @@
             protocol: [ "camellia.notifications.Notifier" ],
         },
         {
+            // N3: the language of its notifications, followed (it outlives
+            // a change). Optional: English without it.
+            protocol: "fuchsia.intl.PropertyProvider",
+            availability: "optional",
+        },
+        {
             protocol: [ "fuchsia.update.installer.Installer" ],
             availability: "optional",
         },

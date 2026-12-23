@@ -31,6 +31,7 @@ template("camellia_apps_library") {
       "src/lib.rs",
       "src/metadata.rs",
       "src/permissions.rs",
+      "src/translate.rs",
       "src/watch.rs",
     ]
 
@@ -76,6 +77,7 @@ template("camellia_apps_library") {
       "../cosmic_multi_window_app/src/main.rs",
     ]
     deps = [
+      "//src/camellia/camellia_l10n",
       "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
       "//src/lib/fuchsia-async",
       "//src/lib/fuchsia-component",
@@ -110,6 +112,7 @@ rustc_library("schema") {
     "src/lib.rs",
     "src/metadata.rs",
     "src/permissions.rs",
+    "src/translate.rs",
     "src/watch.rs",
   ]
   deps = [
@@ -118,6 +121,7 @@ rustc_library("schema") {
   ]
   visibility = [
     "//src/camellia/camellia_app_host/*",
+    "//src/camellia/camellia_app_text/*",
 
     # S4: AssociationsManager checks a default names a listed app.
     "//src/camellia/camellia_settings/*",

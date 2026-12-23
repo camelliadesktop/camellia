@@ -25,6 +25,7 @@ mod frame;
 mod grabs;
 mod injector;
 mod inspect;
+mod intl;
 mod keyboard;
 mod layout;
 mod layout_data;
@@ -397,9 +398,11 @@ fn watch_account(sender: UnboundedSender<MessageInternal>) {
                 }
                 Err(e) => {
                     info!("U4: Session.WatchState ended ({e:?}); the shell will not follow logins");
-                    if !reported {
-                        let _ = sender.unbounded_send(MessageInternal::AccountsAbsent);
-                    }
+                    let _ = sender.unbounded_send(if reported {
+                        MessageInternal::AccountsGone
+                    } else {
+                        MessageInternal::AccountsAbsent
+                    });
                     return;
                 }
             }
@@ -450,10 +453,21 @@ async fn main() -> Result<(), Error> {
     wm.layout_tiles()?;
     wm.queue_present();
 
+    // G8a: the first launch -- the greeter's too -- waits until the profile
+    // holds the language the settings service writes (§5.4), behind the
+    // curtain's fill; at most `intl_gate::WAIT_MS`.
+    let section = wm.session.intl.section().clone();
+    if let Some(locales) = intl::boot_profile(&section).await {
+        wm.on_intl_profile(locales).await;
+    }
+
     // E1: launch and embed the configured shell surfaces. After the first
     // layout, so the strut a surface reserves lands on a scene that already
     // exists; the embed relayouts again when each view resolves.
     wm.sync_shell_surfaces().await;
+    wm.session.intl.launched();
+    wm.record_intl();
+    intl::watch_profile(internal_sender.clone());
 
     run_services(fs, internal_sender.clone(), client_sender);
     watch_account(internal_sender.clone());

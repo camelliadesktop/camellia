@@ -5,6 +5,7 @@
 //! P6: when the store checks for updates, what it takes, and what it tells
 //! the user (documentation/p6_updates.md). Pure.
 
+use camellia_l10n::fl;
 use std::time::Duration;
 
 use camellia_apps::metadata::parse_version;
@@ -84,16 +85,15 @@ pub fn system_is_newer(catalogue: &str, running: Option<&str>) -> bool {
 
 /// The notification for updated apps (by name): `(summary, body)`.
 pub fn notification(names: &[String]) -> Option<(String, String)> {
-    let then = "They open in their new version next time.";
     match names {
         [] => None,
         [one] => Some((
-            format!("{one} was updated"),
-            format!("{one} opens in its new version next time."),
+            fl!("app-updated", app = one.clone()),
+            fl!("app-updated-body", app = one.clone()),
         )),
         [first @ .., last] => Some((
-            format!("{} apps were updated", names.len()),
-            format!("{} and {last}. {then}", first.join(", ")),
+            fl!("apps-updated", count = names.len()),
+            fl!("apps-updated-body", apps = first.join(", "), last = last.clone()),
         )),
     }
 }
@@ -153,6 +153,10 @@ mod tests {
 
     #[test]
     fn the_notification_names_the_apps() {
+        let notification = |names: &[String]| {
+            let plain = |s: String| camellia_l10n::plain(&s);
+            notification(names).map(|(summary, body)| (plain(summary), plain(body)))
+        };
         assert_eq!(notification(&[]), None);
         assert_eq!(
             notification(&["Sample".into()]),

@@ -16,8 +16,28 @@ rustc_binary("camellia_notifications_applet_bin") {
     "src/main.rs",
     "src/stack.rs",
   ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_notifications_applet.ftl",
+    "i18n/el/camellia_notifications_applet.ftl",
+    "i18n/en/camellia_notifications_applet.ftl",
+    "i18n/es/camellia_notifications_applet.ftl",
+    "i18n/fr/camellia_notifications_applet.ftl",
+    "i18n/it/camellia_notifications_applet.ftl",
+    "i18n/nl/camellia_notifications_applet.ftl",
+    "i18n/pl/camellia_notifications_applet.ftl",
+    "i18n/pt/camellia_notifications_applet.ftl",
+    "i18n/ro/camellia_notifications_applet.ftl",
+    "i18n/sv/camellia_notifications_applet.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_notifications_applet",
+  ]
   deps = [
     "//sdk/rust/zx",
+    "//src/camellia/camellia_l10n",
     "//src/camellia/fidl/camellia.notifications:camellia.notifications_rust",
     "//src/camellia/winit_fuchsia_runtime",
     "//src/lib/fidl/rust/fidl",
@@ -25,6 +45,7 @@ rustc_binary("camellia_notifications_applet_bin") {
     "//src/lib/fuchsia-async",
     "//src/lib/fuchsia-component",
     "//third_party/rust_crates:anyhow",
+    "//third_party/rust_crates:jiff",
     "//third_party/rust_crates:libcosmic",
     "//third_party/rust_crates:log",
   ]

@@ -221,3 +221,36 @@ Findings:
 - `ffx component list` shows a component stuck in `Shutdown` as
   "Unresolved"; component manager's Inspect lifecycle events (`ffx inspect
   show "<component_manager>"`) show which component never reached `stopped`.
+
+## 9. A launch while the session ends (fixed 2026-12-22)
+
+`ffx session restart` hung once, for good: the old session never finished
+stopping. The log:
+
+1. The accounts daemon stops first (its offers to the system layer are weak,
+   so nothing orders it after the window manager).
+2. The settings service sees no account and falls back to the machine's
+   layer. There the dock was on, so the window manager launched it, 9 ms
+   later. Surfaces the framework was already stopping also looked crashed,
+   and were due a relaunch.
+3. The framework had fixed the order in which to stop the window manager's
+   children; the new dock was not in it. The window manager stopped, then the
+   dock made its first connection to it: §2.3's deadlock. `wm_link` cannot
+   help, as the dock had never seen a window manager go.
+
+Only the last step needs bad timing: 17 of 17 restarts made the launch, and
+one restart in all of them and the day's test runs hung.
+
+**Now the window manager launches nothing for 10 s after the daemon goes**
+(`layout::shell::launch_hold`, asked by both launch paths, shell surfaces and
+privileged applications). By then an ending session has ended; if the daemon
+only crashed, the surfaces held back are launched after the delay. On the same
+restarts: 0 launches in 10 teardowns, 22 held.
+
+**Left**: a window manager that dies within some 40 ms of launching a surface,
+before that surface has connected, can still meet §2.3: a crash, or a stop by
+hand.
+
+Tests: `nothing_is_launched_for_a_while_after_the_accounts_daemon_goes`; the
+`session_restart` scenario, which also reads the log for a launch in the
+teardown.

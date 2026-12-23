@@ -438,6 +438,31 @@ async fn start(start: Start) -> Result<(), anyhow::Error> {
     Ok(())
 }
 
+/// N1: what `camellia_posix_locale` set before `main`, said once in the log
+/// and kept in Inspect (`locale/`). Calling `outcome` also keeps that crate's
+/// constructor in the link.
+fn publish_locale(root: &fuchsia_inspect::Node) {
+    let var = |key| std::env::var(key).unwrap_or_default();
+    let (language, zone) = (var("LANGUAGE"), var("TZ"));
+    let zoneinfo = camellia_posix_locale::has_zone(&zone);
+    let error = match camellia_posix_locale::outcome() {
+        Some(outcome) => outcome.error.as_deref().unwrap_or_default(),
+        None => "the locale constructor did not run",
+    };
+    if error.is_empty() {
+        log::info!("locale: language {language:?}, zone {zone:?}, zone files {zoneinfo}");
+    } else {
+        log::warn!("locale: no profile ({error}); English and UTC");
+    }
+    root.record_child("locale", |node| {
+        node.record_string("language", language);
+        node.record_string("formats", var("LC_TIME"));
+        node.record_string("time_zone", zone);
+        node.record_bool("zoneinfo", zoneinfo);
+        node.record_string("error", error);
+    });
+}
+
 async fn run_runtime(
     bootstrap_tx: oneshot::Sender<Result<(), anyhow::Error>>,
     start: Start,
@@ -457,6 +482,7 @@ async fn run_runtime(
     let _inspect_publish =
         inspect_runtime::publish(inspector, inspect_runtime::PublishOptions::default());
     fuchsia_trace_provider::trace_provider_create_with_fdio();
+    publish_locale(inspector.root());
     // W3: the GPU device, before any window exists (iced creates its
     // compositor with the first window).
     #[cfg(feature = "gpu")]

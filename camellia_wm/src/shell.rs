@@ -53,16 +53,6 @@ use crate::wm::{CamelliaWm, MessageInternal};
 /// the component graph instead of a check inside the WM.
 pub(crate) const SHELL_COLLECTION: &str = "shell";
 
-/// The live shell surfaces as pointer targets, split by whether their band is
-/// above or below the app windows (G5).
-#[derive(Default)]
-pub(crate) struct ShellHitWindows {
-    /// `Top` and `Overlay`: consulted before the windows.
-    pub(crate) above: Vec<HitWindow>,
-    /// `Background` and `Bottom`: consulted after them.
-    pub(crate) below: Vec<HitWindow>,
-}
-
 /// One embedded shell surface.
 pub(crate) struct ShellSurface {
     /// What is in force: the configured entry with the surface's own
@@ -295,6 +285,11 @@ impl CamelliaWm {
             self.stop_shell_surface(&name).await;
             self.launch_shell_surface(spec).await;
         }
+        // N2: the new viewports link only at a present, and nothing else may
+        // ask for one: after a language change the desktop stayed without a
+        // panel until the pointer moved.
+        let _ = self.layout_tiles();
+        self.queue_present();
     }
 
     /// Reconcile the running surfaces against `[[shell_surface]]`.
@@ -365,6 +360,12 @@ impl CamelliaWm {
         self.queue_present();
     }
 
+    /// [`shell::launch_hold`] now, for every child the window manager creates.
+    pub(crate) fn launch_hold(&self) -> Option<u64> {
+        let gone_for = self.session.accounts_gone_at.map(|at| zx::MonotonicInstant::get() - at);
+        shell::launch_hold(gone_for.map(|d| d.into_millis().max(0) as u64))
+    }
+
     /// Create the child component, open its exposed directory, and embed the
     /// view it makes for us.
     ///
@@ -372,6 +373,11 @@ impl CamelliaWm {
     /// must never take the desktop with it (§1, crash containment).
     async fn launch_shell_surface(&mut self, spec: ShellSurfaceSpec) {
         let child_name = shell::child_name(&spec);
+        if let Some(wait) = self.launch_hold() {
+            info!("H7: the session may be ending; not launching {child_name} for {wait} ms");
+            self.schedule_shell_relaunch(&child_name, wait);
+            return;
+        }
         info!("E1: launching shell surface {child_name} ({})", spec.url);
 
         let realm = match self.realm.as_ref() {
@@ -1293,39 +1299,8 @@ impl CamelliaWm {
         }
     }
 
-    /// Every shell surface's band and transform, for
-    /// [`crate::layout::shell::attach_order`].
-    ///
-    /// `layout_tiles`'s reorder interleaves these with the window frames, which
-    /// is how A7's bands become a real child order without giving shell
-    /// surfaces a `Placement` or a workspace entry.
-    pub(crate) fn shell_band_transforms(&self) -> Vec<(Layer, ui_comp::TransformId)> {
-        let surfaces: Vec<(Layer, ui_comp::TransformId, bool)> = self
-            .shell
-            .order
-            .iter()
-            .filter_map(|name| {
-                let surface = self.shell.surfaces.get(name)?;
-                Some((surface.spec.layer(), surface.transform_id, surface.spec.greeter))
-            })
-            .collect();
-        // SEC2 §5: the greeter last, so nothing is ever drawn over the lock
-        // screen, however the surfaces were relaunched.
-        let mut bands: Vec<(Layer, ui_comp::TransformId)> =
-            crate::curtain::greeter_last(surfaces, |s| s.2)
-                .into_iter()
-                .map(|(layer, transform, _)| (layer, transform))
-                .collect();
-        // C21: the display corners are the last `top` entry (the band sort
-        // is stable): over the panel and every window, under a fullscreen
-        // window, which covers them square, and under `overlay`.
-        if let Some(corners) = self.visuals.display_corners.as_ref() {
-            bands.push((Layer::Top, corners.transform_id));
-        }
-        bands
-    }
-
-    /// The live shell surfaces as pointer hit targets.
+    /// A shell surface as a pointer hit target, if `id` names one that
+    /// takes the pointer.
     ///
     /// `Tiled` + `DecorationMode::None` is the encoding of "the WM owns no
     /// pixels in this rect": no controls (the title strip is empty), no resize
@@ -1333,62 +1308,75 @@ impl CamelliaWm {
     /// `classify_window` can only answer `Body`, which is exactly the case G4
     /// re-injects into the child — no new branch in `hover.rs` (§7.1).
     ///
-    /// G5 split this by band. E1 prepended every surface to the hit list --
-    /// right for `Top`/`Overlay`, which draw over the windows, and wrong for
-    /// `Background`/`Bottom`, which draw under them: a display-sized surface
-    /// listed first would take every press on the desktop away from the
-    /// window beneath it. `above` goes before the windows and `below` after,
-    /// the hit-test twin of `attach_order`.
+    /// Where a surface sits among the windows is not decided here: the hit
+    /// list (`viewport.rs::hit_windows`) walks the scene's own z-order. E1
+    /// prepended every surface, wrong for `Background`/`Bottom` (G5 split
+    /// them), and G5's split was still wrong for `top` under a fullscreen
+    /// window.
     ///
-    /// A `fill` surface (the wallpaper) is in neither: it is not a pointer
-    /// target at all, so a press on the desktop stays `HoverTarget::Desktop`
-    /// and routes to the WM exactly as it did before G5 (`Mod`+drag's desktop
-    /// route, popup dismissal, the C6a latch). A desktop menu, when wanted,
-    /// is a `Bottom`-band surface in `below` plus an injector entry.
-    pub(crate) fn shell_hit_windows(&self) -> ShellHitWindows {
-        // The rect is the one `layout_shell_surfaces` actually pushed, not a
-        // re-derived one: this runs per mouse sample, and a hit rect that can
-        // disagree with what is on screen is the C7 `hit_chrome`/`hover`
-        // divergence in a second place.
-        let mut out = ShellHitWindows::default();
+    /// A `fill` surface (the wallpaper) is no target at all, so a press on
+    /// the desktop stays `HoverTarget::Desktop` and routes to the WM exactly
+    /// as it did before G5 (`Mod`+drag's desktop route, popup dismissal, the
+    /// C6a latch). A desktop menu, when wanted, is a `Bottom`-band surface
+    /// plus an injector entry.
+    pub(crate) fn shell_hit_window(
+        &self,
+        id: &TileId,
+        curtain: crate::curtain::Curtain,
+    ) -> Option<HitWindow> {
+        let surface = self.shell.surfaces.get(self.shell_child_name_of(id)?)?;
         // U5: behind the curtain the greeter is the only thing a pointer can
         // reach -- not the panel, the dock or the launcher under it.
-        let curtain = self.curtain();
-        for name in &self.shell.order {
-            let Some(surface) = self.shell.surfaces.get(name) else { continue };
-            if !curtain.pointer_reaches(surface.spec.greeter) {
-                continue;
-            }
-            // E3: the *visual* rect, so a sliding surface is hit where it is
-            // drawn and a hidden one is never hit.
-            let Some(rect) = surface.visual_rect() else { continue };
-            // A fill surface is the wallpaper, never a target -- except the
-            // greeter, which is the only target while it is up.
-            // E6: pointer mode `none` -- the wallpaper by default, an
-            // on-screen display by grant -- is never a target.
-            if !surface.on_scene()
-                || (surface.spec.pointer_mode() == crate::layout::shell::PointerMode::None
-                    && !surface.spec.greeter)
-            {
-                continue;
-            }
-            // E3: a surface with no pixel on the display is no target. A
-            // hidden dock sits exactly one display height down, so its rect
-            // *starts* on the far edge -- and FEMU reports the pointer on
-            // that edge (`y = 1080`), which routed every bottom-of-screen
-            // sample into a dock nobody could see.
-            let display = self.display_rect();
-            if !crate::layout::autohide::overlaps(display, [rect]) {
-                continue;
-            }
-            let hit = HitWindow::new(surface.id(), rect, WindowMode::Tiled, DecorationMode::None);
-            if surface.spec.layer().is_above_windows() {
-                out.above.push(hit);
-            } else {
-                out.below.push(hit);
-            }
+        if !curtain.pointer_reaches(surface.spec.greeter) {
+            return None;
         }
-        out
+        // E3: the *visual* rect, so a sliding surface is hit where it is
+        // drawn and a hidden one is never hit. The rect is the one
+        // `layout_shell_surfaces` actually pushed, not a re-derived one: this
+        // runs per mouse sample, and a hit rect that can disagree with what
+        // is on screen is the C7 `hit_chrome`/`hover` divergence in a second
+        // place.
+        let rect = surface.visual_rect()?;
+        // A fill surface is the wallpaper, never a target -- except the
+        // greeter, which is the only target while it is up.
+        // E6: pointer mode `none` -- the wallpaper by default, an
+        // on-screen display by grant -- is never a target.
+        if !surface.on_scene()
+            || (surface.spec.pointer_mode() == crate::layout::shell::PointerMode::None
+                && !surface.spec.greeter)
+        {
+            return None;
+        }
+        // E3: a surface with no pixel on the display is no target. A
+        // hidden dock sits exactly one display height down, so its rect
+        // *starts* on the far edge -- and FEMU reports the pointer on
+        // that edge (`y = 1080`), which routed every bottom-of-screen
+        // sample into a dock nobody could see.
+        if !crate::layout::autohide::overlaps(self.display_rect(), [rect]) {
+            return None;
+        }
+        Some(HitWindow::new(id.clone(), rect, WindowMode::Tiled, DecorationMode::None))
+    }
+
+    /// Every shell surface's band, by id, for `restack`'s
+    /// [`crate::layout::shell::stack_order`]. SEC2 §5: the greeter last, so
+    /// nothing is ever drawn over the lock screen, however the surfaces were
+    /// relaunched. Every surface, not only the pointer targets, so a popup
+    /// hanging from one that takes no pointer still finds its parent.
+    pub(crate) fn shell_band_ids(&self) -> Vec<(Layer, TileId)> {
+        let surfaces: Vec<(Layer, TileId, bool)> = self
+            .shell
+            .order
+            .iter()
+            .filter_map(|name| {
+                let surface = self.shell.surfaces.get(name)?;
+                Some((surface.spec.layer(), surface.id(), surface.spec.greeter))
+            })
+            .collect();
+        crate::curtain::greeter_last(surfaces, |s| s.2)
+            .into_iter()
+            .map(|(layer, id, _)| (layer, id))
+            .collect()
     }
 
     /// The collection child name behind a shell id, if `id` is one.

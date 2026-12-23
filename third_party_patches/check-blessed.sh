@@ -19,7 +19,9 @@
 #   5. each deployed fork, compat/ and empty/ directory equals its blessed
 #      copy (cosmic_files and cosmic_edit are built in place);
 #   6. sync-submodules.sh --verify-only: each fork's submodule plus patch
-#      equals the blessed fork.
+#      equals the blessed fork;
+#   7. every *.patch here is in the root README's section 4 loop, which a
+#      fresh checkout applies (and the loop names no patch that is gone).
 # Exits non-zero, naming each difference, if anything is not blessed.
 
 set -uo pipefail
@@ -85,6 +87,17 @@ done
 # 6.
 "$TP/sync-submodules.sh" --verify-only >/dev/null 2>&1 ||
   fail "sync-submodules.sh --verify-only (run it for the details)"
+
+# 7. The loop is the `for p in ... ; do` in README.md section 4.
+readme_loop="$(sed -n '/^for p in /,/; do$/p' "$TP/../README.md" |
+  sed 's/^for p in //; s/; do$//; s/\\$//' | tr -s ' \n' '\n' | sed '/^$/d' | sort)"
+blessed_patches="$(for p in "$TP"/*.patch; do basename "$p" .patch; done | sort)"
+while read -r p; do
+  [[ -n "$p" ]] && fail "$p.patch is not in README.md section 4's patch loop"
+done < <(comm -23 <(echo "$blessed_patches") <(echo "$readme_loop"))
+while read -r p; do
+  [[ -n "$p" ]] && fail "README.md section 4's patch loop names $p, which has no patch"
+done < <(comm -13 <(echo "$blessed_patches") <(echo "$readme_loop"))
 
 if [[ $failed -eq 0 ]]; then
   echo "check-blessed: every change outside //src/camellia is blessed"

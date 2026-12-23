@@ -32,6 +32,7 @@ pub mod closing;
 pub mod drag;
 pub mod floating;
 pub mod hosted;
+pub mod intl_gate;
 pub mod mru;
 pub mod popup;
 pub mod shell;

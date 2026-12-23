@@ -18,8 +18,11 @@
 //! and wlancfg's client protocols, and nothing else beyond the drawing set.
 //! See //src/camellia/documentation/f4_network_applet.md.
 
+camellia_l10n::catalogue!();
+
 mod net;
 
+use camellia_l10n::fl;
 use camellia_network::wifi::{self, Click, ClientState, NetworkId, Row, Seen};
 use camellia_network::wifi_client::{Action, Outcome};
 use camellia_network::{Interface, Status};
@@ -183,7 +186,7 @@ impl NetworkApplet {
             );
         }
         if self.interfaces.is_empty() {
-            list = list.push(text::body("No network interfaces").class(dim(0.7)));
+            list = list.push(text::body(fl!("no-interfaces")).class(dim(0.7)));
         }
         list.into()
     }
@@ -194,7 +197,7 @@ impl NetworkApplet {
         let enabled = self.wifi_state.enabled.unwrap_or(false);
         let mut section = column![
             row![
-                text::heading("Wi-Fi"),
+                text::heading(fl!("wifi")),
                 container(toggler(enabled).on_toggle(|on| Message::Wifi(Action::SetEnabled(on))))
                     .width(Length::Fill)
                     .align_x(Alignment::End),
@@ -235,7 +238,7 @@ impl NetworkApplet {
                 section = section.push(area);
             }
             section = section.push(
-                container(button::text("Rescan").on_press(Message::Wifi(Action::Scan)))
+                container(button::text(fl!("rescan")).on_press(Message::Wifi(Action::Scan)))
                     .width(Length::Fill)
                     .align_x(Alignment::End),
             );
@@ -250,7 +253,7 @@ impl NetworkApplet {
         let spacing = cosmic::theme::spacing();
         let mut content = column![
             row![
-                text::heading("Internet"),
+                text::heading(fl!("internet")),
                 container(text::body(self.status().label()))
                     .width(Length::Fill)
                     .align_x(Alignment::End),
@@ -341,7 +344,7 @@ impl Application for NetworkApplet {
             Message::WifiDone(Ok(Outcome::Done)) => return Self::wifi_task(Action::Scan),
             Message::WifiDone(Err(e)) => {
                 log::warn!("F4b: {e}");
-                self.wifi_error = Some(e);
+                self.wifi_error = Some(fl!("wifi-failed"));
             }
             Message::RowClicked(r) => match wifi::click(&r) {
                 Click::Connect(id) => return Self::wifi_task(Action::Connect(id)),
@@ -349,8 +352,7 @@ impl Application for NetworkApplet {
                     // F4b on the NUC: the "Connect to <SSID>" dialog window
                     // (f4 §4.3, §8). Until then, said, not silently ignored.
                     log::info!("F4b: {} needs a password; the dialog is F4b's NUC work", id.name());
-                    self.wifi_error =
-                        Some(format!("Connecting to {} needs a password (not yet)", id.name()));
+                    self.wifi_error = Some(fl!("needs-password", network = id.name().to_string()));
                 }
                 Click::Nothing => {}
             },
@@ -402,7 +404,10 @@ impl Application for NetworkApplet {
                 }
                 let (id, spawn) = window::open(window::Settings {
                     size: cosmic::iced::Size::new(POPUP_WIDTH as f32, height as f32),
-                    exit_on_close_request: false,
+                    // A dismissal closes it in iced too, never leaking it (M1 §10.7);
+                    // never resizable: no CSD border to turn a click into a resize (T5a).
+                    exit_on_close_request: true,
+                    resizable: false,
                     decorations: false,
                     ..Default::default()
                 });

@@ -6,6 +6,7 @@
 //! by mode (Tiling mode, Floating mode, Window management, Workspaces, System
 //! & launcher).
 
+use camellia_l10n::fl;
 use cosmic::Element;
 use cosmic::iced::Alignment;
 use cosmic::widget::{button, column, dropdown, row, settings, text};
@@ -35,7 +36,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let slots = keybindings::slots();
 
     // Modifier key.
-    let mut modifier = settings::section().title("Modifier");
+    let mut modifier = settings::section().title(fl!("modifier"));
     for r in schema::rows_for(Page::Keyboard) {
         modifier = modifier.add(row_item(app, r));
     }
@@ -81,10 +82,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
                             .push(key_control),
                     );
                     if duplicates.contains(&i) {
-                        item = item.push(text::caption(format!(
-                            "{} conflicts with another shortcut in this mode.",
-                            b.chord()
-                        )));
+                        item = item.push(text::caption(fl!("shortcut-conflict", keys = b.chord())));
                     }
                 }
                 None => {
@@ -93,9 +91,9 @@ pub fn view(app: &App) -> Element<'_, Message> {
                         row::with_capacity(2)
                             .spacing(spacing.space_xs)
                             .align_y(Alignment::Center)
-                            .push(text::caption("Not set"))
+                            .push(text::caption(fl!("not-set")))
                             .push(
-                                button::standard("Set shortcut")
+                                button::standard(fl!("set-shortcut"))
                                     .on_press(Message::Keyboard(KeyboardMsg::Bind(slot))),
                             ),
                     );
@@ -107,18 +105,16 @@ pub fn view(app: &App) -> Element<'_, Message> {
     }
 
     // Apply / Revert bar.
-    let mut section = settings::section().title("Shortcut changes");
+    let mut section = settings::section().title(fl!("shortcut-changes"));
     if !app.bindings.opaque.is_empty() {
-        section = section.add(text::caption(format!(
-            "{} custom shortcut(s) use keys not listed above and will be preserved.",
-            app.bindings.opaque.len()
-        )));
+        section =
+            section.add(text::caption(fl!("other-shortcuts", count = app.bindings.opaque.len())));
     }
     section = section.add(apply_row(
         app.bindings_dirty,
         Message::Keyboard(KeyboardMsg::Apply),
         Message::Keyboard(KeyboardMsg::Revert),
-        "Pick modifiers and a key for each action, then click Apply.",
+        fl!("shortcuts-help"),
     ));
     col = col.push(section);
     col = col.push(reset_row(Page::Keyboard));
@@ -128,14 +124,11 @@ pub fn view(app: &App) -> Element<'_, Message> {
 fn layouts_section(app: &App) -> Element<'_, Message> {
     let spacing = cosmic::theme::spacing();
     let installed = app.installed_layouts();
-    let mut s = settings::section().title("Keyboard layouts");
+    let mut s = settings::section().title(fl!("keyboard-layouts"));
     let n = installed.len();
     for (i, name) in installed.iter().enumerate() {
-        let (label, title) = crate::layout_names::LAYOUTS
-            .iter()
-            .find(|(nm, _, _)| nm == name)
-            .map(|(_, l, t)| (*l, *t))
-            .unwrap_or(("??", "Unknown layout"));
+        let label = name.to_uppercase();
+        let title = camellia_layouts::title(name).unwrap_or_else(|| fl!("unknown-layout"));
         let controls = row::with_capacity(3)
             .spacing(spacing.space_xxs)
             .align_y(Alignment::Center)
@@ -158,17 +151,23 @@ fn layouts_section(app: &App) -> Element<'_, Message> {
                     ),
             );
         let heading = if i == 0 {
-            format!("{title} ({label} · default)")
+            fl!("layout-default", name = title, code = label)
         } else {
-            format!("{title} ({label})")
+            fl!("layout", name = title, code = label)
         };
         s = s.add(settings::item(heading, controls));
     }
     let available = app.available_layouts();
-    let titles: Vec<String> = available.iter().map(|(_, l, t)| format!("{t} ({l})")).collect();
+    let titles: Vec<String> = available
+        .iter()
+        .map(|(name, label)| {
+            let title = camellia_layouts::title(name).unwrap_or_default();
+            fl!("layout", name = title, code = label.to_string())
+        })
+        .collect();
     s = s.add(
-        settings::item::builder("Add layout")
-            .description("Press Mod+Shift+Space to switch between installed layouts.")
+        settings::item::builder(fl!("add-layout"))
+            .description(fl!("add-layout-description"))
             .control(dropdown(titles, None, |j| Message::Keyboard(KeyboardMsg::LayoutAdd(j)))),
     );
     s.into()

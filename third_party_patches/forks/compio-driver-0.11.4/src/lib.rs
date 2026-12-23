@@ -304,7 +304,7 @@ impl Proactor {
     }
 }
 
-// Camellia (Fuchsia, S3.1): `polling`'s Fuchsia backend is poll(2), with no single fd to expose.
+// Camellia (Fuchsia, S3.1): `polling`'s Fuchsia backend waits on a Zircon port, not an fd.
 #[cfg(not(target_os = "fuchsia"))]
 impl AsRawFd for Proactor {
     fn as_raw_fd(&self) -> RawFd {

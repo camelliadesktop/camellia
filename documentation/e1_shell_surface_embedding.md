@@ -465,3 +465,104 @@ window at its old size, with a 32 px band of desktop above it. It now grows
 back. Four tests pin it: fullscreen surviving the layout, an ordinary window
 still being clamped, and maximized and snapped windows following a strut change
 in **both** directions.
+
+## 12. The fullscreen bug's third half: hit order (2026-12-17)
+
+Reported on Camellia Browser: fullscreen, its address bar and buttons could not
+be clicked. Every press in the panel's 36 px strip went to the panel, drawn
+under the browser and invisible.
+
+§10 fixed the *drawing* order (`attach_order`: `top < FULLSCREEN < overlay`),
+but the pointer hit list (`viewport.rs::hit_windows`) was a second statement of
+the band order and never learned the fullscreen rule: popups first, then every
+`top` and `overlay` surface, then the windows, then `bottom`. G5 had already
+split it once for the same kind of reason (`bottom` surfaces had been listed
+first). The A8 doc comment on `popup::interleave` said the hit list used the
+same function as the stacking pass; it did not.
+
+### 12.1 The fix: one order, kept
+
+`layout::shell::stack_order` is the scene's whole bottom-to-top order:
+`attach_order`, each popup chain spliced in above its parent
+(`popup::interleave`), and the *raised* popups (§12.2) lifted to just under
+`overlay`. `CamelliaWm::restack` computes it over ids -- the windows' order as
+`layout_tiles` derived it (`motion.window_stack`: z-pin, park splice and swap
+raise applied), the shell bands (greeter last, the display corners last in
+`top`), the popup chains -- keeps it in `motion.stack`, and attaches it to
+Flatland. `hit_windows` walks `motion.stack` front to back and keeps the
+targets (popups whose view resolved, shell surfaces that take the pointer,
+windows that are not closing). So the hit list is the scene, by construction,
+including mid-transition; and it no longer allocates the ordering per mouse
+sample: a window's rect and mode come from `Workspace::hit_info`, one lookup by
+id, and the result vector is the only allocation. (A reused buffer, the second
+list `hit_chrome` builds on a press, and a cheaper `TileId` clone wait for H2's
+measurements on the NUC.)
+
+`restack` runs from `layout_tiles` and whenever a popup is embedded. An
+embedded popup is attached on top of everything, and nothing restacked it until
+an unrelated layout: harmless while popups were also hit first, wrong once hits
+follow the stack (a toast arriving over the launcher, a window's menu over a
+fullscreen window, each drawn over what took its presses).
+
+Press dismissal takes the same answer: `dismiss_popups_for_press` is given the
+hover target the hit list resolved (`PopupTree::dismiss_for_hit`), not the
+point, since a window, a raised toast or `overlay` can be in front of a popup
+where the press lands. `PopupTree::hit` is test-only now.
+
+A dialog of a fullscreen window stacks with it: `Workspace::in_fullscreen_band`
+holds when the window or any window below it in its transient chain is
+fullscreen (`Transients::any_in_lineage`). A transient is an ordinary
+floating window (S3.3), so asking its own state drew a file chooser opened from
+a fullscreen browser *under* the browser (since §10) -- and, once hits followed
+the stack, made it unclickable while the browser refused presses for it.
+Asking only the root, the first version, missed a dialog that is itself
+fullscreen (`toggle_fullscreen` takes any floating window): it covered the
+display under the panel, and its own dialog under it (from the review).
+
+### 12.2 Toasts over a fullscreen window
+
+A toast is a sticky popup of the panel's notifications applet, so in its
+parent's place it was under a fullscreen window. `stack_order` takes a list of
+`raised` popups and places them, with their own chains, just under `overlay`:
+over every window, fullscreen or not, and under the launcher and the OSD.
+Raised are the sticky popups of a `top`-band shell surface
+(`CamelliaWm::raised_popups`): the toasts. A window's sticky popup is not
+raised, so no application draws over a fullscreen window this way; nor does an
+installed app's applet, whose popups are never sticky
+(`Positioner::bounded_for_installed`, SEC3 §4).
+
+### 12.3 Behind the curtain
+
+`apply_curtain` dismisses the non-sticky popups only, so a toast survives a
+lock (dismissing it would only have the applet ask to open it again, which the
+curtain refuses). It is covered by the curtain's fill, and with this change it
+is not a pointer target either: `popup_hit_window` admits behind the curtain
+only a chain hanging from the greeter (`Curtain::allows_popup`), so a toast
+cannot take a press under the lock screen, even with the greeter gone and the
+fill over everything. Each branch of `hit_windows` asks the curtain itself:
+the window branch refuses every window while `Curtain::places_windows` is
+false, although `layout_tiles` then places none, so a stale stack cannot
+make one a target.
+
+### 12.4 Changed to match the screen, and tests
+
+Besides the fullscreen case: a popup is hit just above its parent rather than
+above every window (a window raised over another window's menu takes the press
+where it covers it), and within a band the surface drawn later wins an overlap.
+
+Unit tests: `stack_order` (the fullscreen case, the ordinary band order, a
+raised toast over a fullscreen window and under `overlay`, a nested raised
+popup kept in its chain), `Workspace::in_fullscreen_band`,
+`PopupTree::dismiss_for_hit` (a press on what covers a popup dismisses it),
+`Workspace::hit_info` (agrees with `windows_for_hit` window by window),
+an installed applet's popup never among the raised. T3: `fullscreen_over_panel`
+(the panel's strip is the panel's, then the window's while fullscreen, with a
+click there keeping the window fullscreen and focused), `toast_over_fullscreen`
+(a toast posted while fullscreen, through the harness's new `notify` step: drawn
+over the window, the pointer's on the card, the window's beside it; golden),
+`fullscreen_dialog` (the file chooser opened from a fullscreen window drawn and
+hit over it; golden).
+
+Not covered on device: the launcher over a raised toast (they do not overlap at
+1920x1080) and a click on a fullscreen window over a panel menu; both are
+`stack_order`'s and `dismiss_for_hit`'s unit tests.

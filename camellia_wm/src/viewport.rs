@@ -209,6 +209,10 @@ pub(crate) fn chrome_hit(target: &HoverTarget) -> Option<ChromeHit> {
     }
 }
 
+/// C21: the display corners' id in `motion.stack`. Not a window, a shell
+/// surface or a popup, so never a pointer target.
+const DISPLAY_CORNERS: &str = "wm:display_corners";
+
 impl CamelliaWm {
     pub(crate) fn viewport_rect_for_rect(
         &self,
@@ -223,47 +227,135 @@ impl CamelliaWm {
         self.viewport_rect_for_rect(p.rect, p.mode, self.effective_decorations_of(&p.id))
     }
 
-    /// C6: the hit list, with each window's decoration mode filled in. The
-    /// pure layout engine supplies geometry and mode; only the WM knows who
-    /// draws the titlebar.
     /// Whether this window is playing D2's closing fade: on screen, and owed
     /// nothing but its teardown.
     pub(crate) fn is_closing(&self, id: &TileId) -> bool {
         self.motion.transitions.get(id).is_some_and(|t| t.kind.defers_teardown())
     }
 
+    /// C6: the hit list, front first, with each window's decoration mode
+    /// filled in. The pure layout engine supplies geometry and mode; only the
+    /// WM knows who draws the titlebar.
+    ///
+    /// The order is the scene's own (`motion.stack`, which `restack` attached
+    /// to Flatland), read front to back, so what takes a press is what is
+    /// drawn there: a popup over its parent, `overlay` over everything else,
+    /// a raised toast over every window, a **fullscreen window (and its
+    /// dialog) over `top`** -- the panel and its menus -- and `top` over the
+    /// other windows. It was a list of its own before, popups then
+    /// `top`/`overlay` then windows, and a fullscreen browser's address bar
+    /// sent every press to the panel hidden under it.
+    ///
+    /// The targets are the popups whose view has resolved, the shell
+    /// surfaces that take the pointer and the workspace's windows that are not
+    /// closing. Since G4 the WM owns an infinite hit region, so a surface
+    /// missing from this list receives no pointer events at all -- not "its
+    /// own", none (E1 design ~7.1).
+    ///
+    /// D2: a closing window is un-interactive **immediately** -- only its
+    /// teardown waits for the fade. It stays in the model until
+    /// `remove_tile`, so without this filter it is still hit-testable while
+    /// it fades: a press would raise a window on its way out, and the
+    /// pointer router would open a fresh injection stream into a device
+    /// whose stream the close already ended (a Scenic `double-add`, which
+    /// is a protocol violation and closes that injector's channel).
     pub(crate) fn hit_windows(&self) -> Vec<HitWindow> {
-        // E1: shell surfaces first, so one wins an overlap with an app window.
-        // This is the hit-test twin of A7's band order and has to be stated
-        // here separately, because `windows_for_hit` sorts the *App* band and
-        // knows nothing about bands. Since G4 the WM owns an infinite hit
-        // region, so a surface missing from this list receives no pointer
-        // events at all -- not "its own", none (E1 design ~7.1).
-        // A8 phase 3: popups first of all -- a menu is above everything it can
-        // overlap, including the panel it may have come from. Topmost first
-        // within the list, so a submenu is consulted before its menu.
-        let mut out = self.popup_hit_windows();
-        // G5: only the bands above the windows go first; a `Bottom` surface
-        // is consulted after them, and the wallpaper not at all.
-        let shell = self.shell_hit_windows();
-        out.extend(shell.above);
-        // D2: a closing window is un-interactive **immediately** -- only its
-        // teardown waits for the fade. It stays in the model until
-        // `remove_tile`, so without this filter it is still hit-testable while
-        // it fades: a press would raise a window on its way out, and the
-        // pointer router would open a fresh injection stream into a device
-        // whose stream the close already ended (a Scenic `double-add`, which
-        // is a protocol violation and closes that injector's channel).
-        out.extend(
-            self.model.windows_for_hit().into_iter().filter(|(id, _, _)| !self.is_closing(id)).map(
-                |(id, rect, mode)| {
-                    let d = self.effective_decorations_of(&id);
-                    HitWindow::new(id, rect, mode, d)
-                },
-            ),
-        );
-        out.extend(shell.below);
+        let curtain = self.curtain();
+        let mut out = Vec::with_capacity(self.motion.stack.len());
+        for id in self.motion.stack.iter().rev() {
+            let hit = self
+                .popup_hit_window(id, curtain)
+                .or_else(|| self.shell_hit_window(id, curtain))
+                .or_else(|| {
+                    // U5: no window is a target behind the curtain. The
+                    // stack holds none then (`layout_tiles` places none),
+                    // but the hit list does not lean on that.
+                    if !curtain.places_windows() {
+                        return None;
+                    }
+                    let (rect, mode) = self.model.hit_info(id)?;
+                    if self.is_closing(id) {
+                        return None;
+                    }
+                    Some(HitWindow::new(id.clone(), rect, mode, self.effective_decorations_of(id)))
+                });
+            out.extend(hit);
+        }
         out
+    }
+
+    /// The scene's z-order: everything attached to the viewports parent,
+    /// bottom to top, from [`crate::layout::shell::stack_order`] over the
+    /// windows' order (`motion.window_stack`, from `layout_tiles`), the shell
+    /// bands, the popup chains and the raised toasts. Kept as ids in
+    /// `motion.stack`, which the pointer hit list reads, and attached to
+    /// Flatland when `apply` asks for a reorder or a popup is up.
+    ///
+    /// Called by `layout_tiles` and when a popup is embedded: a new popup is
+    /// attached on top of everything, and left there it would draw over a
+    /// fullscreen window or the launcher while the hit list, reading
+    /// `motion.stack`, sent the press to what it covers.
+    pub(crate) fn restack(&mut self, apply: bool) -> Result<(), Error> {
+        let windows: Vec<(TileId, bool)> = self
+            .motion
+            .window_stack
+            .iter()
+            .map(|id| (id.clone(), self.model.in_fullscreen_band(id)))
+            .collect();
+        let mut shell = self.shell_band_ids();
+        // C21: the display corners are the last `top` entry (the band sort
+        // is stable): over the panel and every window, under a fullscreen
+        // window, which covers them square, and under `overlay`.
+        if self.visuals.display_corners.is_some() {
+            shell.push((crate::layout::Layer::Top, TileId(DISPLAY_CORNERS.to_string())));
+        }
+        let stack = crate::layout::shell::stack_order(
+            &shell,
+            &windows,
+            &self.popups.tree.chain_pairs(),
+            &self.raised_popups(),
+        );
+        if apply || !self.popups.surfaces.is_empty() {
+            // Every child named here must be attached: a `RemoveChild` of a
+            // detached child closes the Flatland session (D5 SS9.1). Windows
+            // are asked; shell surfaces, popups and the corners are attached
+            // for as long as they exist.
+            let mut attach: Vec<ui_comp::TransformId> =
+                stack.iter().filter_map(|id| self.stacked_transform(id)).collect();
+            if self.curtain().covers_session() && self.backdrop.curtain_fill_attached {
+                let greeter = self.greeter_transform();
+                let at = crate::curtain::fill_slot(&attach, greeter.as_ref());
+                let on_top = at == attach.len();
+                if on_top {
+                    log::info!("U5: no greeter on screen; the curtain's fill is over everything");
+                }
+                attach.insert(at, self.backdrop.curtain_fill.transform_id.clone());
+                self.inspect.record_curtain(true, self.backdrop.curtain_fill_attached, on_top);
+            }
+            for transform_id in &attach {
+                let _ = self.flatland.remove_child(&self.viewports_transform_id, transform_id);
+            }
+            for transform_id in &attach {
+                self.flatland.add_child(&self.viewports_transform_id, transform_id)?;
+            }
+        }
+        self.motion.stack = stack;
+        Ok(())
+    }
+
+    /// The Flatland transform behind an id of `motion.stack`, if it is
+    /// attached.
+    fn stacked_transform(&self, id: &TileId) -> Option<ui_comp::TransformId> {
+        if let Some(popup) = self.popups.surfaces.get(id) {
+            return Some(popup.transform_id);
+        }
+        if let Some(frame) = self.visuals.frames.get(id) {
+            return frame.is_attached().then_some(frame.transform_id);
+        }
+        if id.0 == DISPLAY_CORNERS {
+            return self.visuals.display_corners.as_ref().map(|c| c.transform_id);
+        }
+        self.shell_transform_id(id)
     }
 
     /// The chrome regions of a floating window that must reach the WM as
@@ -475,98 +567,56 @@ impl CamelliaWm {
             || placements
                 .iter()
                 .any(|p| p.mode == WindowMode::Floating || p.layer != crate::layout::Layer::App);
-        if needs_reorder {
-            // D2: a minimizing window has left `placements`, but it is still on
-            // screen for its animation -- so it must be re-attached with
-            // everyone else, at the slot it last held. Without this it is the
-            // only child not removed and re-added, which silently drops it to
-            // the **bottom** of the z-order the instant minimize is pressed:
-            // the window appears to dive behind its neighbours and only then
-            // start shrinking.
-            let mut order: Vec<TileId> = placements.iter().map(|p| p.id.clone()).collect();
-            // D2c: while a tiling-toggle animation runs, the scene keeps the
-            // order the user was looking at. Both directions of the toggle
-            // re-derive the whole stacking order, and applying that on the
-            // animation's first frame made occluded windows jump forward before
-            // they had moved anywhere. A no-op when nothing is pinned.
-            crate::layout::stacking::apply_z_pin(&mut order, &self.motion.z_pin);
-            let mut deferred: Vec<(usize, TileId)> = self
-                .motion
-                .transitions
-                .iter()
-                .filter(|(_, t)| t.kind.defers_park())
-                // **Only windows the layout is not already listing.** D5 made
-                // this reachable: switching away and straight back gives a
-                // window a live `WorkspaceLeave` *and* a place in `placements`,
-                // and splicing it in anyway would put its id in `order` twice
-                // -- so the second `remove_child` names a child that is no
-                // longer attached, which Flatland treats as a protocol error
-                // and answers by closing the session. `order` must contain each
-                // window at most once.
-                .filter(|(id, _)| !placements.iter().any(|p| &p.id == *id))
-                .filter_map(|(id, _)| self.motion.laid_out_z.get(id).map(|z| (*z, id.clone())))
-                .collect();
-            // Ascending, so each insert lands before the next one's slot is
-            // shifted by it.
-            deferred.sort_by_key(|(z, _)| *z);
-            for (z, id) in deferred {
-                let at = z.min(order.len());
-                order.insert(at, id);
-            }
-            // D2e: applied **after** the park splice, so a park-deferred
-            // window's slot is already accounted for. A *relative* raise, not a
-            // move to the end: appending would put an App window above a
-            // floating one, and above a Top/Overlay shell surface once Epic E
-            // lands, which is exactly what A7's bands exist to prevent.
-            if let Some((raised, over)) = &swap_raise {
-                crate::layout::stacking::raise_over(&mut order, raised, over);
-            }
-            // E1: the shell bands interleave with the App band. Every window is
-            // in the App band (nothing calls `set_layer` on one), so
-            // `attach_order` **is** A7's global band order -- realized without
-            // giving a shell surface a `Placement`, a workspace entry or a
-            // synthetic window.
-            //
-            // The one window that is not simply "in the App band" is a
-            // **fullscreen** one, which layer-shell puts above `top` and below
-            // `overlay`. Its geometry was never the issue -- `display_rect()`
-            // has always ignored struts -- but before E1 there was nothing on
-            // screen that could be in front of it, so being the right *size*
-            // and being on *top* had never had to be separate questions.
-            let shell_bands = self.shell_band_transforms();
-            let windows: Vec<(ui_comp::TransformId, bool)> = order
-                .iter()
-                .filter_map(|id| {
-                    let frame = self.visuals.frames.get(id)?;
-                    let fullscreen =
-                        matches!(self.model.state_of(id), crate::layout::WindowState::Fullscreen);
-                    Some((frame.transform_id, fullscreen))
-                })
-                .collect();
-            let attach = crate::layout::shell::attach_order(&shell_bands, &windows);
-            // A8 phase 3: splice each surface's popup chain in immediately
-            // above it. The **same** pure function the hit list uses, so
-            // "immediately above its parent, whatever band that is" is stated
-            // once and z-order and hit-order cannot drift apart.
-            let mut attach =
-                crate::layout::popup::interleave(&attach, &self.popup_transform_chains());
-            if curtain {
-                let greeter = self.greeter_transform();
-                let at = crate::curtain::fill_slot(&attach, greeter.as_ref());
-                let on_top = at == attach.len();
-                if on_top {
-                    log::info!("U5: no greeter on screen; the curtain's fill is over everything");
-                }
-                attach.insert(at, self.backdrop.curtain_fill.transform_id.clone());
-                self.inspect.record_curtain(true, self.backdrop.curtain_fill_attached, on_top);
-            }
-            for transform_id in &attach {
-                let _ = self.flatland.remove_child(&self.viewports_transform_id, transform_id);
-            }
-            for transform_id in &attach {
-                self.flatland.add_child(&self.viewports_transform_id, transform_id)?;
-            }
+        // The windows' bottom-to-top order on screen. Derived on every pass,
+        // reorder or not, because the pointer hit list reads it (`restack`).
+        //
+        // D2: a minimizing window has left `placements`, but it is still on
+        // screen for its animation -- so it must be re-attached with
+        // everyone else, at the slot it last held. Without this it is the
+        // only child not removed and re-added, which silently drops it to
+        // the **bottom** of the z-order the instant minimize is pressed:
+        // the window appears to dive behind its neighbours and only then
+        // start shrinking.
+        let mut order: Vec<TileId> = placements.iter().map(|p| p.id.clone()).collect();
+        // D2c: while a tiling-toggle animation runs, the scene keeps the
+        // order the user was looking at. Both directions of the toggle
+        // re-derive the whole stacking order, and applying that on the
+        // animation's first frame made occluded windows jump forward before
+        // they had moved anywhere. A no-op when nothing is pinned.
+        crate::layout::stacking::apply_z_pin(&mut order, &self.motion.z_pin);
+        let mut deferred: Vec<(usize, TileId)> = self
+            .motion
+            .transitions
+            .iter()
+            .filter(|(_, t)| t.kind.defers_park())
+            // **Only windows the layout is not already listing.** D5 made
+            // this reachable: switching away and straight back gives a
+            // window a live `WorkspaceLeave` *and* a place in `placements`,
+            // and splicing it in anyway would put its id in `order` twice
+            // -- so the second `remove_child` names a child that is no
+            // longer attached, which Flatland treats as a protocol error
+            // and answers by closing the session. `order` must contain each
+            // window at most once.
+            .filter(|(id, _)| !placements.iter().any(|p| &p.id == *id))
+            .filter_map(|(id, _)| self.motion.laid_out_z.get(id).map(|z| (*z, id.clone())))
+            .collect();
+        // Ascending, so each insert lands before the next one's slot is
+        // shifted by it.
+        deferred.sort_by_key(|(z, _)| *z);
+        for (z, id) in deferred {
+            let at = z.min(order.len());
+            order.insert(at, id);
         }
+        // D2e: applied **after** the park splice, so a park-deferred
+        // window's slot is already accounted for. A *relative* raise, not a
+        // move to the end: appending would put an App window above a
+        // floating one, and above a Top/Overlay shell surface once Epic E
+        // lands, which is exactly what A7's bands exist to prevent.
+        if let Some((raised, over)) = &swap_raise {
+            crate::layout::stacking::raise_over(&mut order, raised, over);
+        }
+        self.motion.window_stack = order;
+        self.restack(needs_reorder)?;
 
         // A1's interactive-resize proxy: while a resize grab is live the client
         // keeps its start-size buffer and the window manager stretches it, so a

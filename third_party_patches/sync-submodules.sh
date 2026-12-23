@@ -36,13 +36,14 @@ FUCHSIA_DIR="$(cd "$CAMELLIA_DIR/../.." && pwd)"
 # by GN from //src/camellia, so its blessed copy *is* the live copy and there
 # is nothing to deploy (s3_file_chooser.md section 5.1). The compio forks
 # (S3.1), cosmic-text and cosmic-syntax-theme (S3.6), recently-used-xbel (S6b)
-# and cryoglyph (W0b) are blessed-copy-only and deployed like raw-window-handle.
+# cryoglyph (W0b) and polling (DEBT19) are blessed-copy-only and deployed like
+# raw-window-handle.
 # recently-used-xbel was missing from this list until 2026-11-26, so a sync
 # after a jiri reset would have left the stock crate in place.
 ALL_FORKS=(raw-window-handle softbuffer softbuffer_cosmic winit_cosmic
            libcosmic window_clipboard_cosmic atomicwrites_cosmic
            compio-driver-0.11.4 compio-runtime-0.11.0 cosmic-text-0.19.0
-           cosmic-syntax-theme cryoglyph recently-used-xbel-1.2.0)
+           cosmic-syntax-theme cryoglyph recently-used-xbel-1.2.0 polling-3.11.0)
 PATCHED=("winit_cosmic:winit-fuchsia"
          "softbuffer_cosmic:softbuffer-cosmic-fuchsia"
          "window_clipboard_cosmic:window-clipboard-fuchsia"
@@ -113,8 +114,8 @@ if [[ $drift -ne 0 ]]; then
     exit 1
 fi
 echo "  (raw-window-handle, softbuffer, atomicwrites_cosmic, the compio forks, cosmic-text,"
-echo "   cosmic-syntax-theme, cryoglyph and recently-used-xbel carry no patch -- blessed copy"
-echo "   only; nothing to verify)"
+echo "   cosmic-syntax-theme, cryoglyph, recently-used-xbel and polling carry no patch --"
+echo "   blessed copy only; nothing to verify)"
 
 if [[ $VERIFY_ONLY -eq 1 ]]; then
     echo "=== --verify-only: stopping before deploy ==="

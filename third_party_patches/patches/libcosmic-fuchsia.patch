@@ -1,6 +1,6 @@
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/Cargo.toml src/camellia/third_party_patches/forks/libcosmic/Cargo.toml
---- src/camellia/third_party_patches/submodules/libcosmic/Cargo.toml	2026-09-20 13:15:44.031005017 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/Cargo.toml	2026-09-20 13:15:19.463692997 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/Cargo.toml	2026-11-30 22:19:35.010124807 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/Cargo.toml	2026-11-30 22:19:17.903383491 +0200
 @@ -92,13 +92,12 @@
      "iced/wayland",
      "iced_winit/wayland",
@@ -58,8 +58,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  [dependencies.cosmic-panel-config]
  git = "https://github.com/pop-os/cosmic-panel"
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/cosmic-config/Cargo.toml src/camellia/third_party_patches/forks/libcosmic/cosmic-config/Cargo.toml
---- src/camellia/third_party_patches/submodules/libcosmic/cosmic-config/Cargo.toml	2026-08-20 20:10:18.747723335 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/cosmic-config/Cargo.toml	2026-09-20 13:15:19.463757117 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/cosmic-config/Cargo.toml	2026-11-30 22:19:35.010668922 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/cosmic-config/Cargo.toml	2026-11-30 22:19:17.903558049 +0200
 @@ -5,7 +5,7 @@
  
  [features]
@@ -70,8 +70,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  subscription = ["iced_futures"]
  
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/cosmic-theme/Cargo.toml src/camellia/third_party_patches/forks/libcosmic/cosmic-theme/Cargo.toml
---- src/camellia/third_party_patches/submodules/libcosmic/cosmic-theme/Cargo.toml	2026-08-20 20:10:18.747923067 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/cosmic-theme/Cargo.toml	2026-09-20 13:15:19.463858917 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/cosmic-theme/Cargo.toml	2026-11-30 22:19:35.010900310 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/cosmic-theme/Cargo.toml	2026-11-30 22:19:17.913954596 +0200
 @@ -32,9 +32,5 @@
  dirs.workspace = true
  thiserror.workspace = true
@@ -85,8 +85,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +# [dev-dependencies]
 +# insta = "1.47.2"
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/accessibility/Cargo.toml src/camellia/third_party_patches/forks/libcosmic/iced/accessibility/Cargo.toml
---- src/camellia/third_party_patches/submodules/libcosmic/iced/accessibility/Cargo.toml	2026-11-02 21:01:00.122550560 +0000
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/accessibility/Cargo.toml	2026-11-02 21:02:20.774390658 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/accessibility/Cargo.toml	2026-11-30 22:19:37.991890844 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/accessibility/Cargo.toml	2026-11-30 22:19:17.918278889 +0200
 @@ -10,10 +10,8 @@
  tokio = ["accesskit_winit?/tokio"]
  
@@ -101,15 +101,15 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  ] }
  # accesskit = { path = "../../../accesskit/common" }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/.cargo/config.toml src/camellia/third_party_patches/forks/libcosmic/iced/.cargo/config.toml
---- src/camellia/third_party_patches/submodules/libcosmic/iced/.cargo/config.toml	2026-08-20 20:10:22.517233562 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/.cargo/config.toml	1970-01-01 01:00:00.000000000 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/.cargo/config.toml	2026-11-30 22:19:37.989890851 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/.cargo/config.toml	1970-01-01 02:00:00.000000000 +0200
 @@ -1,3 +0,0 @@
 -[alias]
 -lint = "clippy --workspace --benches --all-features --no-deps -- -D warnings"
 -lint-fix = "clippy --fix --allow-dirty --workspace --benches --all-features --no-deps -- -D warnings"
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/Cargo.toml src/camellia/third_party_patches/forks/libcosmic/iced/Cargo.toml
---- src/camellia/third_party_patches/submodules/libcosmic/iced/Cargo.toml	2026-11-02 21:01:00.122550560 +0000
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/Cargo.toml	2026-11-22 22:23:13.138366462 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/Cargo.toml	2026-11-30 22:19:37.991890844 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/Cargo.toml	2026-11-30 22:19:17.918278889 +0200
 @@ -45,27 +45,27 @@
  
  # Enables debug metrics in native platforms (press F12)
@@ -377,8 +377,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +cc = { path = "../../../empty/cc" }
 +rustversion = { path = "../../../empty/rustversion" }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/core/Cargo.toml src/camellia/third_party_patches/forks/libcosmic/iced/core/Cargo.toml
---- src/camellia/third_party_patches/submodules/libcosmic/iced/core/Cargo.toml	2026-08-20 20:10:22.521456044 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/core/Cargo.toml	2026-09-20 13:15:19.468128755 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/core/Cargo.toml	2026-11-30 22:19:37.992926331 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/core/Cargo.toml	2026-11-30 22:19:17.919002240 +0200
 @@ -19,7 +19,7 @@
  basic-shaping = []
  advanced-shaping = []
@@ -402,8 +402,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  [build-dependencies]
  build_helpers = { path = "../build_helpers" }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/debug/Cargo.toml src/camellia/third_party_patches/forks/libcosmic/iced/debug/Cargo.toml
---- src/camellia/third_party_patches/submodules/libcosmic/iced/debug/Cargo.toml	2026-08-20 20:10:22.528565615 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/debug/Cargo.toml	2026-09-20 13:15:19.468153410 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/debug/Cargo.toml	2026-11-30 22:19:37.996938888 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/debug/Cargo.toml	2026-11-30 22:19:17.921382619 +0200
 @@ -11,17 +11,13 @@
  keywords.workspace = true
  
@@ -427,8 +427,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +# cargo-hot.workspace = true
 +# cargo-hot.optional = true
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/futures/Cargo.toml src/camellia/third_party_patches/forks/libcosmic/iced/futures/Cargo.toml
---- src/camellia/third_party_patches/submodules/libcosmic/iced/futures/Cargo.toml	2026-08-20 20:10:22.565947231 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/futures/Cargo.toml	2026-09-20 13:15:19.468192566 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/futures/Cargo.toml	2026-11-30 22:19:38.017086658 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/futures/Cargo.toml	2026-11-30 22:19:17.938650949 +0200
 @@ -20,6 +20,18 @@
  [features]
  thread-pool = ["futures/thread-pool"]
@@ -470,20 +470,25 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    "time",
 +], optional = true }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/futures/src/backend/native/tokio.rs src/camellia/third_party_patches/forks/libcosmic/iced/futures/src/backend/native/tokio.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/futures/src/backend/native/tokio.rs	2026-08-20 20:10:22.566356197 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/futures/src/backend/native/tokio.rs	2026-09-20 13:15:19.468235479 +0100
-@@ -5,7 +5,31 @@
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/futures/src/backend/native/tokio.rs	2026-11-30 22:19:38.017258787 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/futures/src/backend/native/tokio.rs	2026-12-21 10:19:18.570428630 +0200
+@@ -5,7 +5,36 @@
  
  impl crate::Executor for Executor {
      fn new() -> Result<Self, futures::io::Error> {
 -        tokio::runtime::Runtime::new()
-+        // Camellia: `Runtime::new()` is `new_multi_thread().enable_all()`, and
-+        // `enable_all` constructs the epoll-backed IO driver whenever tokio's
-+        // `net` feature is compiled in (builder.rs:377-382). Fuchsia has no
-+        // epoll, so that fails at start-up with "the futures executor could not
-+        // be created" -- measured on FEMU 2026-09-05. Feature-gating cannot
-+        // avoid it: tokio is one GN target and other in-tree consumers need
-+        // `net`, so the features unify.
++        // Camellia: `Runtime::new()` is `new_multi_thread().enable_all()`,
++        // which also starts the I/O driver (mio, over fdio's `poll(2)` on
++        // Fuchsia) whenever tokio's `net` feature is compiled in -- and it
++        // always is: tokio is one GN target and other in-tree consumers need
++        // `net`, so the features unify. The I/O driver is left off on purpose
++        // (DEBT22, src/camellia/documentation/debt22_tokio_io_driver.md):
++        // Camellia apps reach the network and files through FIDL on
++        // `fuchsia_async`, and mio on Fuchsia makes blocking sockets from its
++        // own constructors and loses a half-closed stream's reads. (It used
++        // to fail at start-up, "the futures executor could not be created",
++        // measured 2026-09-05; that was libc's wrong `EFD_CLOEXEC`, fixed by
++        // DEBT22's libc-efd-cloexec.patch, not a missing epoll.)
 +        //
 +        // Only the *time* driver is wanted here: it is what backs
 +        // `iced::time::every`, which is the whole reason this backend is
@@ -506,8 +511,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  
      #[allow(clippy::let_underscore_future)]
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/graphics/src/text.rs src/camellia/third_party_patches/forks/libcosmic/iced/graphics/src/text.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/graphics/src/text.rs	2026-08-20 20:10:22.571234286 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/graphics/src/text.rs	2026-10-24 09:59:42.166133707 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/graphics/src/text.rs	2026-11-30 22:19:38.019899651 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/graphics/src/text.rs	2026-11-30 22:19:17.941454433 +0200
 @@ -123,7 +123,10 @@
  /// feature is enabled.
  ///
@@ -597,8 +602,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  
  fn to_family(family: font::Family) -> cosmic_text::Family<'static> {
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/renderer/Cargo.toml src/camellia/third_party_patches/forks/libcosmic/iced/renderer/Cargo.toml
---- src/camellia/third_party_patches/submodules/libcosmic/iced/renderer/Cargo.toml	2026-08-20 20:10:22.572945624 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/renderer/Cargo.toml	2026-11-22 22:42:31.616231830 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/renderer/Cargo.toml	2026-11-30 22:19:38.020775243 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/renderer/Cargo.toml	2026-11-30 22:19:17.942141385 +0200
 @@ -14,22 +14,21 @@
  workspace = true
  
@@ -640,8 +645,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  log.workspace = true
  thiserror.workspace = true
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/runtime/Cargo.toml src/camellia/third_party_patches/forks/libcosmic/iced/runtime/Cargo.toml
---- src/camellia/third_party_patches/submodules/libcosmic/iced/runtime/Cargo.toml	2026-08-20 20:10:22.573306273 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/runtime/Cargo.toml	2026-09-20 13:15:19.468302476 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/runtime/Cargo.toml	2026-11-30 22:19:38.020976042 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/runtime/Cargo.toml	2026-11-30 22:19:17.942263997 +0200
 @@ -17,7 +17,7 @@
  debug = []
  selector = ["dep:iced_selector"]
@@ -665,8 +670,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  [build-dependencies]
  build_helpers = { path = "../build_helpers" }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/runtime/src/window.rs src/camellia/third_party_patches/forks/libcosmic/iced/runtime/src/window.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/runtime/src/window.rs	2026-08-20 20:10:22.575193900 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/runtime/src/window.rs	2026-09-20 13:15:19.468351720 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/runtime/src/window.rs	2026-11-30 22:19:38.021762345 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/runtime/src/window.rs	2026-11-30 22:19:17.942733464 +0200
 @@ -90,6 +90,9 @@
      /// - **Web:** Unsupported.
      ToggleDecorations(Id),
@@ -692,8 +697,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  pub fn toggle_decorations<T>(id: Id) -> Task<T> {
      task::effect(crate::Action::Window(Action::ToggleDecorations(id)))
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/src/application/timed.rs src/camellia/third_party_patches/forks/libcosmic/iced/src/application/timed.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/src/application/timed.rs	2026-08-20 20:10:22.575733206 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/src/application/timed.rs	2026-09-20 13:15:19.468470188 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/src/application/timed.rs	2026-11-30 22:19:38.022053110 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/src/application/timed.rs	2026-11-30 22:19:17.942954504 +0200
 @@ -6,7 +6,7 @@
  use crate::window;
  use crate::{Element, Settings, Subscription, task::Task};
@@ -704,8 +709,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  
  /// Creates an [`Application`] with an `update` function that also
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/src/application.rs src/camellia/third_party_patches/forks/libcosmic/iced/src/application.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/src/application.rs	2026-08-20 20:10:22.575733206 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/src/application.rs	2026-09-20 13:15:19.468418116 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/src/application.rs	2026-11-30 22:19:38.022053110 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/src/application.rs	2026-11-30 22:19:17.942941967 +0200
 @@ -43,7 +43,7 @@
      task::Task,
  };
@@ -716,8 +721,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  use std::borrow::Cow;
  
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/src/daemon.rs src/camellia/third_party_patches/forks/libcosmic/iced/src/daemon.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/src/daemon.rs	2026-08-20 20:10:22.575733206 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/src/daemon.rs	2026-09-20 13:15:19.468505460 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/src/daemon.rs	2026-11-30 22:19:38.022053110 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/src/daemon.rs	2026-11-30 22:19:17.942954504 +0200
 @@ -11,7 +11,7 @@
      task::Task,
  };
@@ -728,8 +733,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  #[cfg(not(feature = "winit"))]
  use crate::runtime::{Appearance, DefaultStyle};
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/src/lib.rs src/camellia/third_party_patches/forks/libcosmic/iced/src/lib.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/src/lib.rs	2026-08-20 20:10:22.575733206 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/src/lib.rs	2026-09-20 13:15:19.468554615 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/src/lib.rs	2026-11-30 22:19:38.022053110 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/src/lib.rs	2026-11-30 22:19:17.942954504 +0200
 @@ -570,7 +570,24 @@
  
  pub mod debug {
@@ -757,8 +762,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  
  pub mod task {
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/tiny_skia/src/window/compositor.rs src/camellia/third_party_patches/forks/libcosmic/iced/tiny_skia/src/window/compositor.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/tiny_skia/src/window/compositor.rs	2026-08-20 20:10:22.582234433 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/tiny_skia/src/window/compositor.rs	2026-11-06 07:43:41.349859929 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/tiny_skia/src/window/compositor.rs	2026-11-30 22:19:38.023890743 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/tiny_skia/src/window/compositor.rs	2026-11-30 22:19:17.943954501 +0200
 @@ -186,6 +186,15 @@
          })
          .unwrap_or_else(|| vec![Rectangle::with_size(viewport.logical_size())]);
@@ -895,8 +900,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  
  pub fn screenshot(
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/wgpu/Cargo.toml src/camellia/third_party_patches/forks/libcosmic/iced/wgpu/Cargo.toml
---- src/camellia/third_party_patches/submodules/libcosmic/iced/wgpu/Cargo.toml	2026-08-20 20:10:22.582234433 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/wgpu/Cargo.toml	2026-11-22 22:23:19.463200451 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/wgpu/Cargo.toml	2026-11-30 22:19:38.023890743 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/wgpu/Cargo.toml	2026-11-30 22:19:17.943954501 +0200
 @@ -18,14 +18,16 @@
  all-features = true
  
@@ -945,8 +950,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  [build-dependencies]
  build_helpers = { path = "../build_helpers" }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/wgpu/src/shader/image.wgsl src/camellia/third_party_patches/forks/libcosmic/iced/wgpu/src/shader/image.wgsl
---- src/camellia/third_party_patches/submodules/libcosmic/iced/wgpu/src/shader/image.wgsl	2026-08-20 20:10:22.585209229 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/wgpu/src/shader/image.wgsl	2026-11-23 19:44:49.927793673 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/wgpu/src/shader/image.wgsl	2026-11-30 22:19:38.025423170 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/wgpu/src/shader/image.wgsl	2026-11-30 22:19:17.945030370 +0200
 @@ -87,7 +87,11 @@
  
      // Snap position to the pixel grid
@@ -961,8 +966,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
              round(out.clip_bounds.xy),
              round(out.clip_bounds.xy + out.clip_bounds.zw) - out.clip_bounds.xy,
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/wgpu/src/window/fuchsia.rs src/camellia/third_party_patches/forks/libcosmic/iced/wgpu/src/window/fuchsia.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/wgpu/src/window/fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/wgpu/src/window/fuchsia.rs	2026-11-23 20:31:24.345775520 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/wgpu/src/window/fuchsia.rs	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/wgpu/src/window/fuchsia.rs	2026-11-30 22:19:17.945532701 +0200
 @@ -0,0 +1,276 @@
 +// Copyright 2026 The Camellia Contributors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
@@ -1241,8 +1246,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    }
 +}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/wgpu/src/window.rs src/camellia/third_party_patches/forks/libcosmic/iced/wgpu/src/window.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/wgpu/src/window.rs	2026-08-20 20:10:22.585677779 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/wgpu/src/window.rs	2026-11-23 09:14:38.794832855 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/wgpu/src/window.rs	2026-11-30 22:19:38.025643483 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/wgpu/src/window.rs	2026-11-30 22:19:17.945241194 +0200
 @@ -1,19 +1,32 @@
  //! Display rendering results on windows.
 +// Camellia W0b: the X11/DRM device-id helpers are Linux desktop code, used
@@ -1281,8 +1286,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      let path = PathBuf::from(format!(
          "/sys/dev/char/{}:{}/device",
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/widget/Cargo.toml src/camellia/third_party_patches/forks/libcosmic/iced/widget/Cargo.toml
---- src/camellia/third_party_patches/submodules/libcosmic/iced/widget/Cargo.toml	2026-08-20 20:10:22.586461417 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/widget/Cargo.toml	2026-09-20 13:15:19.468679319 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/widget/Cargo.toml	2026-11-30 22:19:38.026030776 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/widget/Cargo.toml	2026-11-30 22:19:17.945532701 +0200
 @@ -22,14 +22,14 @@
  image = ["iced_renderer/image"]
  svg = ["iced_renderer/svg"]
@@ -1330,8 +1335,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  [build-dependencies]
  build_helpers = { path = "../build_helpers" }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/widget/src/container.rs src/camellia/third_party_patches/forks/libcosmic/iced/widget/src/container.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/widget/src/container.rs	2026-08-20 20:10:22.587234500 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/widget/src/container.rs	2026-09-20 13:15:19.468722627 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/widget/src/container.rs	2026-11-30 22:19:38.026890733 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/widget/src/container.rs	2026-11-30 22:19:17.945954494 +0200
 @@ -600,8 +600,17 @@
              &mut self,
              operate: &mut dyn FnMut(&mut dyn Operation<Option<Rectangle>>),
@@ -1352,8 +1357,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
          }
  
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/widget/src/mouse_area.rs src/camellia/third_party_patches/forks/libcosmic/iced/widget/src/mouse_area.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/widget/src/mouse_area.rs
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/widget/src/mouse_area.rs
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/widget/src/mouse_area.rs	2026-11-30 22:19:38.027890730 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/widget/src/mouse_area.rs	2026-11-30 22:19:17.946568698 +0200
 @@ -543,12 +543,9 @@
                  shell.publish(message.clone());
              }
@@ -1371,8 +1376,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      };
  
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/winit/Cargo.toml src/camellia/third_party_patches/forks/libcosmic/iced/winit/Cargo.toml
---- src/camellia/third_party_patches/submodules/libcosmic/iced/winit/Cargo.toml	2026-08-20 20:10:22.596612740 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/winit/Cargo.toml	2026-09-20 13:15:19.468787132 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/winit/Cargo.toml	2026-11-30 22:19:38.032625445 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/winit/Cargo.toml	2026-11-30 22:19:17.948726743 +0200
 @@ -14,28 +14,16 @@
  workspace = true
  
@@ -1469,8 +1474,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  [build-dependencies]
  build_helpers = { path = "../build_helpers" }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/winit/src/application/drag_resize.rs src/camellia/third_party_patches/forks/libcosmic/iced/winit/src/application/drag_resize.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/winit/src/application/drag_resize.rs	2026-11-02 21:01:00.123550571 +0000
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/winit/src/application/drag_resize.rs	2026-11-02 21:02:02.641233234 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/winit/src/application/drag_resize.rs	2026-11-30 22:19:38.032863743 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/winit/src/application/drag_resize.rs	2026-11-30 22:19:17.949080752 +0200
 @@ -41,7 +41,10 @@
          ) -> bool,
      >,
@@ -1484,8 +1489,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
          let mut cursor_prev_resize_direction = None;
  
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/winit/src/clipboard.rs src/camellia/third_party_patches/forks/libcosmic/iced/winit/src/clipboard.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/winit/src/clipboard.rs	2026-08-20 20:10:22.597259115 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/winit/src/clipboard.rs	2026-11-07 17:22:56.105543033 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/winit/src/clipboard.rs	2026-11-30 22:19:38.032898317 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/winit/src/clipboard.rs	2026-11-30 22:19:17.949113626 +0200
 @@ -92,7 +92,8 @@
                  })
                  .unwrap_or(State::Unavailable);
@@ -1497,8 +1502,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
              clipboard.init_dnd(Box::new(sender));
          }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/winit/src/lib.rs src/camellia/third_party_patches/forks/libcosmic/iced/winit/src/lib.rs
---- src/camellia/third_party_patches/submodules/libcosmic/iced/winit/src/lib.rs	2026-11-02 21:01:00.124245448 +0000
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/winit/src/lib.rs	2026-11-02 21:02:02.641233234 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/winit/src/lib.rs	2026-11-30 22:19:38.032898317 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/winit/src/lib.rs	2026-11-30 22:19:17.949113626 +0200
 @@ -23,7 +23,30 @@
  mod drag_resize;
  
@@ -1614,8 +1619,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
                  if let Some(window) = window_manager.get_mut(id) {
                      window.raw.set_decorations(!window.raw.is_decorated());
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/action.rs src/camellia/third_party_patches/forks/libcosmic/src/action.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/action.rs	2026-09-20 13:15:44.033007326 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/action.rs	2026-10-31 16:42:41.435405303 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/action.rs	2026-11-30 22:19:35.027900256 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/action.rs	2026-11-30 22:19:17.955954463 +0200
 @@ -3,7 +3,7 @@
  
  #[cfg(feature = "winit")]
@@ -1653,8 +1658,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
              Action::Surface(action) => Action::Surface(action.flatten()),
              Action::None => Action::None,
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/app/action.rs src/camellia/third_party_patches/forks/libcosmic/src/app/action.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/app/action.rs	2026-09-20 13:15:44.033007326 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/app/action.rs	2026-09-20 13:15:19.463917038 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/src/app/action.rs	2026-11-30 22:19:35.028214007 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/app/action.rs	2026-11-30 22:19:17.956484056 +0200
 @@ -52,6 +52,11 @@
      SystemThemeChange(Vec<&'static str>, Theme),
      /// Notification of system theme mode changes.
@@ -1685,8 +1690,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      WindowResize(iced::window::Id, f32, f32),
      /// Tracks updates to window state.
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/app/cosmic.rs src/camellia/third_party_patches/forks/libcosmic/src/app/cosmic.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/app/cosmic.rs	2026-09-20 13:15:44.033419646 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/app/cosmic.rs	2026-11-08 17:39:33.613662512 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/app/cosmic.rs	2026-11-30 22:19:35.028327911 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/app/cosmic.rs	2026-11-30 22:19:17.956543523 +0200
 @@ -502,7 +502,7 @@
              crate::Action::Cosmic(message) => self.cosmic_update(message),
              crate::Action::Surface(action) => self.surface_update(action),
@@ -2034,8 +2039,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
                  {
                      use iced_winit::platform_specific::commands::corner_radius::corner_radius;
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/app/mod.rs src/camellia/third_party_patches/forks/libcosmic/src/app/mod.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/app/mod.rs	2026-09-20 13:15:44.033419646 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/app/mod.rs	2026-10-31 16:42:41.435567823 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/app/mod.rs	2026-11-30 22:19:35.028900252 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/app/mod.rs	2026-11-30 22:19:17.956543523 +0200
 @@ -24,6 +24,7 @@
  use apply::Apply;
  use iced::{Color, Length, Subscription, theme, window};
@@ -2105,8 +2110,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +#[cfg(target_os = "fuchsia")]
 +fn preload_fonts() {}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/core.rs src/camellia/third_party_patches/forks/libcosmic/src/core.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/core.rs	2026-08-20 20:10:18.769670072 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/core.rs	2026-11-06 12:00:01.242951761 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/core.rs	2026-11-30 22:19:35.029507088 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/core.rs	2026-11-30 22:19:17.956970999 +0200
 @@ -85,6 +85,18 @@
      /// Last known system theme
      pub(super) system_theme: Theme,
@@ -2209,8 +2214,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      pub fn drag<M: Send + 'static>(&self, id: Option<window::Id>) -> crate::app::Task<M> {
          let Some(id) = id.or(self.main_window) else {
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/dbus_activation_fuchsia.rs src/camellia/third_party_patches/forks/libcosmic/src/dbus_activation_fuchsia.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/dbus_activation_fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/dbus_activation_fuchsia.rs	2026-10-31 16:42:41.419318014 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/dbus_activation_fuchsia.rs	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/dbus_activation_fuchsia.rs	2026-11-30 22:19:17.956970999 +0200
 @@ -0,0 +1,81 @@
 +// Camellia S2 (B35's activation half): `dbus_activation` on Fuchsia, without
 +// D-Bus.
@@ -2294,8 +2299,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    )
 +}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/dialog/file_chooser/fuchsia.rs src/camellia/third_party_patches/forks/libcosmic/src/dialog/file_chooser/fuchsia.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/dialog/file_chooser/fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/dialog/file_chooser/fuchsia.rs	2026-11-06 09:58:19.969847824 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/dialog/file_chooser/fuchsia.rs	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/dialog/file_chooser/fuchsia.rs	2026-11-30 22:19:17.957345937 +0200
 @@ -0,0 +1,165 @@
 +// Camellia S3.5 (B35): the file chooser back end on Fuchsia.
 +//
@@ -2463,8 +2468,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +}
 +
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/dialog/file_chooser/mod.rs src/camellia/third_party_patches/forks/libcosmic/src/dialog/file_chooser/mod.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/dialog/file_chooser/mod.rs	2026-08-20 20:10:18.770366370 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/dialog/file_chooser/mod.rs	2026-11-06 09:57:48.796992248 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/dialog/file_chooser/mod.rs	2026-11-30 22:19:35.030271818 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/dialog/file_chooser/mod.rs	2026-11-30 22:19:17.957381430 +0200
 @@ -93,6 +93,13 @@
  #[cfg(xdg_portal)]
  pub use ashpd::desktop::file_chooser::{Choice, FileFilter};
@@ -2480,8 +2485,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  
  /// A file filter, to limit the available file choices to certain extensions.
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/dialog/file_chooser/open.rs src/camellia/third_party_patches/forks/libcosmic/src/dialog/file_chooser/open.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/dialog/file_chooser/open.rs	2026-08-20 20:10:18.770437695 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/dialog/file_chooser/open.rs	2026-11-06 09:58:14.548270740 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/dialog/file_chooser/open.rs	2026-11-30 22:19:35.030320136 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/dialog/file_chooser/open.rs	2026-11-30 22:19:17.957381430 +0200
 @@ -12,6 +12,9 @@
  #[cfg(feature = "rfd")]
  pub use rust_fd::{FileResponse, MultiFileResponse, file, files, folder, folders};
@@ -2653,8 +2658,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  
      impl FileResponse {
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/dialog/file_chooser/save.rs src/camellia/third_party_patches/forks/libcosmic/src/dialog/file_chooser/save.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/dialog/file_chooser/save.rs	2026-08-20 20:10:18.770437695 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/dialog/file_chooser/save.rs	2026-11-06 09:58:14.548550113 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/dialog/file_chooser/save.rs	2026-11-30 22:19:35.030320136 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/dialog/file_chooser/save.rs	2026-11-30 22:19:17.957381430 +0200
 @@ -12,6 +12,9 @@
  #[cfg(feature = "rfd")]
  pub use rust_fd::{Response, file};
@@ -2808,8 +2813,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      }
  }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/font.rs src/camellia/third_party_patches/forks/libcosmic/src/font.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/font.rs	2026-08-20 20:10:18.770619005 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/font.rs	2026-10-29 20:24:47.061628911 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/font.rs	2026-11-30 22:19:35.030479492 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/font.rs	2026-11-30 22:19:17.957517118 +0200
 @@ -11,6 +11,24 @@
      Font::from(crate::config::interface_font())
  }
@@ -2836,8 +2841,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  pub fn light() -> Font {
      Font {
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/lib.rs src/camellia/third_party_patches/forks/libcosmic/src/lib.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/lib.rs	2026-11-02 21:01:00.093925941 +0000
-+++ src/camellia/third_party_patches/forks/libcosmic/src/lib.rs	2026-11-06 09:57:48.796779344 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/lib.rs	2026-11-30 22:19:35.030479492 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/lib.rs	2026-11-30 22:19:17.957517118 +0200
 @@ -132,11 +132,16 @@
  pub mod dbus_activation;
  #[cfg(feature = "single-instance")]
@@ -2856,70 +2861,9 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  pub mod dialog;
  
  pub mod executor;
-diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/localize.rs src/camellia/third_party_patches/forks/libcosmic/src/localize.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/localize.rs	2026-08-20 20:10:18.770619005 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/localize.rs	2026-09-20 13:15:19.464292936 +0100
-@@ -2,9 +2,57 @@
- 
- use i18n_embed::fluent::{FluentLanguageLoader, fluent_language_loader};
- use i18n_embed::{DefaultLocalizer, LanguageLoader, Localizer};
-+#[cfg(not(target_os = "fuchsia"))]
- use rust_embed::RustEmbed;
- use std::sync::{LazyLock, OnceLock};
- 
-+/// Camellia (A8 phase 5): on Fuchsia the localizations are embedded by hand
-+/// rather than by `RustEmbed`.
-+///
-+/// `rust-embed` only embeds files in **release** builds: without its
-+/// `debug-embed` feature the derive emits `#[cfg(not(debug_assertions))]` on
-+/// the embedded data and falls back to reading the folder off the filesystem
-+/// at runtime, relative to `CARGO_MANIFEST_DIR`
-+/// (`rust-embed-impl/src/lib.rs:51-56`). Fuchsia builds with
-+/// `-Cdebug-assertions=yes` and a component has no such filesystem, so
-+/// `load_fallback_language` failed with
-+/// `LanguageNotAvailable("en/libcosmic.ftl")` and the `.expect` below aborted
-+/// the process.
-+///
-+/// That made **every `fl!` in libcosmic a latent panic**, not just the one
-+/// that found it (the About page, which is the first widget in Camellia's
-+/// path to call one).
-+///
-+/// `I18nAssets` is a three-method trait with a defaulted third, so
-+/// implementing it over `include_bytes!` is smaller than the alternatives and
-+/// needs no `Cargo.toml` change -- turning on `debug-embed` would mean a new
-+/// direct dependency and an `fx update-rustc-third-party` run with its
-+/// license-gate and re-vendoring risks, to buy the same bytes.
-+#[cfg(target_os = "fuchsia")]
-+struct Localizations;
-+
-+#[cfg(target_os = "fuchsia")]
-+const FALLBACK_FTL: &[u8] = include_bytes!("../i18n/en/libcosmic.ftl");
-+
-+#[cfg(target_os = "fuchsia")]
-+const FALLBACK_PATH: &str = "en/libcosmic.ftl";
-+
-+#[cfg(target_os = "fuchsia")]
-+impl i18n_embed::I18nAssets for Localizations {
-+    fn get_files(&self, file_path: &str) -> Vec<std::borrow::Cow<'_, [u8]>> {
-+        if file_path == FALLBACK_PATH {
-+            vec![std::borrow::Cow::Borrowed(FALLBACK_FTL)]
-+        } else {
-+            Vec::new()
-+        }
-+    }
-+
-+    fn filenames_iter(&self) -> Box<dyn Iterator<Item = String> + '_> {
-+        Box::new(std::iter::once(FALLBACK_PATH.to_string()))
-+    }
-+}
-+
-+#[cfg(not(target_os = "fuchsia"))]
- #[derive(RustEmbed)]
- #[folder = "i18n/"]
- struct Localizations;
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/theme/fuchsia.rs src/camellia/third_party_patches/forks/libcosmic/src/theme/fuchsia.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/theme/fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/theme/fuchsia.rs	2026-11-08 17:39:33.615662539 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/theme/fuchsia.rs	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/theme/fuchsia.rs	2026-11-30 22:19:17.957780663 +0200
 @@ -0,0 +1,94 @@
 +// Camellia G3: the theme source on Fuchsia.
 +//
@@ -3016,8 +2960,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    })
 +}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/theme/mod.rs src/camellia/third_party_patches/forks/libcosmic/src/theme/mod.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/theme/mod.rs	2026-08-20 20:10:18.771192339 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/theme/mod.rs	2026-11-08 17:39:33.616662553 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/theme/mod.rs	2026-11-30 22:19:35.030952093 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/theme/mod.rs	2026-11-30 22:19:17.957882129 +0200
 @@ -3,6 +3,8 @@
  
  //! Contains the [`Theme`] type and its widget stylesheet implementations.
@@ -3063,8 +3007,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
          return Theme::dark();
      };
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/theme/style/iced.rs src/camellia/third_party_patches/forks/libcosmic/src/theme/style/iced.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/theme/style/iced.rs	2026-11-02 21:01:00.093925941 +0000
-+++ src/camellia/third_party_patches/forks/libcosmic/src/theme/style/iced.rs	2026-11-02 21:02:02.641233234 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/theme/style/iced.rs	2026-11-30 22:19:35.031280024 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/theme/style/iced.rs	2026-11-30 22:19:17.957976465 +0200
 @@ -496,6 +496,10 @@
                      cosmic.background(self.transparent).base.into(),
                  )),
@@ -3093,8 +3037,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
                  },
                  shadow: Shadow::default(),
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/autosize.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/autosize.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/autosize.rs	2026-08-20 20:10:18.772086445 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/autosize.rs	2026-09-20 13:15:19.464555271 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/src/widget/autosize.rs	2026-11-30 22:19:35.031736055 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/widget/autosize.rs	2026-11-30 22:19:17.958275400 +0200
 @@ -119,14 +119,20 @@
          renderer: &Renderer,
          limits: &layout::Limits,
@@ -3144,8 +3088,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
              &mut tree.children[0],
              event,
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/icon.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/button/icon.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/icon.rs	2026-08-20 20:10:18.772287829 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/button/icon.rs	2026-10-29 20:24:47.100065586 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/icon.rs	2026-11-30 22:19:35.031925207 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/widget/button/icon.rs	2026-11-30 22:19:17.958357495 +0200
 @@ -52,7 +52,7 @@
              icon_size: if icon.handle.symbolic { 16 } else { 24 },
              line_height: 20,
@@ -3183,8 +3127,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
          self.line_height = 36;
          self.padding = Padding::from(theme.space_xs());
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/image.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/button/image.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/image.rs	2026-08-20 20:10:18.772287829 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/button/image.rs	2026-10-29 20:24:47.099762419 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/image.rs	2026-11-30 22:19:35.031925207 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/widget/button/image.rs	2026-11-30 22:19:17.958357495 +0200
 @@ -5,7 +5,6 @@
  use crate::Element;
  use crate::widget::image::Handle;
@@ -3203,8 +3147,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
              variant,
          }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/link.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/button/link.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/link.rs	2026-08-20 20:10:18.772287829 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/button/link.rs	2026-10-29 20:24:47.099686335 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/link.rs	2026-11-30 22:19:35.031925207 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/widget/button/link.rs	2026-11-30 22:19:17.958357495 +0200
 @@ -8,7 +8,6 @@
  use crate::prelude::*;
  use crate::widget::icon::{self, Handle};
@@ -3223,8 +3167,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
              variant: link,
          }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/text.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/button/text.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/text.rs	2026-08-20 20:10:18.772287829 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/button/text.rs	2026-10-29 20:24:47.099461924 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/text.rs	2026-11-30 22:19:35.031925207 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/widget/button/text.rs	2026-11-30 22:19:17.958357495 +0200
 @@ -4,7 +4,6 @@
  use super::{Builder, ButtonClass};
  use crate::widget::{icon, row, tooltip};
@@ -3243,8 +3187,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
              variant: text,
          }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/dropdown/multi/widget.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/dropdown/multi/widget.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/dropdown/multi/widget.rs	2026-08-20 20:10:18.774423714 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/dropdown/multi/widget.rs	2026-09-20 13:15:19.464598142 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/src/widget/dropdown/multi/widget.rs	2026-11-30 22:19:35.033978391 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/widget/dropdown/multi/widget.rs	2026-11-30 22:19:17.959282621 +0200
 @@ -327,11 +327,13 @@
                  state.is_open = false;
  
@@ -3260,8 +3204,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
          }
          Event::Mouse(mouse::Event::WheelScrolled {
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/dropdown/widget.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/dropdown/widget.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/dropdown/widget.rs	2026-11-02 21:01:00.093925941 +0000
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/dropdown/widget.rs	2026-11-02 21:02:02.641233234 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/widget/dropdown/widget.rs	2026-11-30 22:19:35.033978391 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/widget/dropdown/widget.rs	2026-11-30 22:19:17.959282621 +0200
 @@ -575,6 +575,7 @@
          *hovered_guard = selected;
          let id = window::Id::unique();
@@ -3299,8 +3243,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
          }
          Event::Mouse(mouse::Event::WheelScrolled {
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/icon/bundle.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/icon/bundle.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/icon/bundle.rs	2026-08-20 20:10:18.775168665 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/icon/bundle.rs	2026-09-20 13:15:19.464717021 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/src/widget/icon/bundle.rs	2026-11-30 22:19:35.034772924 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/widget/icon/bundle.rs	2026-11-30 22:19:17.959688871 +0200
 @@ -4,12 +4,12 @@
  //! Embedded icons for platforms which do not support icon themes yet.
  
@@ -3356,8 +3300,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    res
 +}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/icon/named.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/icon/named.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/icon/named.rs	2026-09-20 13:15:44.034005059 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/icon/named.rs	2026-09-20 13:15:19.464741661 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/src/widget/icon/named.rs	2026-11-30 22:19:35.035031877 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/widget/icon/named.rs	2026-11-30 22:19:17.959801152 +0200
 @@ -64,7 +64,7 @@
          self
      }
@@ -3377,8 +3321,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      pub fn path(self) -> Option<PathBuf> {
          //TODO: implement icon lookup for Windows
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/menu/menu_bar.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/menu/menu_bar.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/menu/menu_bar.rs	2026-11-02 21:01:00.094404024 +0000
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/menu/menu_bar.rs	2026-11-02 21:02:02.641233234 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/widget/menu/menu_bar.rs	2026-11-30 22:19:35.035900230 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/widget/menu/menu_bar.rs	2026-11-30 22:19:17.960101294 +0200
 @@ -652,6 +652,7 @@
                  shell.capture_event();
              }
@@ -3421,8 +3365,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
                      return;
                  }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/text_input/input.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/text_input/input.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/text_input/input.rs	2026-11-02 21:01:00.094718489 +0000
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/text_input/input.rs	2026-11-08 10:55:42.791803476 +0000
+--- src/camellia/third_party_patches/submodules/libcosmic/src/widget/text_input/input.rs	2026-11-30 22:19:35.040464097 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/src/widget/text_input/input.rs	2026-11-30 22:19:17.961954444 +0200
 @@ -533,7 +533,7 @@
      }
  
@@ -3573,16 +3517,16 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      #[must_use]
      pub fn dragged_text(&self) -> Option<String> {
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/.vscode/settings.json src/camellia/third_party_patches/forks/libcosmic/.vscode/settings.json
---- src/camellia/third_party_patches/submodules/libcosmic/.vscode/settings.json	2026-08-20 20:10:18.747129903 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/.vscode/settings.json	1970-01-01 01:00:00.000000000 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/.vscode/settings.json	2026-11-30 22:19:35.010124807 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/.vscode/settings.json	1970-01-01 02:00:00.000000000 +0200
 @@ -1,4 +0,0 @@
 -{
 -    "rust-analyzer.check.overrideCommand": ["just", "check-json"],
 -    "git-blame.gitWebUrl": "",
 -}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/.zed/settings.json src/camellia/third_party_patches/forks/libcosmic/.zed/settings.json
---- src/camellia/third_party_patches/submodules/libcosmic/.zed/settings.json	2026-08-20 20:10:18.747129903 +0100
-+++ src/camellia/third_party_patches/forks/libcosmic/.zed/settings.json	1970-01-01 01:00:00.000000000 +0100
+--- src/camellia/third_party_patches/submodules/libcosmic/.zed/settings.json	2026-11-30 22:19:35.010124807 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/.zed/settings.json	1970-01-01 02:00:00.000000000 +0200
 @@ -1,15 +0,0 @@
 -{
 -  "format_on_save": "on",

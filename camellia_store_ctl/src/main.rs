@@ -39,6 +39,9 @@ usage (installs and uninstalls are the logged-in account's):
   store-ctl check-updates                    the automatic update check, now
   store-ctl permissions                      each app's permissions, granted or not
   store-ctl allow|deny <app id> <permission> grant or revoke one (next start)
+  store-ctl size <app id>                    its package, shared, data and documents bytes
+  store-ctl disk                             free space now: bytes, level (notifies)
+  store-ctl disk simulate <bytes>|clear      for tests: read this as the free space
 ";
 
 #[fuchsia::main(logging = false)]
@@ -121,6 +124,60 @@ async fn main() -> Result<(), Error> {
                 }
                 Err(e) => bail!("permissions: {e:?}"),
             }
+        }
+        // M1: one app's sizes, as Settings > Apps shows them, in bytes.
+        ["size", app_id] => {
+            let apps = connect_to_protocol::<fapps::AppsMarker>()?;
+            let info = match apps.list().await? {
+                Ok(list) => list.into_iter().find(|a| a.app_id.as_deref() == Some(*app_id)),
+                Err(e) => bail!("size: {e:?}"),
+            };
+            let Some(info) = info else {
+                bail!("size: {app_id} is not one of this account's apps")
+            };
+            let (data, documents) = match apps.get_storage(app_id).await? {
+                Ok(usage) => usage,
+                Err(e) => bail!("size: {e:?}"),
+            };
+            println!(
+                "{app_id}: package {} shared {} data {} documents {}",
+                info.package_bytes.map_or_else(|| "unknown".into(), |b| b.to_string()),
+                info.shared_bytes.map_or_else(|| "unknown".into(), |b| b.to_string()),
+                data,
+                documents
+            );
+        }
+        // M1: the free-space check, and its test override.
+        ["disk"] => match installer()?.check_disk_space().await? {
+            // The bindings flatten the `DiskSpace` payload to a tuple.
+            Ok((total_bytes, free_bytes, level, simulated)) => println!(
+                "disk: free {} of {} level {}{}",
+                free_bytes,
+                total_bytes,
+                match level {
+                    fapps::DiskSpaceLevel::Ok => "ok".to_string(),
+                    fapps::DiskSpaceLevel::Low => "low".to_string(),
+                    fapps::DiskSpaceLevel::Critical => "critical".to_string(),
+                    other => format!("{other:?}"),
+                },
+                if simulated { " (simulated)" } else { "" }
+            ),
+            Err(e) => bail!("disk: {e:?}"),
+        },
+        ["disk", "simulate", bytes] => {
+            let free_bytes: u64 =
+                bytes.parse().map_err(|_| anyhow::anyhow!("not bytes: {bytes}"))?;
+            installer()?
+                .simulate_free_space(&fapps::InstallerSimulateFreeSpaceRequest {
+                    free_bytes: Some(free_bytes),
+                    ..Default::default()
+                })
+                .await?;
+            println!("disk: free space simulated at {free_bytes}; `store-ctl disk` checks");
+        }
+        ["disk", "clear"] => {
+            installer()?.simulate_free_space(&Default::default()).await?;
+            println!("disk: the real free space again; `store-ctl disk` checks");
         }
         [verb @ ("allow" | "deny"), app_id, permission] => {
             let permissions = connect_to_protocol::<fapps::AppsMarker>()?;

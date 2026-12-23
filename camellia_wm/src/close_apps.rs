@@ -76,6 +76,7 @@ impl crate::CamelliaWm {
             self.shell.settings_tile.clone(),
             self.shell.store_tile.clone(),
             self.shell.about_tile.clone(),
+            self.shell.monitor_tile.clone(),
         ];
         let tiles: Vec<TileId> = self
             .tiles

@@ -86,6 +86,7 @@ Settings application's Keyboard page.
 | `Mod+Shift+Space` | Next keyboard layout (`input.layouts`) |
 | `Mod+Enter` | Show / hide the launcher |
 | `Mod+Escape` | Lock the screen |
+| `Mod+Shift+Escape` | Open the System Monitor (M1) |
 
 ## Keyboard layouts
 
@@ -188,7 +189,10 @@ metric from the configuration. Both update live.
   `notify-ctl` posts one from the host (`camellia_notifications_ctl/README.md`).
 - **The Settings application** is launched by the window manager into its
   `privileged` collection when the panel asks (`WindowManager.OpenSettings`);
-  that collection is the only holder of the settings managers.
+  that collection is the only holder of the settings managers. The
+  privileged windows (Settings, the Store, About, the System Monitor) never
+  hold up a logout, and close, unasked, whenever the logged-in account
+  changes; a lock keeps them (M1 §10.7).
 - **The greeter and lock screen** (`camellia_greeter`, U5): whenever nobody
   is logged in or the session is locked, the window manager raises a
   *curtain* -- the greeter fills the display, every window is taken off the

@@ -88,7 +88,10 @@ impl Application for TestApplet {
                 }
                 let (id, spawn) = window::open(window::Settings {
                     size: cosmic::iced::Size::new(POPUP.0 as f32, POPUP.1 as f32),
-                    exit_on_close_request: false,
+                    // A dismissal closes it in iced too, never leaking it (M1 §10.7);
+                    // never resizable: no CSD border to turn a click into a resize (T5a).
+                    exit_on_close_request: true,
+                    resizable: false,
                     decorations: false,
                     ..Default::default()
                 });

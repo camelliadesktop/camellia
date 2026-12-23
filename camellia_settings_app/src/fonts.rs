@@ -7,6 +7,8 @@
 //! per family from the listing if that is unavailable), the order the page
 //! shows it in, and the star toggle.
 
+use camellia_l10n::fl;
+
 /// One family the font server lists.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Family {
@@ -30,20 +32,19 @@ pub struct Family {
 
 /// C24: a weight's name, as font menus label it.
 pub fn weight_name(w: u16) -> String {
-    let name = match w {
-        100 => "Thin",
-        200 => "Extra Light",
-        300 => "Light",
-        400 => "Regular",
-        450 => "Text",
-        500 => "Medium",
-        600 => "Semibold",
-        700 => "Bold",
-        800 => "Extra Bold",
-        900 => "Black",
-        _ => return w.to_string(),
-    };
-    name.to_string()
+    match w {
+        100 => fl!("weight-thin"),
+        200 => fl!("weight-extra-light"),
+        300 => fl!("weight-light"),
+        400 => fl!("weight-regular"),
+        450 => fl!("weight-text"),
+        500 => fl!("weight-medium"),
+        600 => fl!("weight-semibold"),
+        700 => fl!("weight-bold"),
+        800 => fl!("weight-extra-bold"),
+        900 => fl!("weight-black"),
+        _ => w.to_string(),
+    }
 }
 
 /// C24: the weight to use from `available` when `want` is asked for: `want`

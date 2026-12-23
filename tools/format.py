@@ -53,7 +53,7 @@ GENERATED = frozenset(
         "camellia_files/cosmic_files_sources.gni",
         "camellia_icons/icon_sources.gni",
         "camellia_wm/src/layout_data/generated.rs",
-        "camellia_settings_app/src/layout_names.rs",
+        "camellia_layouts/src/names.rs",
     }
 )
 
@@ -83,13 +83,16 @@ def select(paths):
 
 
 def tracked():
+    """The files a commit of the whole tree would hold: new ones too, and not
+    one that is deleted (rustfmt stops at a missing file)."""
     out = subprocess.run(
-        ["git", "ls-files", "-z"],
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         cwd=CAMELLIA_DIR,
         check=True,
         capture_output=True,
     ).stdout
-    return [p for p in out.decode().split("\0") if p]
+    paths = [p for p in out.decode().split("\0") if p]
+    return [p for p in paths if os.path.isfile(os.path.join(CAMELLIA_DIR, p))]
 
 
 def _build_dir():

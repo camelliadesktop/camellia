@@ -155,34 +155,30 @@ hardware driver appears. The order is set by what decides W6's worth:
 
 ## Epic N — Internationalisation
 
-The setting itself is ROADMAP_WM.md **G8**; this epic makes every libcosmic
-app, shell fleet included, follow it. libcosmic localises with Fluent through
-`i18n-embed` + `fl!`; the needed crates (`fluent-*`, `i18n-embed*`,
-`unic-langid`, `sys-locale`, `icu_*` 2.2 core) are vendored. Three gaps:
-nothing tells libcosmic the locale (`sys-locale` has no Fuchsia backend, though
-`fuchsia.intl.PropertyProvider` is routed to `#elements`); only the English
-fallback is embedded (`I18nAssets` impl, since `rust-embed` embeds only in
-release); Camellia's own apps hard-code English.
+N0-N5, G8 and A12b are done (ROADMAP.md, Epic N). The desktop, every
+libcosmic app and Camellia's own text follow each account's languages, with
+no i18n change in a ported app; dates, times and numbers follow the first
+language. Design: [`documentation/g8_n0_intl_design.md`](documentation/g8_n0_intl_design.md);
+adding a language or a string: [`camellia_l10n/README.md`](camellia_l10n/README.md).
 
-- **N0 — Spike + design.** Translations compiled in vs `/pkg/data/i18n/`;
-  locale source; formatting approach; first non-English locale (Greek is the
-  candidate — confirm with the operator); an **`en-XA` pseudo-locale**. RTL is
-  a v1 non-goal.
-- **N1 — Fuchsia language requester**: read the ordered locale list on the
-  FIDL worker before first layout, inject it into libcosmic's `localize`
-  (small `cfg(fuchsia)` fork edit), watch for changes and redraw.
-  **Depends:** N0, G8. **Acceptance:** libcosmic's own strings follow a live
-  change.
-- **N2 — Translation assets**: N0's choice for libcosmic's `.ftl` files and
-  each Camellia app's `i18n/`; one GN helper. **Acceptance:** `en-XA` and Greek
-  strings from an app's own catalogue.
-- **N3 — Localise the shell fleet and Settings** (including G6a display names
-  and schema labels); new apps start localised; a B8 scenario per shell
-  surface under `en-XA`. **Acceptance:** no English string remains under
-  `en-XA`; goldens pass.
-- **N4 — Locale-aware dates, times, numbers**: one formatter across clock,
-  notifications and Settings — vendor `icu_datetime`/`icu_decimal` or keep a
-  small table for shipped locales; honour G8's 12/24 h.
-- **N5 — Script coverage check** per shipped locale in the default family
-  (Plex Sans, its companions, then Noto); measure the ink
-  (`documentation/k6_plex_identity.md` §1.1-1.2). Plex Mono has no Greek.
+**Open:**
+
+- **Translation review.** Camellia's own text is in English and ten more
+  languages. The operator has reviewed them as far as they could; German,
+  Spanish, French, Italian, Dutch, Polish, Portuguese, Romanian and Swedish
+  still want a native speaker. Corrections and new languages are contributions to the
+  `.ftl` files, with no code change.
+
+**Later, unscheduled:**
+
+- **Right-to-left layout.** Arabic, Hebrew and Persian draw correctly and are
+  offered as a *preview*: the layout is not mirrored. It comes with libcosmic,
+  when upstream has it (operator decision).
+- **Automatic time zone** from the network or location, after Wi-Fi (F4b).
+- **Setting the clock by hand**, for a machine with no network: it needs
+  `fuchsia.time.external.Adjust`, a security-sensitive grant (design §4.4).
+- **A language menu on the login screen.**
+- **An `en-XA` pseudo-locale**, to find untranslated text by machine.
+
+Typing Chinese, Japanese and Korean is a window-manager task
+(ROADMAP_WM.md, Epic G).

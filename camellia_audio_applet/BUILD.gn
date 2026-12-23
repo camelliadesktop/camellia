@@ -15,7 +15,27 @@ rustc_binary("camellia_audio_applet_bin") {
     "src/main.rs",
     "src/state.rs",
   ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_audio_applet.ftl",
+    "i18n/el/camellia_audio_applet.ftl",
+    "i18n/en/camellia_audio_applet.ftl",
+    "i18n/es/camellia_audio_applet.ftl",
+    "i18n/fr/camellia_audio_applet.ftl",
+    "i18n/it/camellia_audio_applet.ftl",
+    "i18n/nl/camellia_audio_applet.ftl",
+    "i18n/pl/camellia_audio_applet.ftl",
+    "i18n/pt/camellia_audio_applet.ftl",
+    "i18n/ro/camellia_audio_applet.ftl",
+    "i18n/sv/camellia_audio_applet.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_audio_applet",
+  ]
   deps = [
+    "//src/camellia/camellia_l10n",
     "//src/camellia/camellia_volume",
     "//src/camellia/winit_fuchsia_runtime",
     "//src/lib/diagnostics/inspect/rust",

@@ -24,6 +24,7 @@ rustc_binary("camellia_settings_app_bin") {
     "src/accounts.rs",
     "src/appearance_page.rs",
     "src/apps.rs",
+    "src/chooser.rs",
     "src/client.rs",
     "src/display_page.rs",
     "src/dock_panel_page.rs",
@@ -31,10 +32,11 @@ rustc_binary("camellia_settings_app_bin") {
     "src/fonts.rs",
     "src/fonts_page.rs",
     "src/input_page.rs",
+    "src/intl.rs",
     "src/keybindings.rs",
     "src/keyboard_page.rs",
     "src/labels.rs",
-    "src/layout_names.rs",
+    "src/languages.rs",
     "src/main.rs",
     "src/page_common.rs",
     "src/pages.rs",
@@ -42,6 +44,7 @@ rustc_binary("camellia_settings_app_bin") {
     "src/schema.rs",
     "src/theme_edit.rs",
     "src/wallpaper_page.rs",
+    "src/zones.rs",
   ]
 
   # The schema and the keybinding editor are tested against the provider's
@@ -50,7 +53,25 @@ rustc_binary("camellia_settings_app_bin") {
     # F9: the panel's applet catalogue, which the Applets section names.
     "//src/camellia/camellia_panel/src/applets.rs",
     "//src/camellia/camellia_settings/data/defaults.ron",
-    "//src/camellia/camellia_wm/src/layout_data/generated.rs",
+
+    # N2: the translations (camellia_l10n/README.md).
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_settings_app.ftl",
+    "i18n/el/camellia_settings_app.ftl",
+    "i18n/en/camellia_settings_app.ftl",
+    "i18n/es/camellia_settings_app.ftl",
+    "i18n/fr/camellia_settings_app.ftl",
+    "i18n/it/camellia_settings_app.ftl",
+    "i18n/nl/camellia_settings_app.ftl",
+    "i18n/pl/camellia_settings_app.ftl",
+    "i18n/pt/camellia_settings_app.ftl",
+    "i18n/ro/camellia_settings_app.ftl",
+    "i18n/sv/camellia_settings_app.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_settings_app",
   ]
   deps = [
     # W5: drawn with wgpu, falling back to tiny-skia (cpu+gpu).
@@ -59,8 +80,11 @@ rustc_binary("camellia_settings_app_bin") {
     "//sdk/fidl/fuchsia.fonts.experimental:fuchsia.fonts.experimental_rust",
     "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
     "//sdk/rust/zx",
+    "//src/camellia/camellia_app_text",
     "//src/camellia/camellia_apps:camellia_apps_cpu_gpu",
     "//src/camellia/camellia_fonts",
+    "//src/camellia/camellia_l10n",
+    "//src/camellia/camellia_layouts",
     "//src/camellia/camellia_session_client",
     "//src/camellia/camellia_wallpapers",
     "//src/camellia/fidl/camellia.accounts:camellia.accounts_rust",
@@ -73,6 +97,8 @@ rustc_binary("camellia_settings_app_bin") {
     "//src/lib/fuchsia-component",
     "//third_party/rust_crates:anyhow",
     "//third_party/rust_crates:cosmic-theme",
+    "//third_party/rust_crates:icu",
+    "//third_party/rust_crates:jiff",
     "//third_party/rust_crates:log",
     "//third_party/rust_crates:ron",
   ]

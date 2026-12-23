@@ -555,9 +555,9 @@ async fn remove_app(
         let _ = in_flight.await;
     }
 
-    match stop_app(&layer, &host.applet_generations, app_id).await {
-        Ok(true) => log::info!("P3b: stopped {app_id} to uninstall it"),
-        Ok(false) => {}
+    match stop_app(&layer, &host.applet_generations, app_id, Ending::Ask).await {
+        Ok(Stopped { app: true, .. }) => log::info!("P3b: stopped {app_id} to uninstall it"),
+        Ok(Stopped { app: false, .. }) => {}
         Err(Stop::Declined) => {
             log::info!("P3b: {app_id} declined to close; not uninstalling");
             return Err(fapps::RemoveAppError::Declined);
@@ -581,6 +581,42 @@ async fn remove_app(
     }
 }
 
+/// M1 (m1_system_monitor.md §5.6): what `app_id`'s folders hold for
+/// `account`, through the files service of that account's user layer (the
+/// same check as `remove_app`: a switch after it fails rather than measuring
+/// the next account's folders). `AppStorageUsage` as the bindings flatten
+/// it: (data, documents).
+async fn storage_usage(account: &str, app_id: &str) -> Result<(u64, u64), fapps::RemoveAppError> {
+    if !camellia_apps::is_app_id(app_id) {
+        log::warn!("M1: StorageUsage for {app_id:?}, not an app id");
+        return Err(fapps::RemoveAppError::StorageFailed);
+    }
+    let Some(layer) = user_layer().await else {
+        return Err(fapps::RemoveAppError::NotLoggedIn);
+    };
+    match logged_in_account().await {
+        Some(current) if current == account => {}
+        other => {
+            log::warn!("M1: StorageUsage for another account than the logged-in one ({other:?})");
+            return Err(fapps::RemoveAppError::WrongAccount);
+        }
+    }
+    let storage = fuchsia_component::client::connect_to_protocol_at_dir_root::<
+        ffiles::AppStorageMarker,
+    >(&layer)
+    .map_err(|e| {
+        log::warn!("M1: no AppStorage in the user layer ({e:?})");
+        fapps::RemoveAppError::StorageFailed
+    })?;
+    match storage.usage(app_id).await {
+        Ok(Ok(usage)) => Ok(usage),
+        other => {
+            log::warn!("M1: measuring {app_id}'s folders: {other:?}");
+            Err(fapps::RemoveAppError::StorageFailed)
+        }
+    }
+}
+
 async fn serve_app_remover(
     host: Rc<Host>,
     mut stream: fapps::AppRemoverRequestStream,
@@ -590,6 +626,9 @@ async fn serve_app_remover(
             fapps::AppRemoverRequest::RemoveApp { account, app_id, name, documents, responder } => {
                 let _ =
                     responder.send(remove_app(&host, &account, &app_id, &name, documents).await);
+            }
+            fapps::AppRemoverRequest::StorageUsage { account, app_id, responder } => {
+                let _ = responder.send(storage_usage(&account, &app_id).await);
             }
             fapps::AppRemoverRequest::_UnknownMethod { ordinal, .. } => {
                 log::warn!("P3: unknown camellia.apps.AppRemover method {ordinal}");
@@ -719,15 +758,35 @@ enum Stop {
     Failed,
 }
 
-/// P3b, shared with P7b's restart: a running app is asked to close (the
-/// title-bar path); if it declines, nothing more. Its element is then
-/// removed through `element_manager`, and any child left destroyed. True if
-/// it was running.
+/// How `stop_app` ends an app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ending {
+    /// Asked to close first, as the title bar does; it may decline. Uninstall
+    /// (P3b), restart (P7b) and Quit (M1).
+    Ask,
+    /// Ended without asking: Force Quit (M1). A hung app cannot delay it.
+    Force,
+}
+
+/// What `stop_app` found running, and so ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Stopped {
+    /// The app itself (its element).
+    app: bool,
+    /// Its panel applet (F8), in the user layer's `#applets`.
+    applet: bool,
+}
+
+/// P3b, shared with P7b's restart and M1's Quit and Force Quit. A running
+/// app is first asked to close (the title-bar path) unless `ending` is
+/// `Force`; if it declines, nothing more. Then [`end_app`]. The WM only ever
+/// closes windows; ending the component is this function's alone.
 async fn stop_app(
     layer: &fio::DirectoryProxy,
     applet_generations: &applets::SharedGenerations,
     app_id: &str,
-) -> Result<bool, Stop> {
+    ending: Ending,
+) -> Result<Stopped, Stop> {
     let realm =
         fuchsia_component::client::connect_to_protocol_at_dir_root::<fcomponent::RealmMarker>(
             layer,
@@ -737,15 +796,39 @@ async fn stop_app(
             Stop::Failed
         })?;
     let app_running = find_child(&realm, app_id).await.is_some();
+    if app_running && ending == Ending::Ask {
+        ask_to_close(app_id).await?;
+    }
+    end_app(layer, &realm, applet_generations, app_id, app_running).await
+}
+
+/// The title-bar close for every window of `app_id`, through the WM.
+/// `Declined` if the app said no; a WM that cannot be asked is logged and
+/// the app is stopped anyway (it would otherwise be unstoppable).
+async fn ask_to_close(app_id: &str) -> Result<(), Stop> {
+    match connect_to_protocol::<fwin::AppActivatorMarker>() {
+        Ok(activator) => match activator.close_app(app_id).await {
+            Ok(false) => log::info!("P3b: {app_id}'s windows closed"),
+            Ok(true) => return Err(Stop::Declined),
+            Err(e) => log::warn!("P3b: CloseApp({app_id}): {e:?}; stopping it anyway"),
+        },
+        Err(e) => log::warn!("P3b: no AppActivator ({e:?}); stopping {app_id} without asking"),
+    }
+    Ok(())
+}
+
+/// Ends `app_id`: its element is removed through `element_manager`, any
+/// child left is destroyed, and its panel applet is retired. An app whose
+/// windows all closed has usually ended already (element_manager removes an
+/// element whose view goes), so `NotFound` is success.
+async fn end_app(
+    layer: &fio::DirectoryProxy,
+    realm: &fcomponent::RealmProxy,
+    applet_generations: &applets::SharedGenerations,
+    app_id: &str,
+    app_running: bool,
+) -> Result<Stopped, Stop> {
     if app_running {
-        match connect_to_protocol::<fwin::AppActivatorMarker>() {
-            Ok(activator) => match activator.close_app(app_id).await {
-                Ok(false) => log::info!("P3b: {app_id}'s windows closed"),
-                Ok(true) => return Err(Stop::Declined),
-                Err(e) => log::warn!("P3b: CloseApp({app_id}): {e:?}; stopping it anyway"),
-            },
-            Err(e) => log::warn!("P3b: no AppActivator ({e:?}); stopping {app_id} without asking"),
-        }
         let manager = fuchsia_component::client::connect_to_protocol_at_dir_root::<
             felement::ManagerMarker,
         >(layer)
@@ -758,10 +841,12 @@ async fn stop_app(
             other => log::warn!("P3b: RemoveElement({app_id}): {other:?}"),
         }
         // Whatever element_manager did not remove (a child it does not track)
-        // goes now.
-        if let Some((collection, _)) = find_child(&realm, app_id).await {
+        // goes now. `RemoveElement` answers while the child is still being
+        // destroyed, so it may be found here and gone by the call: already
+        // gone is success.
+        if let Some((collection, _)) = find_child(realm, app_id).await {
             match realm.destroy_child(&child_ref(app_id, collection)).await {
-                Ok(Ok(())) => {}
+                Ok(Ok(())) | Ok(Err(fcomponent::Error::InstanceNotFound)) => {}
                 other => {
                     log::warn!("P3b: stopping {app_id}: {other:?}");
                     return Err(Stop::Failed);
@@ -772,8 +857,18 @@ async fn stop_app(
     // Always retire any running panel applet for `app_id` too so uninstall and
     // permission-revocation restarts never leave a stale applet running.
     applet_generations.borrow_mut().next(app_id);
-    let _ = realm.destroy_child(&child_ref(app_id, applets::COLLECTION)).await;
-    Ok(app_running)
+    // None running is not a failure; a destroy that fails is (M1 §10.7): the
+    // applet would still be running, and the caller must not hear
+    // "stopped" or "not running".
+    let applet = match realm.destroy_child(&child_ref(app_id, applets::COLLECTION)).await {
+        Ok(Ok(())) => true,
+        Ok(Err(fcomponent::Error::InstanceNotFound)) => false,
+        other => {
+            log::warn!("P3b: stopping {app_id}'s applet: {other:?}");
+            return Err(Stop::Failed);
+        }
+    };
+    Ok(Stopped { app: app_running, applet })
 }
 
 /// P7b: `AppRestarter.Restart`: stop a running `app_id` as uninstall does
@@ -781,10 +876,10 @@ async fn stop_app(
 /// that is not running is left alone.
 async fn restart(host: &Host, app_id: &str) -> Result<(), fapps::RestartError> {
     let Some(layer) = user_layer().await else { return Err(fapps::RestartError::NotLoggedIn) };
-    match stop_app(&layer, &host.applet_generations, app_id).await {
-        Ok(true) => {}
+    match stop_app(&layer, &host.applet_generations, app_id, Ending::Ask).await {
+        Ok(Stopped { app: true, .. }) => {}
         // Not running: its next start has the new grants anyway.
-        Ok(false) => return Ok(()),
+        Ok(Stopped { app: false, .. }) => return Ok(()),
         Err(Stop::Declined) => {
             log::info!("P7b: {app_id} declined to close; not restarting");
             return Err(fapps::RestartError::AppBusy);
@@ -816,6 +911,65 @@ async fn serve_app_restarter(
     Ok(())
 }
 
+/// M1: what an `AppControl` call answers, from what `stop_app` did. Pure,
+/// so every outcome is unit-tested.
+fn app_control_outcome(result: Result<Stopped, Stop>) -> Result<bool, fapps::AppControlError> {
+    match result {
+        Ok(Stopped { app: false, applet: false }) => Err(fapps::AppControlError::NotRunning),
+        Ok(_) => Ok(false),
+        Err(Stop::Declined) => Ok(true),
+        Err(Stop::Failed) => Err(fapps::AppControlError::Failed),
+    }
+}
+
+/// M1: `AppControl.Quit` (`Ending::Ask`) and `ForceQuit` (`Ending::Force`)
+/// on the logged-in user's layer. Answers `Ok(declined)`. A launch of the app
+/// already under way finishes first, so it cannot bring the app back after
+/// it was ended. Not marked as being removed: the app may be started again at
+/// once (Force Quit, then relaunch, is the normal way out of a hang).
+async fn app_control(
+    host: &Host,
+    app_id: &str,
+    ending: Ending,
+) -> Result<bool, fapps::AppControlError> {
+    if !camellia_apps::is_app_id(app_id) {
+        log::warn!("M1: AppControl for a malformed app id; refused");
+        return Err(fapps::AppControlError::NotRunning);
+    }
+    let Some(layer) = user_layer().await else {
+        return Err(fapps::AppControlError::NotLoggedIn);
+    };
+    if let Some(in_flight) = host.coalescer.borrow_mut().take(app_id) {
+        let _ = in_flight.await;
+    }
+    let outcome =
+        app_control_outcome(stop_app(&layer, &host.applet_generations, app_id, ending).await);
+    log::info!("M1: {ending:?} {app_id}: {outcome:?}");
+    outcome
+}
+
+/// M1: `camellia.apps.AppControl`, for the System Monitor alone.
+async fn serve_app_control(
+    host: Rc<Host>,
+    mut stream: fapps::AppControlRequestStream,
+) -> Result<(), Error> {
+    while let Some(request) = stream.try_next().await? {
+        match request {
+            fapps::AppControlRequest::Quit { app_id, responder } => {
+                let _ = responder.send(app_control(&host, &app_id, Ending::Ask).await);
+            }
+            fapps::AppControlRequest::ForceQuit { app_id, responder } => {
+                let result = app_control(&host, &app_id, Ending::Force).await;
+                let _ = responder.send(result.map(|_declined| ()));
+            }
+            fapps::AppControlRequest::_UnknownMethod { ordinal, .. } => {
+                log::warn!("M1: unknown AppControl method {ordinal}");
+            }
+        }
+    }
+    Ok(())
+}
+
 #[fuchsia::main(logging_tags = ["camellia_app_host"])]
 async fn main() -> Result<(), Error> {
     let config = app_host_config::Config::take_from_startup_handle();
@@ -836,6 +990,7 @@ async fn main() -> Result<(), Error> {
         Manager(felement::ManagerRequestStream),
         AppRemover(fapps::AppRemoverRequestStream),
         AppRestarter(fapps::AppRestarterRequestStream),
+        AppControl(fapps::AppControlRequestStream),
     }
     let mut fs = ServiceFs::new_local();
     fs.dir("svc")
@@ -843,7 +998,8 @@ async fn main() -> Result<(), Error> {
         .add_fidl_service(Incoming::AppletHost)
         .add_fidl_service(Incoming::Manager)
         .add_fidl_service(Incoming::AppRemover)
-        .add_fidl_service(Incoming::AppRestarter);
+        .add_fidl_service(Incoming::AppRestarter)
+        .add_fidl_service(Incoming::AppControl);
     fs.take_and_serve_directory_handle().context("serving the outgoing directory")?;
     let scope_handle = scope.to_handle();
     fs.for_each_concurrent(None, |incoming| {
@@ -856,6 +1012,7 @@ async fn main() -> Result<(), Error> {
                 Incoming::Manager(stream) => serve_manager(host.removing.clone(), stream).await,
                 Incoming::AppRemover(stream) => serve_app_remover(host, stream).await,
                 Incoming::AppRestarter(stream) => serve_app_restarter(host, stream).await,
+                Incoming::AppControl(stream) => serve_app_control(host, stream).await,
             };
             if let Err(e) = result {
                 log::warn!("P1a: a connection failed: {e:?}");
@@ -864,6 +1021,23 @@ async fn main() -> Result<(), Error> {
     })
     .await;
     Ok(())
+}
+
+#[cfg(test)]
+mod app_control_tests {
+    use super::*;
+
+    /// M1: what Quit and Force Quit answer for each thing `stop_app` can do.
+    #[test]
+    fn every_stop_outcome_has_one_answer() {
+        let ran = |app, applet| app_control_outcome(Ok(Stopped { app, applet }));
+        assert_eq!(ran(false, false), Err(fapps::AppControlError::NotRunning));
+        assert_eq!(ran(true, false), Ok(false), "the app ended");
+        assert_eq!(ran(false, true), Ok(false), "only its applet was running, and ended");
+        assert_eq!(ran(true, true), Ok(false));
+        assert_eq!(app_control_outcome(Err(Stop::Declined)), Ok(true), "declined: still running");
+        assert_eq!(app_control_outcome(Err(Stop::Failed)), Err(fapps::AppControlError::Failed));
+    }
 }
 
 #[cfg(test)]

@@ -24,9 +24,12 @@
 //! Its size is its own (`launcher.width/height`), reported once through
 //! `SetShellSize`; the window manager centres it in the work area.
 
+camellia_l10n::catalogue!();
+
 mod settings;
 
 use camellia_apps::{AppEntry, LaunchKind, Library, RunningWindow};
+use camellia_l10n::fl;
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::core::widget::Id;
 use cosmic::iced::{Alignment, Length, Subscription};
@@ -123,6 +126,12 @@ impl Launcher {
                 log::info!("P5: opening the Store");
                 if let Err(e) = request(Request::OpenStore) {
                     log::warn!("P5: OpenStore failed: {e}");
+                }
+            }
+            LaunchKind::Monitor => {
+                log::info!("M1: opening the System Monitor");
+                if let Err(e) = request(Request::OpenMonitor) {
+                    log::warn!("M1: OpenMonitor failed: {e}");
                 }
             }
             LaunchKind::UnknownVerb(v) => log::warn!("E4: {}: unknown verb camellia:{v}", entry.id),
@@ -321,7 +330,7 @@ impl Application for Launcher {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        let field = cosmic::widget::search_input("Search applications", &self.query)
+        let field = cosmic::widget::search_input(fl!("search"), &self.query)
             .id(query_id())
             .on_input(Message::Query)
             // No `on_submit`: Enter is handled once, by the window-level
@@ -332,7 +341,7 @@ impl Application for Launcher {
         let mut list = cosmic::widget::column::with_capacity(matches.len()).spacing(2);
         if matches.is_empty() {
             list = list.push(
-                container(text::body("No matching applications"))
+                container(text::body(fl!("no-matches")))
                     .padding(PADDING)
                     .width(Length::Fill)
                     .align_x(Alignment::Center),

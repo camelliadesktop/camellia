@@ -13,6 +13,7 @@
 //! Pure: no widgets, no FIDL. `keyboard_page` renders it; `to_fragment` is
 //! what `ConfigManager.Set` receives.
 
+use camellia_l10n::fl;
 use ron::Value;
 use std::collections::BTreeMap;
 
@@ -95,23 +96,23 @@ impl Group {
     pub const ALL: [Group; 5] =
         [Group::Tiling, Group::Floating, Group::Windows, Group::Workspaces, Group::System];
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            Group::Tiling => "Tiling mode",
-            Group::Floating => "Floating mode",
-            Group::Windows => "Window management",
-            Group::Workspaces => "Workspaces",
-            Group::System => "System & launcher",
+            Group::Tiling => fl!("tiling-mode"),
+            Group::Floating => fl!("floating-mode"),
+            Group::Windows => fl!("window-management"),
+            Group::Workspaces => fl!("workspaces"),
+            Group::System => fl!("system-launcher"),
         }
     }
 
-    pub fn description(self) -> &'static str {
+    pub fn description(self) -> String {
         match self {
-            Group::Tiling => "Active when tiling mode is turned on (Mod+Space).",
-            Group::Floating => "Active in standard floating mode.",
-            Group::Windows => "Works in both tiling and floating modes.",
-            Group::Workspaces => "Switch and move windows between virtual desktops.",
-            Group::System => "Launcher, screen lock, and keyboard layout.",
+            Group::Tiling => fl!("tiling-mode-description"),
+            Group::Floating => fl!("floating-mode-description"),
+            Group::Windows => fl!("window-management-description"),
+            Group::Workspaces => fl!("workspace-shortcuts-description"),
+            Group::System => fl!("system-launcher-description"),
         }
     }
 
@@ -126,7 +127,7 @@ impl Group {
 
 pub struct ActionSpec {
     pub name: &'static str,
-    pub label: &'static str,
+    pub label: fn() -> String,
     pub param: Param,
     pub group: Group,
 }
@@ -136,126 +137,167 @@ pub const ACTIONS: &[ActionSpec] = &[
     // Tiling mode
     ActionSpec {
         name: "focus_left",
-        label: "Focus left",
+        label: || fl!("focus-left"),
         param: Param::None,
         group: Group::Tiling,
     },
     ActionSpec {
         name: "focus_right",
-        label: "Focus right",
+        label: || fl!("focus-right"),
         param: Param::None,
         group: Group::Tiling,
     },
-    ActionSpec { name: "focus_up", label: "Focus up", param: Param::None, group: Group::Tiling },
+    ActionSpec {
+        name: "focus_up",
+        label: || fl!("focus-up"),
+        param: Param::None,
+        group: Group::Tiling,
+    },
     ActionSpec {
         name: "focus_down",
-        label: "Focus down",
+        label: || fl!("focus-down"),
         param: Param::None,
         group: Group::Tiling,
     },
-    ActionSpec { name: "swap_left", label: "Swap left", param: Param::None, group: Group::Tiling },
+    ActionSpec {
+        name: "swap_left",
+        label: || fl!("swap-left"),
+        param: Param::None,
+        group: Group::Tiling,
+    },
     ActionSpec {
         name: "swap_right",
-        label: "Swap right",
+        label: || fl!("swap-right"),
         param: Param::None,
         group: Group::Tiling,
     },
-    ActionSpec { name: "swap_up", label: "Swap up", param: Param::None, group: Group::Tiling },
-    ActionSpec { name: "swap_down", label: "Swap down", param: Param::None, group: Group::Tiling },
+    ActionSpec {
+        name: "swap_up",
+        label: || fl!("swap-up"),
+        param: Param::None,
+        group: Group::Tiling,
+    },
+    ActionSpec {
+        name: "swap_down",
+        label: || fl!("swap-down"),
+        param: Param::None,
+        group: Group::Tiling,
+    },
     // Floating mode
     ActionSpec {
         name: "snap_left",
-        label: "Snap to left half",
+        label: || fl!("snap-left"),
         param: Param::None,
         group: Group::Floating,
     },
     ActionSpec {
         name: "snap_right",
-        label: "Snap to right half",
+        label: || fl!("snap-right"),
         param: Param::None,
         group: Group::Floating,
     },
     // Window management (shared)
     ActionSpec {
         name: "toggle_float",
-        label: "Toggle tiling mode",
+        label: || fl!("toggle-tiling"),
         param: Param::None,
         group: Group::Windows,
     },
-    ActionSpec { name: "close", label: "Close window", param: Param::None, group: Group::Windows },
+    ActionSpec {
+        name: "close",
+        label: || fl!("close-window"),
+        param: Param::None,
+        group: Group::Windows,
+    },
     ActionSpec {
         name: "maximize",
-        label: "Maximize or restore",
+        label: || fl!("maximize"),
         param: Param::None,
         group: Group::Windows,
     },
     ActionSpec {
         name: "fullscreen",
-        label: "Full screen",
+        label: || fl!("full-screen"),
         param: Param::None,
         group: Group::Windows,
     },
-    ActionSpec { name: "minimize", label: "Minimize", param: Param::None, group: Group::Windows },
+    ActionSpec {
+        name: "minimize",
+        label: || fl!("minimize"),
+        param: Param::None,
+        group: Group::Windows,
+    },
     ActionSpec {
         name: "hide",
-        label: "Hide window (instant)",
+        label: || fl!("hide-window"),
         param: Param::None,
         group: Group::Windows,
     },
     ActionSpec {
         name: "restore_last",
-        label: "Restore minimized window",
+        label: || fl!("restore-window"),
         param: Param::None,
         group: Group::Windows,
     },
     ActionSpec {
         name: "resize_mode",
-        label: "Keyboard resize mode",
+        label: || fl!("resize-mode"),
         param: Param::None,
         group: Group::Windows,
     },
     ActionSpec {
         name: "grab_mode",
-        label: "Quick window grab",
+        label: || fl!("window-grab"),
         param: Param::None,
         group: Group::Windows,
     },
     // Workspaces (shared)
     ActionSpec {
         name: "focus_next",
-        label: "Next window",
+        label: || fl!("next-window"),
         param: Param::None,
         group: Group::Workspaces,
     },
     ActionSpec {
         name: "focus_prev",
-        label: "Previous window",
+        label: || fl!("previous-window"),
         param: Param::None,
         group: Group::Workspaces,
     },
     ActionSpec {
         name: "workspace",
-        label: "Switch to workspace 1–9",
+        label: || fl!("switch-workspace"),
         param: Param::Workspace,
         group: Group::Workspaces,
     },
     ActionSpec {
         name: "move_to_workspace",
-        label: "Move window to workspace 1–9",
+        label: || fl!("move-to-workspace"),
         param: Param::Workspace,
         group: Group::Workspaces,
     },
     // System & launcher (shared)
     ActionSpec {
         name: "launcher",
-        label: "Open app launcher",
+        label: || fl!("open-launcher"),
         param: Param::None,
         group: Group::System,
     },
-    ActionSpec { name: "lock", label: "Lock screen", param: Param::None, group: Group::System },
+    ActionSpec {
+        name: "lock",
+        label: || fl!("lock-screen"),
+        param: Param::None,
+        group: Group::System,
+    },
+    ActionSpec {
+        name: "monitor",
+        label: || fl!("open-monitor"),
+        param: Param::None,
+        group: Group::System,
+    },
     ActionSpec {
         name: "cycle_layout",
-        label: "Next keyboard layout",
+        label: || fl!("next-layout"),
         param: Param::None,
         group: Group::System,
     },
@@ -271,8 +313,8 @@ pub struct Slot {
 }
 
 impl Slot {
-    pub fn title(&self) -> &'static str {
-        ACTIONS[self.action].label
+    pub fn title(&self) -> String {
+        (ACTIONS[self.action].label)()
     }
 
     pub fn group(&self) -> Group {
@@ -495,7 +537,7 @@ impl Bindings {
     /// The first reason the whole set cannot be applied.
     pub fn problem(&self) -> Option<String> {
         if !self.duplicates().is_empty() {
-            return Some("Two shortcuts in the same mode share a chord.".into());
+            return Some(fl!("shortcuts-share-keys"));
         }
         self.rows.iter().find_map(Binding::problem)
     }

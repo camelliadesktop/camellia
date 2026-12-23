@@ -28,11 +28,31 @@ rustc_binary("camellia_store_app_bin") {
     "src/main.rs",
     "src/model.rs",
   ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_store_app.ftl",
+    "i18n/el/camellia_store_app.ftl",
+    "i18n/en/camellia_store_app.ftl",
+    "i18n/es/camellia_store_app.ftl",
+    "i18n/fr/camellia_store_app.ftl",
+    "i18n/it/camellia_store_app.ftl",
+    "i18n/nl/camellia_store_app.ftl",
+    "i18n/pl/camellia_store_app.ftl",
+    "i18n/pt/camellia_store_app.ftl",
+    "i18n/ro/camellia_store_app.ftl",
+    "i18n/sv/camellia_store_app.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_store_app",
+  ]
   deps = [
-    # W5: drawn with wgpu, falling back to tiny-skia (cpu+gpu).
     ":cosmic",
     "//sdk/fidl/fuchsia.mem:fuchsia.mem_rust",
+    "//src/camellia/camellia_app_text",
     "//src/camellia/camellia_apps:schema",
+    "//src/camellia/camellia_l10n",
     "//src/camellia/fidl/camellia.apps:camellia.apps_rust",
     "//src/camellia/fidl/camellia.files:camellia.files_rust",
     "//src/lib/fuchsia",
@@ -40,6 +60,8 @@ rustc_binary("camellia_store_app_bin") {
     "//third_party/rust_crates:anyhow",
     "//third_party/rust_crates:log",
     "//third_party/rust_crates:ron",
+
+    # W5: drawn with wgpu, falling back to tiny-skia (cpu+gpu).
   ]
 }
 

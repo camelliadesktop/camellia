@@ -1,0 +1,43 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+
+# A12b: the shipped keyboard layouts' codes and translated names
+# (documentation/g8_n0_intl_design.md §10).
+rustc_library("camellia_layouts") {
+  edition = "2024"
+  with_unit_tests = true
+  sources = [
+    "src/lib.rs",
+    "src/names.rs",
+  ]
+  inputs = [
+    # The window manager's tables, which the test holds the names to.
+    "//src/camellia/camellia_wm/src/layout_data/generated.rs",
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_layouts.ftl",
+    "i18n/el/camellia_layouts.ftl",
+    "i18n/en/camellia_layouts.ftl",
+    "i18n/es/camellia_layouts.ftl",
+    "i18n/fr/camellia_layouts.ftl",
+    "i18n/it/camellia_layouts.ftl",
+    "i18n/nl/camellia_layouts.ftl",
+    "i18n/pl/camellia_layouts.ftl",
+    "i18n/pt/camellia_layouts.ftl",
+    "i18n/ro/camellia_layouts.ftl",
+    "i18n/sv/camellia_layouts.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_layouts",
+  ]
+  deps = [ "//src/camellia/camellia_l10n" ]
+}
+
+fuchsia_unittest_package("camellia_layouts_tests") {
+  deps = [ ":camellia_layouts_test" ]
+}

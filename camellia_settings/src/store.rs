@@ -341,9 +341,16 @@ impl Store {
 /// the syntax back with two rules -- a mapping whose keys are all identifiers
 /// is a struct, one with any other key is a map -- and this list covers the
 /// case the rules cannot: a map whose keys happen to all be identifiers
-/// (`keybindings: { "F1": .. }`).
-const MAP_PATHS: &[&str] =
-    &["keybindings", "tiling_keybindings", "floating_keybindings", "default_apps"];
+/// (`keybindings: { "F1": .. }`). A map field added to a served document
+/// belongs here; the library is held to it by `packaged.rs`'s tests.
+const MAP_PATHS: &[&str] = &[
+    "keybindings",
+    "tiling_keybindings",
+    "floating_keybindings",
+    "default_apps",
+    // N3: an app's name by language (a list's items share its path).
+    "apps.names",
+];
 
 fn is_identifier(key: &str) -> bool {
     let mut chars = key.chars();

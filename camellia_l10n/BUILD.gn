@@ -1,0 +1,58 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/components.gni")
+import("//build/rust/rustc_library.gni")
+
+# N2: Camellia's own strings, translated (README.md;
+# documentation/g8_n0_intl_design.md §7).
+rustc_library("camellia_l10n") {
+  edition = "2024"
+  with_unit_tests = true
+  sources = [
+    "src/format.rs",
+    "src/lib.rs",
+  ]
+
+  # format.rs's catalogue. A component lists the same in its target.
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_l10n.ftl",
+    "i18n/el/camellia_l10n.ftl",
+    "i18n/en/camellia_l10n.ftl",
+    "i18n/es/camellia_l10n.ftl",
+    "i18n/fr/camellia_l10n.ftl",
+    "i18n/it/camellia_l10n.ftl",
+    "i18n/nl/camellia_l10n.ftl",
+    "i18n/pl/camellia_l10n.ftl",
+    "i18n/pt/camellia_l10n.ftl",
+    "i18n/ro/camellia_l10n.ftl",
+    "i18n/sv/camellia_l10n.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_l10n",
+  ]
+  deps = [
+    "//sdk/fidl/fuchsia.intl:fuchsia.intl_rust",
+    "//sdk/rust/zx",
+    "//src/camellia/camellia_intl",
+    "//src/lib/fuchsia-async",
+    "//src/lib/fuchsia-runtime",
+    "//third_party/rust_crates:futures",
+    "//third_party/rust_crates:i18n-embed",
+    "//third_party/rust_crates:i18n-embed-fl",
+    "//third_party/rust_crates:icu",
+    "//third_party/rust_crates:jiff",
+    "//third_party/rust_crates:jiff-icu",
+    "//third_party/rust_crates:log",
+    "//third_party/rust_crates:rust-embed",
+  ]
+  test_deps = [ "//src/lib/fuchsia" ]
+}
+
+fuchsia_unittest_package("camellia_l10n_tests") {
+  deps = [ ":camellia_l10n_test" ]
+}

@@ -68,8 +68,8 @@ pub enum Request {
     /// A12: start a `WindowManager.WatchLayout` loop; answers arrive as
     /// [`ShellEvent::Layout`].
     WatchLayout,
-    /// A12: `WindowManager.CycleLayout` -- the indicator was clicked.
-    CycleLayout,
+    /// A12b: `WindowManager.SetLayout`: this installed layout, by xkb name.
+    SetLayout { name: String },
     /// Launch the app `id` through `camellia.apps.Launcher` (P1a §9): the
     /// app host starts it, named with its id, or brings it forward.
     Launch { id: String },
@@ -80,6 +80,9 @@ pub enum Request {
     OpenSettings,
     /// P5: open (or raise) the Store, as `OpenSettings` does Settings.
     OpenStore,
+    /// M1: open (or raise) the System Monitor, as `OpenSettings` does
+    /// Settings.
+    OpenMonitor,
     /// Open (or raise) the About Camellia window.
     OpenAbout,
     /// A8 phase 4b, F0: start the applet `name` -- a **static child** of
@@ -255,7 +258,7 @@ pub enum ShellEvent {
     Windows(Vec<WindowSummary>),
     /// E4: this toggleable shell surface was shown (`true`) or hidden.
     ShellVisible(bool),
-    /// A12: the active keyboard layout (`"gr"`, `"EL"`) and the installed order.
+    /// A12: the active keyboard layout (`"gr"`, `"GR"`) and the installed order.
     Layout {
         name: String,
         label: String,
@@ -852,8 +855,8 @@ pub(crate) fn handle(
         Request::WatchLayout => {
             shell.spawn_local(watch_layout());
         }
-        Request::CycleLayout => {
-            shell.spawn_local(cycle_layout());
+        Request::SetLayout { name } => {
+            shell.spawn_local(set_layout(name));
         }
         Request::Launch { id } => {
             shell.spawn_local(launch(id));
@@ -863,6 +866,9 @@ pub(crate) fn handle(
         }
         Request::OpenStore => {
             shell.spawn_local(open_store());
+        }
+        Request::OpenMonitor => {
+            shell.spawn_local(open_monitor());
         }
         Request::OpenAbout => {
             shell.spawn_local(open_about());
@@ -2177,15 +2183,14 @@ async fn watch_layout() {
     }
 }
 
-async fn cycle_layout() {
-    match crate::wm_link::connect::<fidl_camellia_window::WindowManagerMarker>() {
-        Ok(proxy) => {
-            if let Err(e) = proxy.cycle_layout().await {
-                log::warn!("A12: CycleLayout transport error: {e:?}");
-            }
+async fn set_layout(name: String) {
+    surface_verb("SetLayout", move |p| async move {
+        if let Err(e) = p.set_layout(&name).await? {
+            log::warn!("A12b: SetLayout({name}) refused: {e:?}");
         }
-        Err(e) => log::warn!("A12: failed to connect to WindowManager: {e:?}"),
-    }
+        Ok(())
+    })
+    .await;
 }
 
 /// G6: one privileged call; the window manager does the launching.
@@ -2264,6 +2269,22 @@ async fn open_store() {
         Ok(Ok(())) => log::info!("P5: Store opened"),
         Ok(Err(e)) => log::warn!("P5: OpenStore refused: {e:?}"),
         Err(e) => log::warn!("P5: OpenStore transport error: {e:?}"),
+    }
+}
+
+/// M1: `WindowManager.OpenMonitor`.
+async fn open_monitor() {
+    let proxy = match crate::wm_link::connect::<fidl_camellia_window::WindowManagerMarker>() {
+        Ok(p) => p,
+        Err(e) => {
+            log::warn!("M1: failed to connect to WindowManager: {e:?}");
+            return;
+        }
+    };
+    match proxy.open_monitor().await {
+        Ok(Ok(())) => log::info!("M1: System Monitor opened"),
+        Ok(Err(e)) => log::warn!("M1: OpenMonitor refused: {e:?}"),
+        Err(e) => log::warn!("M1: OpenMonitor transport error: {e:?}"),
     }
 }
 

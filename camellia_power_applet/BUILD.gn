@@ -15,8 +15,28 @@ rustc_binary("camellia_power_applet_bin") {
     "src/power.rs",
     "src/source.rs",
   ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_power_applet.ftl",
+    "i18n/el/camellia_power_applet.ftl",
+    "i18n/en/camellia_power_applet.ftl",
+    "i18n/es/camellia_power_applet.ftl",
+    "i18n/fr/camellia_power_applet.ftl",
+    "i18n/it/camellia_power_applet.ftl",
+    "i18n/nl/camellia_power_applet.ftl",
+    "i18n/pl/camellia_power_applet.ftl",
+    "i18n/pt/camellia_power_applet.ftl",
+    "i18n/ro/camellia_power_applet.ftl",
+    "i18n/sv/camellia_power_applet.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_power_applet",
+  ]
   deps = [
     "//sdk/fidl/fuchsia.power.battery:fuchsia.power.battery_rust",
+    "//src/camellia/camellia_l10n",
     "//src/camellia/winit_fuchsia_runtime",
     "//src/lib/diagnostics/inspect/rust",
     "//src/lib/fidl/rust/fidl",

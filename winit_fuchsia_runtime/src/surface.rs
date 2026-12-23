@@ -218,6 +218,8 @@ impl FuchsiaSurface {
         // B27: every image created by this call, so a failure part-way through
         // can release them rather than leave them registered with Flatland.
         let mut created: Vec<flatland::ContentId> = Vec::with_capacity(raw_buffers.len());
+        // M1: what sysmem actually gave, which may exceed `vmo_size`.
+        let mut buffer_bytes = 0u64;
         // A closure rather than a helper so the sysmem2 buffer type never has
         // to be named (it is not a direct dependency; see CLAUDE.md).
         let result = (|| -> Result<Vec<Buffer>, anyhow::Error> {
@@ -236,6 +238,7 @@ impl FuchsiaSurface {
                 if actual_size < vmo_size as u64 {
                     anyhow::bail!("buffer {idx} VMO size {actual_size} < required {vmo_size}");
                 }
+                buffer_bytes += actual_size;
 
                 let mut mapping = Mapping::create_from_vmo(
                     &vmo,
@@ -315,6 +318,7 @@ impl FuchsiaSurface {
         // caller before it moved the accounting here.
         let mut accounting = carry.accounting;
         accounting.pool_size = RENDER_BUFFER_COUNT;
+        accounting.buffer_bytes = buffer_bytes;
         accounting.in_use = 0;
         let surface = Self {
             buffers,
@@ -422,6 +426,7 @@ impl FuchsiaSurface {
         let stride_bytes = envelope_width as usize * 4;
         let mut accounting = carry.accounting;
         accounting.pool_size = count;
+        accounting.buffer_bytes = swapchain.buffer_bytes();
         accounting.in_use = 0;
         let surface = Self {
             buffers,
@@ -515,6 +520,7 @@ impl FuchsiaSurface {
     pub fn adopt_carry(&mut self, carry: PoolCarry) {
         let mut accounting = carry.accounting;
         accounting.pool_size = self.accounting.pool_size;
+        accounting.buffer_bytes = self.accounting.buffer_bytes;
         accounting.in_use = self.accounting.in_use;
         self.accounting = accounting;
         self.pool_inspect = carry.inspect;
@@ -675,6 +681,7 @@ impl FuchsiaSurface {
         self.release_images(flatland);
         self.accounting.flush_on_rebuild();
         self.accounting.pool_size = 0;
+        self.accounting.buffer_bytes = 0;
         self.accounting.in_use = 0;
         self.sync_pool_inspect();
     }

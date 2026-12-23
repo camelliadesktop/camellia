@@ -158,6 +158,7 @@ rustc_binary("bin") {
     # The schema the fork uses too (one `camellia_apps` in the binary).
     "//sdk/rust/zx",
     "//src/camellia/camellia_apps:schema",
+    "//src/camellia/camellia_l10n",
     "//src/camellia/fidl/camellia.files:camellia.files_rust",
     "//src/camellia/fidl/camellia.settings:camellia.settings_rust",
     "//src/lib/fidl/rust/fidl",

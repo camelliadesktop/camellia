@@ -8,6 +8,7 @@
 // the user's files: each request brings the folders it may show.
 {
     include: [
+        "//src/camellia/winit_fuchsia_runtime/meta/intl.shard.cml",
         "inspect/client.shard.cml",
         "syslog/client.shard.cml",
 

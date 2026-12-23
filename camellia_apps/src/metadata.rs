@@ -8,6 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::translate::{self, Translation};
 use crate::{AppEntry, Library, is_app_id};
 
 /// Where a package keeps its metadata.
@@ -25,6 +26,10 @@ pub struct AppMetadata {
     pub name: String,
     /// One line, at most `MAX_SUMMARY` characters: the listing's subtitle.
     pub summary: String,
+    /// N3: the name, summary and permission reasons in other languages, by
+    /// language (`el`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub translations: std::collections::BTreeMap<String, Translation>,
     /// `MAJOR.MINOR.PATCH`. The store compares it (an image's copy against a
     /// pinned one), so it must move with every release.
     pub version: String,
@@ -180,6 +185,12 @@ impl AppMetadata {
         AppEntry {
             id: self.id.clone(),
             name: self.name.clone(),
+            names: self
+                .translations
+                .iter()
+                .filter(|(_, t)| !t.name.is_empty())
+                .map(|(language, t)| (language.clone(), t.name.clone()))
+                .collect(),
             icon: self.icon.fallback.clone(),
             icon_file,
             keywords: self.keywords.clone(),
@@ -191,6 +202,23 @@ impl AppMetadata {
                 width: a.width,
             }),
             url,
+        }
+    }
+
+    /// N3: take the words of the first of `languages` it is translated into.
+    pub fn localize(&mut self, languages: &[String]) {
+        let translations = std::mem::take(&mut self.translations);
+        let Some(t) = translate::pick(&translations, languages) else { return };
+        if !t.name.is_empty() {
+            self.name = t.name.clone();
+        }
+        if !t.summary.is_empty() {
+            self.summary = t.summary.clone();
+        }
+        for p in &mut self.permissions {
+            if let Some(reason) = t.reasons.get(&p.name) {
+                p.reason = reason.clone();
+            }
         }
     }
 
@@ -252,8 +280,29 @@ pub fn validate(metadata: &AppMetadata) -> Result<(), String> {
             metadata.id, metadata.component
         ));
     }
+    let one_line = |s: &str| s.chars().count() <= MAX_SUMMARY && !s.contains('\n');
     let summary = metadata.summary.trim();
-    if summary.is_empty() || summary.chars().count() > MAX_SUMMARY || summary.contains('\n') {
+    for (language, t) in &metadata.translations {
+        if !translate::is_language_tag(language) {
+            return Err(format!("{}: {language:?} is not a language", metadata.id));
+        }
+        if !one_line(&t.name) || !one_line(&t.summary) {
+            return Err(format!(
+                "{}: the {language} name and summary must each be one line of at most \
+                 {MAX_SUMMARY} characters",
+                metadata.id
+            ));
+        }
+        if let Some(p) =
+            t.reasons.keys().find(|p| metadata.permissions.iter().all(|q| q.name != **p))
+        {
+            return Err(format!("{}: a {language} reason for undeclared {p:?}", metadata.id));
+        }
+        if t.reasons.values().any(|r| r.trim().is_empty()) {
+            return Err(format!("{}: an empty {language} reason", metadata.id));
+        }
+    }
+    if summary.is_empty() || !one_line(summary) {
         return Err(format!(
             "{}: summary must be one line of 1..={MAX_SUMMARY} characters",
             metadata.id
@@ -426,6 +475,36 @@ mod tests {
             url: format!("fuchsia-pkg://camelliadesktop.org/{}#meta/{id}.cm", id.to_lowercase()),
             icon_file: format!("{APP_ID_PREFIX}{id}.svg"),
             metadata: metadata(id, name),
+        }
+    }
+
+    /// N3: a translation replaces what it has; the rest stays English, and
+    /// what it cannot mean is refused.
+    #[test]
+    fn a_translation_replaces_what_it_has() {
+        let text = |translations: &str| {
+            format!(
+                "({}, privacy: (network: true), permissions: [(name: \"network\", reason: \"Sync\")], translations: {{{translations}}})",
+                REQUIRED.join(", ")
+            )
+        };
+        let mut m = parse_metadata(&text(
+            r#""el": (name: "Κείμενο", reasons: {"network": "Συγχρονισμός"})"#,
+        ))
+        .unwrap();
+        let entry = m.entry("url".into(), String::new());
+        assert_eq!(entry.names["el"], "Κείμενο");
+        m.localize(&["el".into()]);
+        assert_eq!((m.name.as_str(), m.summary.as_str()), ("Κείμενο", "Edit text"));
+        assert_eq!(m.permissions[0].reason, "Συγχρονισμός");
+        let long = "x".repeat(MAX_SUMMARY + 1);
+        for bad in [
+            r#""Greek": (name: "Κείμενο")"#.to_string(),
+            format!(r#""el": (summary: "{long}")"#),
+            r#""el": (reasons: {"camera": "x"})"#.to_string(),
+            r#""el": (reasons: {"network": " "})"#.to_string(),
+        ] {
+            assert!(parse_metadata(&text(&bad)).is_err(), "{bad}");
         }
     }
 

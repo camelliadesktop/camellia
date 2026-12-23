@@ -16,9 +16,24 @@
 //!   caller's file code is plain `std::fs`. A protocol, not a routed
 //!   directory: a routed directory is opened once per client and cached, and
 //!   dies at the first logout (u6_per_user_state.md §7).
+//! - [`volume_name`] / [`VOLUME_PREFIX`]: an account's Fxfs volume name
+//!   (the daemon creates it; M1's System Monitor finds it in Fxfs's Inspect).
+
+camellia_l10n::catalogue!();
 
 use anyhow::{Context, Error, anyhow};
+use camellia_l10n::fl;
 use fidl_camellia_accounts as fa;
+
+/// Every account volume's name starts with this; the accounts daemon never
+/// creates, mounts or removes anything else, so `blob`, `data` and
+/// `unencrypted` are out of its reach.
+pub const VOLUME_PREFIX: &str = "camellia-user-";
+
+/// The Fxfs volume of account `account_id`.
+pub fn volume_name(account_id: &str) -> String {
+    format!("{VOLUME_PREFIX}{account_id}")
+}
 
 /// The account a session status names: its id while the session is
 /// `ACTIVE` or `LOCKED`, `None` while nobody is logged in.
@@ -41,23 +56,21 @@ pub fn is_admin(status: &fa::SessionStatus) -> bool {
 /// Settings both show (R3), and so the one place Epic N translates.
 /// `THROTTLED` says nothing of the wait: the greeter adds a countdown from
 /// `Greeter.GetAttempts`.
-pub fn error_text(error: fa::AccountError) -> &'static str {
+pub fn error_text(error: fa::AccountError) -> String {
     use fa::AccountError as E;
     match error {
-        E::WrongCredential => "That is not the right passphrase.",
-        E::Throttled => "Too many attempts. Try again in a while.",
-        E::PassphraseTooShort => "Use at least 12 characters.",
-        E::PassphraseInvalid => "That passphrase cannot be used.",
-        E::PassphraseGuessable => "Too easy to guess: avoid common passwords, patterns and names.",
-        E::InvalidName => "Enter a name.",
-        E::VolumeFailed => "The passphrase is right, but this account's storage would not open.",
-        E::NoSuchAccount => "That account no longer exists.",
-        E::NotPermitted => {
-            "Not allowed: only an administrator can do this, and there must always be one."
-        }
-        E::BadState => "That cannot be done while that account is logged in.",
-        E::TooManyAccounts => "There are as many accounts as this computer allows.",
-        _ => "Something went wrong. Try again.",
+        E::WrongCredential => fl!("wrong-passphrase"),
+        E::Throttled => fl!("too-many-attempts"),
+        E::PassphraseTooShort => fl!("passphrase-too-short"),
+        E::PassphraseInvalid => fl!("passphrase-invalid"),
+        E::PassphraseGuessable => fl!("passphrase-guessable"),
+        E::InvalidName => fl!("enter-a-name"),
+        E::VolumeFailed => fl!("storage-failed"),
+        E::NoSuchAccount => fl!("no-such-account"),
+        E::NotPermitted => fl!("not-permitted"),
+        E::BadState => fl!("account-in-use"),
+        E::TooManyAccounts => fl!("too-many-accounts"),
+        _ => fl!("something-wrong"),
     }
 }
 

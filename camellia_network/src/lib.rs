@@ -10,10 +10,13 @@
 //! connections themselves are [`client`] (F4a) and [`wifi_client`] (F4b);
 //! the Wi-Fi model is [`wifi`].
 
+camellia_l10n::catalogue!();
+
 pub mod client;
 pub mod wifi;
 pub mod wifi_client;
 
+use camellia_l10n::fl;
 use std::net::IpAddr;
 
 /// What an interface is, as the panel shows it.
@@ -61,11 +64,11 @@ impl Status {
     }
 
     /// The popup's "Internet" line.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Status::Online => "Connected",
-            Status::Limited => "No internet access",
-            Status::Offline => "Offline",
+            Status::Online => fl!("status-online"),
+            Status::Limited => fl!("status-limited"),
+            Status::Offline => fl!("status-offline"),
         }
     }
 }
@@ -126,13 +129,14 @@ pub fn row_icon(interface: &Interface) -> &'static str {
 
 /// "Wired, connected" -- the row's description.
 pub fn describe(interface: &Interface) -> String {
-    let kind = match interface.kind {
-        Kind::Wired => "Wired",
-        Kind::Wireless => "Wi-Fi",
-        Kind::Other => "Virtual",
-    };
-    let state = if interface.online { "connected" } else { "disconnected" };
-    format!("{kind}, {state}")
+    match (interface.kind, interface.online) {
+        (Kind::Wired, true) => fl!("wired-connected"),
+        (Kind::Wired, false) => fl!("wired-disconnected"),
+        (Kind::Wireless, true) => fl!("wifi-connected"),
+        (Kind::Wireless, false) => fl!("wifi-disconnected"),
+        (Kind::Other, true) => fl!("virtual-connected"),
+        (Kind::Other, false) => fl!("virtual-disconnected"),
+    }
 }
 
 /// One address line: the text, and whether it is dimmed (link-local).

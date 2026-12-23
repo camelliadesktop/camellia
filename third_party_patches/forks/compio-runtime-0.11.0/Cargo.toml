@@ -109,9 +109,6 @@ version = "1.18.0"
 [dependencies.pin-project-lite]
 version = "0.2.16"
 
-[dependencies.scoped-tls]
-version = "1.0.1"
-
 [dependencies.slab]
 version = "0.4.9"
 

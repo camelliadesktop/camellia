@@ -96,7 +96,7 @@ From a `BatteryInfo`:
            No battery
 
  Battery:  [battery]  54%
-           Charging -- 1 h 20 min until full     (or: 3 h 05 min left / Fully charged)
+           Full in 1 h 20 min                    (or: 3 h 05 min left / Fully charged)
            Power source: AC adapter               (or: Battery)
 ```
 

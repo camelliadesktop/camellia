@@ -5,6 +5,7 @@
 //! P7c: the update timer and check (p6).
 
 use super::*;
+use camellia_l10n::fl;
 
 impl Store {
     /// P6: one update check (p6 §3). Fails only when the catalogue could not
@@ -45,7 +46,9 @@ impl Store {
                     Ok(()) => {
                         log::info!("P6: updated {package} to {}", app.metadata.version);
                         self.apps_updated.add(1);
-                        names.push(app.metadata.name.clone());
+                        let mut shown = app.metadata.clone();
+                        shown.localize(&self.languages.borrow());
+                        names.push(shown.name);
                         updated.push(package);
                     }
                     Err(e) => {
@@ -97,6 +100,8 @@ impl Store {
                     continue;
                 }
             }
+            // M1: free space, on the same timer (and before every install).
+            self.check_disk_space_logged().await;
             let outcome = match self.check_for_updates().await {
                 Ok(_) => {
                     failures = 0;
@@ -138,7 +143,7 @@ pub(crate) async fn notify_updated(summary: String, body: String) -> Result<(), 
         .notify(&fnotify::Notification {
             summary: Some(summary),
             body: Some(body),
-            app_name: Some("Store".into()),
+            app_name: Some(fl!("store")),
             app_icon: Some("system-software-install-symbolic".into()),
             urgency: Some(fnotify::Urgency::Normal),
             ..Default::default()
