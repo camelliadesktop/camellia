@@ -40,9 +40,9 @@ code depends on. Task history lives in the per-task design docs.
 ## Status
 
 Epics A, B, C, D, E, K and T are complete (what remains in them is deferred,
-waits on hardware, or is K11, stem darkening), as is Epic F but F4b's Wi-Fi
-picker (F0-F9: applets, volume OSD, network, power, the workspace indicator,
-third-party applets), and G1/G3-G8 (G4b: app cursor shapes; G8, with Epic N and
+or waits on hardware), as is Epic F but F4b's Wi-Fi
+picker (F0-F10: applets, volume OSD, network, power, the workspace indicator,
+third-party applets, display), and G1/G3-G9 (G4b: app cursor shapes; G8, with Epic N and
 A12b: language, region and translations), accounts (U0-U2, U4-U8), storage and
 files (S0-S6e), P1a, H7, H0d (the appliance image, an alpha), app delivery
 P0-P7c, GPU rendering W0-W5 (wgpu; apps cpu+gpu on a hardware GPU, the shell on
@@ -51,7 +51,7 @@ BR9). The desktop is feature-complete for a single display: floating + tiling
 WM, full chrome and motion, panel, dock, launcher, notifications, applets,
 Settings, wallpapers, keyboard layouts, HiDPI scale, a curated font collection,
 encrypted per-user accounts with a greeter and lock, the Files app, the system
-file chooser, the Text Editor, file associations, the Store with automatic app
+file chooser, the Text Editor, the Calculator, file associations, the Store with automatic app
 and system updates, per-app permissions with consent, Camellia Browser
 (Chromium's WebEngine; a demo, also built for the GPU), the System Monitor with
 Quit and Force Quit, app sizes and a low-space warning, and a one-command test
@@ -65,8 +65,7 @@ release" (worked example: `documentation/f33_fuchsia_uptake.md`).
 
 **Next** (see the forward roadmaps): H0a/H0 (Intel 11th Gen NUC bring-up and 4K
 measurement — smoothness cannot be judged on FEMU; it decides W6, the NUC's
-Intel Vulkan driver), then F4b (Wi-Fi, on the NUC); K11 (stem darkening, then
-Regular) on the emulator; and before real devices P0d/P0c (a release image and
+Intel Vulkan driver), then F4b (Wi-Fi, on the NUC); and before real devices P0d/P0c (a release image and
 hosting on R2). P8 (channels) is deferred while there is one alpha channel.
 Publishing today: `camellia_store/README.md`.
 
@@ -136,6 +135,8 @@ fx set workbench_eng.x64 --balanced \
   scenarios marked `repository = true` against a throwaway test repository
   it creates, publishes and registers (`testing/golden/repository.py`;
   fresh keys in the build directory, never the real trust root).
+- **A new application starts from the template**: `tools/new_app.py
+  org.camelliadesktop.<Name> "<Name>" [--applet]` (T-APP, `templates/README.md`).
 - **Every new task lands with its scripted test** — a T3 scenario
   (`testing/golden/scenarios.toml`) or a T4 e2e case (`camellia_e2e_tests/`).
 - **Scripted input:** `ffx component explore core/ui --tools
@@ -243,21 +244,26 @@ routed *from* a dynamic collection member, so anything others must reach
   view by `ViewRef`, never a koid** -- holding it is the authority; the
   runtime's `views.rs` keeps each view's: activate, request state, watch
   focus/state/scale/close, set title/decorations, start move/resize, create
-  toplevel/popup, create a transient -- S3.3: a modal dialog, by the
+  toplevel/popup, start another instance (`NewWindow`), create a transient -- S3.3: a modal dialog, by the
   parent's `ViewRef`, modelled in `layout/transients.rs` -- register
   preferred geometry, shell size/visibility; E6: `SetShellProperties`, a
   shell surface's own anchor, layer, margin, zone, keyboard, pointer and
   visibility within its entry's `grants`; G4b: `SetCursor`, Wayland's
   cursor-shape-v1 model -- a named `CursorShape` (Wayland's 36, its
   numbering) or hidden, kept per view until the view changes it, never an
-  image),
+  image; G4c: `WatchPing`, asked after a press or key and answered from the
+  event loop -- silent for 3 s, the window's body shows the `wait` cursor),
   `WindowManager` (shell only: enumerate/control windows, workspaces, layouts,
   hosted surfaces, open Settings, the Store, the Monitor and About, toggle
   shell surfaces), `Popup` /
   `Positioner`, `WindowGeometryRegistry`, `AppActivator` (the app host
-  only: bring an app forward by app id).
-- `camellia.apps` — `Launcher` (`Launch`, and `Open` with documents; WM,
-  shell and files service; the app host serves it); `AppletHost` (SEC3:
+  only: bring an app forward by app id), `DesktopControl` (F10: the display
+  applet's: tiling, and "keep the screen on", held until logout or until the asking
+  connection closes).
+- `camellia.apps` — `Launcher` (`Launch`, `Open` with documents, and
+  `LaunchAnother`, New Window: another instance is the element
+  `<app id>.<n>`; an element's app is always `camellia_apps::app_of(name)`;
+  WM, shell and files service; the app host serves it); `AppletHost` (SEC3:
   the panel's alone, by the WM's dynamic offer to the panel's child; F8:
   `EmbedApplet`, an app's declared applet into the user layer's `#applets`
   behind the `panel.applet` permission, its view to the panel's token, its
@@ -272,8 +278,9 @@ routed *from* a dynamic collection member, so anything others must reach
   notification when it gets low, and `NO_SPACE` for any install below
   500 MiB -- with `SimulateFreeSpace` for tests) and `Catalog` (`Refresh`, `List`, `GetListing` over the signed
   catalogue package `fuchsia-pkg://camelliadesktop.org/catalog`, built by
-  `camellia_catalog`), both served by `camellia_store`, routed to
-  the Store app (P5) and `store-ctl`; `AppRemover` (the app host, for the store
+  `camellia_catalog`), both served by `camellia_store`: `Installer`
+  to `store-ctl` alone, `Catalog` to it and the Store app (P5), which installs
+  through `StoreInstaller`; `AppRemover` (the app host, for the store
   alone, P3b: checks the account against the user layer it acts on, asks
   the app to close through `camellia.window.AppActivator.CloseApp`, removes
   it through `element_manager`, refuses its launches meanwhile, then
@@ -289,8 +296,7 @@ routed *from* a dynamic collection member, so anything others must reach
   package**: the store refuses an install whose `app.ron` id another
   package has (the id is storage, library slot and uninstall target);
   `camellia_apps::is_app_id` / `is_component_name` are the one validator.
-- `camellia.files` — `OpenWith` (privileged: `files-ctl`, later the Files
-  app), `DocumentHandler` (served by the runtime in apps that include
+- `camellia.files` — `OpenWith` (privileged: the Files app, `files-ctl`), `DocumentHandler` (served by the runtime in apps that include
   `document_handler.shard.cml`), `Document` (one file, a one-entry
   directory), `FileChooser` (S3.4: every app; the picker serves it; the app
   sends its parent `ViewRef` and its own folders, `Place`, and gets back
@@ -305,7 +311,7 @@ routed *from* a dynamic collection member, so anything others must reach
   file's type is `camellia_mime` (extension, then content), the apps for
   it come from each library entry's `mime_types`, and the user's default
   per type is the library's `default_apps`, written only through
-  `camellia.settings.AssociationsManager` (Files, settings-ctl).
+  `camellia.settings.AssociationsManager` (Files, Settings, settings-ctl).
   S6a: `Trash` (Files alone): the files service keeps the Trash on the
   user's volume outside `files/` (`state/trash/`), with its items read-only
   to Files as the `trash` directory.
@@ -363,8 +369,9 @@ routed *from* a dynamic collection member, so anything others must reach
   live in `camellia_accounts/src/volume.rs::SYSTEM_STATE`; a unit test there
   holds the daemon's, the session's and each consumer's manifest to it.
 - `camellia.notifications` (`Notifier` for elements, `Notifications` shell
-  only), `camellia.settings` (`Config`, `Theme`, `Library`, `Fonts` + their
-  privileged managers), `camellia.fonts` (`Manager`, privileged),
+  only), `camellia.settings` (`Config`, `Theme`, `Library` + their
+  privileged managers; F10: `ModeManager`, light/dark/auto alone, also the
+  display applet's), `camellia.fonts` (`Manager`, privileged),
   `camellia.media.playback`, `camellia.test.puppet` (test only).
 - **Protocol budget:** the shell-to-compositor axis stays at four FIDLs
   (`window`, `notifications`, `clipboard`, and settings in place of
@@ -534,9 +541,11 @@ New work targets the libcosmic path. `winit_fuchsia_runtime`:
 ### Shell fleet
 
 Each is an **ordinary libcosmic app** plus configuration: `camellia_panel`
-(set `cosmic::applet`-style flags yourself: no headerbar, no content
+(set `cosmic::applet`-style flags yourself, and `resizable(Some(0.0))`, or
+resize edges take the clicks near its sides: no headerbar, no content
 container), `camellia_dock` (WM-owned auto-hide; `SetShellSize` makes the
-surface exactly the pill), `camellia_launcher` (toggleable overlay; hidden =
+surface exactly the pill), `camellia_launcher` (E4b: a grid of icons by category, from `app.ron`'s
+`categories`, with a search; a toggleable overlay; hidden =
 attached, opacity 0, parked off-screen — a detached viewport never links),
 `camellia_notifications_applet` (toasts are sticky popups),
 `camellia_clock_applet` (the model for new applets), `camellia_network_applet`
@@ -544,7 +553,8 @@ attached, opacity 0, parked off-screen — a detached viewport never links),
 wlancfg's single controller, taken per action; `camellia_network`),
 `camellia_power_applet` (F3: battery_manager; a drawn battery glyph, or the
 mains plug; the x64 board's fake battery is removed, scenarios simulate one
-with `power-ctl` in the `toolbox`), `camellia_monitor_applet`
+with `power-ctl` in the `toolbox`), `camellia_display_applet` (F10: the mode,
+tiling, keep the screen on), `camellia_monitor_applet`
 (M1: CPU and memory sparklines from `fuchsia.kernel.Stats` and the memory
 pressure level; off until an account turns it on, the catalogue's `shown:
 false`), `camellia_audio_applet`
@@ -591,8 +601,10 @@ from a curated collection (`camellia_font_server/fonts/` + `catalog.ron`:
 aliases, groups, stars, fallback chain) and `camellia.fonts.Manager` for
 user-installed fonts. Clients register the **whole collection lazily**
 (`fontdb::push_face_info`, one VMO per file, mapped on first read) via
-`camellia_fonts`. Defaults: **IBM Plex Sans Medium** (interface, C24) and **JetBrains
-Mono** (monospace), unhinted; per-script **companion fallback** (Plex
+`camellia_fonts`. Defaults: **IBM Plex Sans** Regular (interface) and **JetBrains
+Mono** (monospace), unhinted, with stem darkening and a light-text correction
+(K11, one glyph flag, `CacheKeyFlags::STEM_DARKENING`; a switch in Settings >
+Fonts); text an app shapes itself takes `iced_graphics::text::rendering_flags()`; per-script **companion fallback** (Plex
 Arabic/CJK…) ahead of Noto. No fonts are embedded in binaries. An interface
 family must have every weight with italics (cosmic-text uses the requested
 family only at an exact weight). The WM's text front door is `ChromeFonts`

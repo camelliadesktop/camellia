@@ -17,7 +17,8 @@ third_party_patches/
 ├── local-camellia_emu_large.json  blessed //local/camellia_emu_large.json (1920x1080 FEMU spec)
 ├── rust-crates-Cargo.lock      tested //third_party/rust_crates/Cargo.lock for F33
 ├── forks/                      blessed Rust fork trees (SOURCE OF TRUTH)
-├── submodules/                 pristine upstream git submodules (patch baselines)
+├── submodules/                 pristine upstream git submodules (patch baselines; cosmic_app_template
+│                               is what tools/new_app.py starts an app from, never patched)
 ├── patches/                    deltas from submodules/ -> forks/ (6 patched forks)
 ├── compat/                     static stand-ins for build.rs outputs (hermetic build)
 ├── empty/                      empty Windows crate stubs (windows-0.62.1, windows-core-0.61.2)
@@ -101,7 +102,7 @@ cfgs or `OUT_DIR` files receive them via `[gn.package.<crate>."<ver>"]`:
 
 **Public GN groups:** `cargo-gnaw` emits a public `group("<crate>")` only for crates
 listed directly in `[dependencies]` (e.g. `cosmic-text`, `lilt`, `ron`, `image`,
-`unicode-script`, `apply`, `resvg`, `infer`, `cosmic-theme`, `argon2`, `iced_wgpu`,
+`unicode-script`, `apply`, `resvg`, `infer`, `cosmic-theme`, `argon2`, `fend-core`, `iced_wgpu`,
 `wgpu`, `wgpu-hal`). Match the version already resolved in `Cargo.lock` to avoid duplicate
 builds.
 
@@ -115,20 +116,20 @@ baseline plus `patches/<name>.patch` delta (verified byte-for-byte by
 
 | Fork (`forks/<name>/`) | Upstream / Epoch | Patch (`patches/`) | Deployed to `//third_party/rust_crates/forks/`? | Summary of Fuchsia delta |
 |---|---|---|---|---|
-| `libcosmic` | `pop-os/libcosmic` `430f3d48` (Epoch 1.11.0) + `iced` `229186b5` | `libcosmic-fuchsia.patch` | Yes | `/icons` dir lookup, `camellia.settings` theme feed, `autosize`, Fuchsia Open With & file chooser hooks, `tiny_skia` damage + stride + `Outdated`, `iced_wgpu` Fuchsia compositor (`window/fuchsia.rs`), tokio `enable_time()` executor, D&D gates |
-| `winit_cosmic` | `pop-os/winit` `cosmic-0.14` (`0.31.0-beta.2`) | `winit-fuchsia.patch` | Yes | `winit-fuchsia/` backend crate (event loop, scale, title, move/resize, maximize/minimize, `request_size`, cursor icon/visibility); non-Fuchsia backends stripped |
+| `libcosmic` | `pop-os/libcosmic` `430f3d48` (Epoch 1.11.0) + `iced` `229186b5` | `libcosmic-fuchsia.patch` | Yes | `/icons` dir lookup, `camellia.settings` theme feed, `autosize`, Fuchsia Open With & file chooser hooks, `tiny_skia` damage + stride + `Outdated`, `iced_wgpu` Fuchsia compositor (`window/fuchsia.rs`), tokio `enable_time()` executor, D&D gates, text rendering flags (K5, K11) |
+| `winit_cosmic` | `pop-os/winit` `cosmic-0.14` (`0.31.0-beta.2`) | `winit-fuchsia.patch` | Yes | `winit-fuchsia/` backend crate (event loop, scale, title, move/resize, maximize/minimize, `request_size`, cursor icon/visibility, `run_on_loop`); non-Fuchsia backends stripped |
 | `softbuffer_cosmic` | `pop-os/softbuffer` `cosmic-4.0` (`0.4.1`) | `softbuffer-cosmic-fuchsia.patch` | Yes | Callback-driven `src/fuchsia.rs` (`PresentFn`, `PresentedFrame`, `KeepAlive`) |
 | `window_clipboard_cosmic` | `pop-os/window_clipboard` | `window-clipboard-fuchsia.patch` | Yes | `src/platform/fuchsia.rs` clipboard + in-app & cross-app D&D hooks; non-empty `dnd/src/platform/dummy.rs` |
-| `cosmic_files` | `pop-os/cosmic-files` `epoch-1.11.0` (`3cc4b80`) | `cosmic-files-fuchsia.patch` | **No (GPL-3.0, built in-place)** | Fuchsia entry point, places/sandboxing, file associations (`camellia_mime`), Trash backend, file-chooser client mode (`fuchsia-client`), `new-window` → new tab |
-| `cosmic_edit` | `pop-os/cosmic-edit` `epoch-1.11.0` (`4ac1cc8`) | `cosmic-edit-fuchsia.patch` | **No (GPL-3.0, built in-place)** | Fuchsia `main`, `git_fuchsia.rs` stub, Open With / Recents filtering, theme reload, system file chooser client |
+| `cosmic_files` | `pop-os/cosmic-files` `epoch-1.11.0` (`3cc4b80`) | `cosmic-files-fuchsia.patch` | **No (GPL-3.0, built in-place)** | Fuchsia entry point, places/sandboxing, file associations (`camellia_mime`), Trash backend, file-chooser client mode (`fuchsia-client`), New Window through the app host |
+| `cosmic_edit` | `pop-os/cosmic-edit` `epoch-1.11.0` (`4ac1cc8`) | `cosmic-edit-fuchsia.patch` | **No (GPL-3.0, built in-place)** | Fuchsia `main`, `git_fuchsia.rs` stub, Open With / Recents filtering, theme reload, system file chooser client, the toolkit's text rendering flags |
 | `raw-window-handle` | `0.6.2` | *(blessed copy only)* | Yes | `RawWindowHandle::Fuchsia` / `RawDisplayHandle::Fuchsia` (iced-0.14 path) |
 | `softbuffer` | `0.4.6` | *(blessed copy only)* | Yes | `src/backends/fuchsia.rs` (iced-0.14 path) |
 | `atomicwrites_cosmic` | `rust-atomicwrites` | *(blessed copy only, no delta)* | Yes | Path-redirect target for `[patch.crates-io]` |
 | `compio-driver-0.11.4`, `compio-runtime-0.11.0` | crates.io | *(blessed copy only)* | Yes | `impl AsRawFd` gated `not(target_os = "fuchsia")`; compio-runtime's current-runtime slot is a std `thread_local!` (an `Rc` clone), not `scoped-tls`, whose dependency is removed, so nothing Camellia ships carries the non-production tag (DEBT10) |
 | `polling-3.11.0` | crates.io | *(blessed copy only)* | Yes | `src/fuchsia.rs`: a Zircon-port backend chosen ahead of poll(2) on Fuchsia (DEBT19); under the crate's own licence, written to go upstream |
 | `recently-used-xbel-1.2.0` | crates.io | *(blessed copy only)* | Yes | `dir()` honours `$XDG_DATA_HOME` |
-| `cosmic-text-0.19.0` | crates.io | *(blessed copy only)* | Yes | `syntect` uses `default-fancy` (pure Rust, no Oniguruma); N5: a script's fallback family at its nearest weight (`font/fallback/mod.rs`), and Han shapes chosen by subtag, so `zh-Hant` is Traditional (`unix.rs`) |
-| `cryoglyph` | `iced-rs/cryoglyph` `e429a025` | *(blessed copy only)* | Yes | `[dev-dependencies]` and `[[bench]]` stripped |
+| `cosmic-text-0.19.0` | crates.io | *(blessed copy only)* | Yes | `syntect` uses `default-fancy` (pure Rust, no Oniguruma); N5: a script's fallback family at its nearest weight (`font/fallback/mod.rs`), and Han shapes chosen by subtag, so `zh-Hant` is Traditional (`unix.rs`); K11: `STEM_DARKENING` and `light_text_coverage` (`swash.rs`, `glyph_cache.rs`) |
+| `cryoglyph` | `iced-rs/cryoglyph` `e429a025` | *(blessed copy only)* | Yes | `[dev-dependencies]` and `[[bench]]` stripped; K11: the light-text correction in the shader |
 | `cosmic-syntax-theme` | `pop-os/cosmic-syntax-theme` `b1e1eb0` | *(blessed copy only)* | Yes | `build = false`; pre-rendered `.tmTheme` files in `compat/cosmic-syntax-theme/` |
 
 Keep `libcosmic`, `cosmic_files`, and `cosmic_edit` on the same COSMIC epoch when bumping.

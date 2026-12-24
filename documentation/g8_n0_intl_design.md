@@ -1323,3 +1323,22 @@ unit test for the language among them. Viewed on FEMU: Region & Language with
 Traditional Chinese, Japanese, Korean, Punjabi and Santali listed, and the
 clock's calendar in Japanese, Traditional Chinese and Punjabi. The WM logged
 each language change; a window title in Chinese or Japanese was not viewed.
+
+## 28. N6 close-out (2026-12-23)
+
+Camellia Play (16 strings) and Camellia Browser (13, shared by its CPU and GPU
+builds) have catalogues in the eleven languages. No manifest changed: both
+already had the profile and the zone files.
+
+- **Errors.** Both showed raw error text, which cannot be translated. The
+  window now says what happened in one sentence; the reason is in the log.
+- **Permission names** in the browser's notices come from `camellia_app_text`,
+  so they are the words Settings > Apps shows.
+- **Web pages** are told the account's first language: `navigator.languages`
+  is `el` for Greek, then English. WebEngine reads the profile itself. The
+  `Accept-Language` header was not looked at.
+- **Still English:** the browser's bundled home page (a description of the
+  demo), and the test and demo apps, on purpose.
+
+**Tests.** T3 `intl_play_and_browser`; unit: every language's Play errors name
+the file. Both windows viewed in Greek on FEMU.

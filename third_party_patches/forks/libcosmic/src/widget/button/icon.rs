@@ -52,7 +52,7 @@ impl<Message> Button<'_, Message> {
             icon_size: if icon.handle.symbolic { 16 } else { 24 },
             line_height: 20,
             font_size: 14,
-            font_weight: crate::font::regular_weight(),
+            font_weight: Weight::Normal,
             class: ButtonClass::Icon,
             variant: icon,
         }
@@ -64,7 +64,7 @@ impl<Message> Button<'_, Message> {
         let theme = guard.cosmic();
 
         self.font_size = 14;
-        self.font_weight = crate::font::regular_weight();
+        self.font_weight = Weight::Normal;
         self.icon_size = 16;
         self.line_height = 20;
         self.padding = Padding::from(theme.space_xxs());
@@ -79,7 +79,7 @@ impl<Message> Button<'_, Message> {
         let theme = guard.cosmic();
 
         self.font_size = 24;
-        self.font_weight = crate::font::regular_weight();
+        self.font_weight = Weight::Normal;
         self.icon_size = 32;
         self.line_height = 32;
         self.padding = Padding::from(theme.space_xs());
@@ -94,7 +94,7 @@ impl<Message> Button<'_, Message> {
         let theme = guard.cosmic();
 
         self.font_size = 28;
-        self.font_weight = crate::font::regular_weight();
+        self.font_weight = Weight::Normal;
         self.icon_size = 40;
         self.line_height = 36;
         self.padding = Padding::from(theme.space_xs());

@@ -4,3 +4,11 @@
 
 search = Search applications
 no-matches = No matching applications
+# The category buttons and headings. `empty` stands under one with no apps.
+all = All
+productivity = Productivity
+media = Media
+internet = Internet
+system = System
+utilities = Utilities
+empty = No applications

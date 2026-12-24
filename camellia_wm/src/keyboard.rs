@@ -515,9 +515,19 @@ impl CamelliaWm {
         // is "no target", and a key held across its arrival is synced to it.
         let target =
             koid.filter(|k| self.kbd.client_listeners.contains_key(k)).map(|k| k.raw_koid());
-        // G4b: typing into an application hides the pointer until it moves.
-        if target.is_some() && events.iter().any(is_typing) {
+        // G4b: typing into an application hides the pointer until it moves;
+        // not into one that does not respond, whose spinner says so (G4c).
+        if target.is_some_and(|k| self.lifecycle.pings.is_responding(k))
+            && events.iter().any(is_typing)
+        {
             self.hide_cursor_for_typing();
+        }
+
+        // G4c: the client has something to handle.
+        if let Some(koid) = target
+            && events.iter().any(|e| e.type_ == Some(input3::KeyEventType::Pressed))
+        {
+            self.ping(koid);
         }
 
         // B25: route through the ledger, which prefixes a `CANCEL` to the

@@ -29,6 +29,7 @@ ALIASES = ("camelliadesktop.org", "staging.camelliadesktop.org")
 # What the repository scenarios install, and the catalogue that lists them
 # (always from the same build: it names their hashes).
 PACKAGES = (
+    "obj/src/camellia/camellia_template_example/camellia_template_example/package_manifest.json",
     "obj/src/camellia/camellia_test_applet/camellia_test_applet/package_manifest.json",
     "obj/src/camellia/camellia_test_applet/camellia_test_applet_hang/package_manifest.json",
     "obj/src/camellia/camellia_test_applet/camellia_test_applet_wide_a/package_manifest.json",

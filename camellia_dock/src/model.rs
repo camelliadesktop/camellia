@@ -338,6 +338,7 @@ mod tests {
             icon_file: String::new(),
             url: format!("fuchsia-pkg://fuchsia.com/{stem}_pkg#meta/{stem}.cm"),
             keywords: vec![],
+            categories: vec![],
             hidden: false,
             mime_types: vec![],
             applet: None,

@@ -26,6 +26,11 @@ watched by hanging get, so a change in the Settings application is live):
   the bars either side are the desktop colour, because the image is simply
   allocated at its fitted size), or `stretch` (ignore the aspect ratio).
 
+Behind a panel along the top it draws a soft **shade** into the picture (C25,
+`src/shade.rs`), so the panel needs no edge: in dark mode the light parts are
+toned down, in light mode the dark parts are lifted. Its strength is
+"Top bar shade" in Settings; Inspect has `shade_percent`.
+
 ## How it works
 
 - A viewport resize or a configuration change rebuilds the picture. Decoding

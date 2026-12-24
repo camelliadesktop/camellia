@@ -47,6 +47,8 @@ pub struct Applet {
 pub const CATALOGUE: &[Applet] = &[
     // A20a: the clock and its calendar.
     Applet { name: "clock", width: 240.0, zone: Zone::Center, shown: true },
+    // F10: the mode, tiling, keep the screen on.
+    Applet { name: "display", width: 28.0, zone: Zone::End, shown: true },
     // F5: the volume; its popup's slider, mute and output.
     Applet { name: "audio", width: 28.0, zone: Zone::End, shown: true },
     // F4: the network status; its popup's interfaces and (F4b) Wi-Fi.
@@ -336,7 +338,7 @@ mod tests {
     fn the_defaults_are_todays_bar() {
         assert_eq!(
             Layout::defaults(),
-            layout(&[], &["clock"], &["audio", "network", "power", "notifications"])
+            layout(&[], &["clock"], &["display", "audio", "network", "power", "notifications"])
         );
         let p = parse_doc("(theme: ())");
         assert_eq!(p, Parsed { layout: Layout::defaults(), dropped: vec![], error: None });
@@ -354,7 +356,10 @@ mod tests {
     #[test]
     fn an_empty_list_is_empty_and_a_missing_zone_is_the_default() {
         let p = parse_doc(r#"(panel: (applets: (center: [])))"#);
-        assert_eq!(p.layout, layout(&[], &[], &["audio", "network", "power", "notifications"]));
+        assert_eq!(
+            p.layout,
+            layout(&[], &[], &["display", "audio", "network", "power", "notifications"])
+        );
     }
 
     #[test]
@@ -411,7 +416,7 @@ mod tests {
         let both = [weather, cpu];
         let p = parse(r#"(panel: (applets: (start: ["org.example.Cpu"])))"#, &both);
         assert_eq!(p.layout.start, ["org.example.Cpu"]);
-        assert_eq!(p.layout.end, ["audio", "network", "power", "notifications"]);
+        assert_eq!(p.layout.end, ["display", "audio", "network", "power", "notifications"]);
         assert_eq!(
             p.layout.leading,
             ["org.example.Weather"],
@@ -506,6 +511,8 @@ mod tests {
         only("camellia.notifications.Notifications", "notifications");
         only("fuchsia.settings.Audio", "audio");
         only("fuchsia.media.AudioDeviceEnumerator", "audio");
+        only("camellia.settings.ModeManager", "display");
+        only("camellia.window.DesktopControl", "display");
         only("fuchsia.net.interfaces.State", "network");
         only("fuchsia.net.reachability.Monitor", "network");
         only("fuchsia.wlan.policy.ClientProvider", "network");

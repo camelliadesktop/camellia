@@ -11,6 +11,7 @@ change is a single-file fix -- and so `test_golden.py` can exercise the
 comparator with none of this imported.
 """
 
+import functools
 import json
 import os
 import shlex
@@ -42,6 +43,26 @@ class DeviceError(Exception):
 _TARGET = None
 
 
+@functools.cache
+def ffx_tool():
+    """The `ffx` every call runs: the build's own, not the one on the PATH.
+
+    That one is `fx`'s wrapper, which takes 0.4 s to find the build and start
+    this same program: two thirds of a call, and the suite is little but calls.
+    The wrapper is the fallback for a tree with no build directory. Either one
+    works only from inside the tree.
+    """
+    root = os.environ.get("FUCHSIA_DIR") or os.path.abspath(
+        os.path.join(os.path.dirname(__file__), *[".."] * 4)
+    )
+    try:
+        with open(os.path.join(root, ".fx-build-dir")) as f:
+            tool = os.path.join(root, f.read().strip(), "host_x64", "ffx")
+    except OSError:
+        return "ffx"
+    return tool if os.path.isfile(tool) and os.access(tool, os.X_OK) else "ffx"
+
+
 def target():
     """The target every call names with `-t`, resolved once per run.
 
@@ -58,7 +79,7 @@ def target():
         name = os.environ.get("FUCHSIA_NODENAME")
         if not name:
             proc = subprocess.run(
-                ["ffx", "--machine", "json", "target", "list"],
+                [ffx_tool(), "--machine", "json", "target", "list"],
                 capture_output=True,
                 text=True,
                 timeout=DEFAULT_TIMEOUT,
@@ -78,7 +99,7 @@ def target():
 
 def _ffx(args, timeout=DEFAULT_TIMEOUT, check=True):
     proc = subprocess.run(
-        ["ffx", "-t", target(), *args],
+        [ffx_tool(), "-t", target(), *args],
         capture_output=True,
         text=True,
         timeout=timeout,
@@ -94,7 +115,7 @@ def _ffx(args, timeout=DEFAULT_TIMEOUT, check=True):
 def ssh(command, timeout=DEFAULT_TIMEOUT, stdin=None):
     """Run a shell command on the device, returning stdout."""
     proc = subprocess.run(
-        ["ffx", "-t", target(), "target", "ssh", command],
+        [ffx_tool(), "-t", target(), "target", "ssh", command],
         capture_output=True,
         text=True,
         timeout=timeout,
@@ -206,11 +227,13 @@ def screenshot_stable(
         if matches >= required - 1 and now - since >= still_for:
             return current
         if now >= deadline:
-            raise DeviceError(
+            error = DeviceError(
                 f"frame never stabilised: not still for {still_for:.0f}s within "
                 f"{timeout:.0f}s. Something is animating -- a focused text field "
                 "blinks its caret forever (A11), and so does any client animation."
             )
+            error.frame = current
+            raise error
 
 
 def _region_bytes(raw, regions, width=1920):
@@ -612,7 +635,7 @@ def presents_total():
         raise DeviceError(f"could not read presents_total: {exc}") from exc
 
 
-def settle(stable_polls=3, timeout=90.0, interval=0.0):
+def settle(quiet_for=1.2, timeout=90.0):
     """Block until the WM stops presenting -- a cheap first gate, not a proof.
 
     This is the A10 idle property used as a synchronisation primitive: a WM that
@@ -621,8 +644,8 @@ def settle(stable_polls=3, timeout=90.0, interval=0.0):
 
     **It is never the whole answer.** It says "the WM has stopped", which only
     means "done" once you already know the thing you are waiting for has
-    started -- and three consecutive reads of a counter that has not moved *yet*
-    are indistinguishable from three reads of one that has finished. Every
+    started -- and a counter that has not moved *yet* is indistinguishable from
+    one that has finished. Every
     caller needs its own liveness precondition: `session_restart` waits for the
     first present, `wait_for_tiles` waits for the window to exist, and
     `screenshot_stable` compares pixels. See the design doc, sections 9.3 and
@@ -631,17 +654,19 @@ def settle(stable_polls=3, timeout=90.0, interval=0.0):
     **Caveat, from A11:** a focused `text_input` blinks its caret forever, so
     presents never freeze. No scenario may end its staging with a text field
     focused.
+
+    Quiet is measured in time, not reads, as in `screenshot_stable`: how long a
+    read takes must not decide how long the WM has to stay quiet.
     """
-    deadline = time.time() + timeout
-    last, repeats = None, 0
-    while time.time() < deadline:
+    deadline = time.monotonic() + timeout
+    last, since = None, 0.0
+    while time.monotonic() < deadline:
+        now = time.monotonic()
         current = presents_total()
-        repeats = repeats + 1 if current == last else 0
-        last = current
-        if repeats >= stable_polls - 1:
+        if current != last:
+            last, since = current, time.monotonic()
+        elif now - since >= quiet_for:
             return current
-        if interval:
-            time.sleep(interval)
     raise DeviceError(
         f"scene never settled: presents_total still moving after {timeout}s "
         f"(last {last}). A focused text field will do this -- see B8 section 2."

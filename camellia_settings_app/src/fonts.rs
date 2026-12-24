@@ -7,8 +7,6 @@
 //! per family from the listing if that is unavailable), the order the page
 //! shows it in, and the star toggle.
 
-use camellia_l10n::fl;
-
 /// One family the font server lists.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Family {
@@ -30,34 +28,12 @@ pub struct Family {
     pub weights: Vec<u16>,
 }
 
-/// C24: a weight's name, as font menus label it.
-pub fn weight_name(w: u16) -> String {
-    match w {
-        100 => fl!("weight-thin"),
-        200 => fl!("weight-extra-light"),
-        300 => fl!("weight-light"),
-        400 => fl!("weight-regular"),
-        450 => fl!("weight-text"),
-        500 => fl!("weight-medium"),
-        600 => fl!("weight-semibold"),
-        700 => fl!("weight-bold"),
-        800 => fl!("weight-extra-bold"),
-        900 => fl!("weight-black"),
-        _ => w.to_string(),
-    }
-}
-
-/// C24: the weight to use from `available` when `want` is asked for: `want`
-/// itself if the family has it, else Regular, else the nearest. With nothing
-/// known, `want` (the server matches it as before).
-pub fn pick_weight(want: u16, available: &[u16]) -> u16 {
-    if available.is_empty() || available.contains(&want) {
-        return want;
-    }
-    if available.contains(&400) {
-        return 400;
-    }
-    *available.iter().min_by_key(|&&w| (w as i32 - want as i32).abs()).unwrap()
+/// The weight to use a family at: Regular, else the nearest it has, since text
+/// asked for at a weight a family lacks is drawn in another family (C24). With
+/// nothing known, Regular.
+pub fn regular_weight(available: &[u16]) -> u16 {
+    const REGULAR: u16 = 400;
+    available.iter().copied().min_by_key(|w| w.abs_diff(REGULAR)).unwrap_or(REGULAR)
 }
 
 /// The preview for a family that covers Latin (and for one whose scripts are
@@ -291,16 +267,13 @@ mod tests {
         }
     }
 
-    /// C24: a family is asked for a weight it has: the wanted one, else
-    /// Regular, else the nearest.
+    /// C24, K11: a family is used at Regular, or the nearest it has.
     #[test]
-    fn a_weight_is_picked_from_what_the_family_has() {
-        assert_eq!(pick_weight(500, &[100, 300, 400, 500, 700]), 500);
-        assert_eq!(pick_weight(500, &[400, 700]), 400);
-        assert_eq!(pick_weight(500, &[300, 600]), 600);
-        assert_eq!(pick_weight(500, &[]), 500);
-        assert_eq!(weight_name(500), "Medium");
-        assert_eq!(weight_name(550), "550");
+    fn a_family_is_used_at_regular_or_the_nearest_it_has() {
+        assert_eq!(regular_weight(&[100, 300, 400, 500, 700]), 400);
+        assert_eq!(regular_weight(&[500, 700]), 500);
+        assert_eq!(regular_weight(&[200, 900]), 200);
+        assert_eq!(regular_weight(&[]), 400);
     }
 
     /// K8: emoji and icon fonts preview their own text; a non-Latin font

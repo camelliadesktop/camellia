@@ -133,7 +133,7 @@ base = "toast"
   corner = "top-right"
   rect = [-404, 36, 400, 172]
 
-# The launcher, centred: its search field and first rows. The field is two
+# The launcher, centred: its search field, categories and first rows. The field is two
 # crops either side of the caret, which blinks forever (A11), as in the base
 # scenario.
 [scene.launcher]
@@ -143,19 +143,19 @@ base = "launcher"
   name = "field_left"
   at = "display"
   corner = "center"
-  rect = [-248, -268, 60, 64]
+  rect = [-368, -268, 60, 68]
 
   [[scene.launcher.crop]]
   name = "field_right"
   at = "display"
   corner = "center"
-  rect = [-170, -268, 418, 64]
+  rect = [-284, -268, 652, 68]
 
   [[scene.launcher.crop]]
-  name = "rows"
+  name = "grid"
   at = "display"
   corner = "center"
-  rect = [-248, -204, 496, 156]
+  rect = [-368, -200, 736, 200]
 
 # The dock's pill at the bottom edge.
 [scene.dock]

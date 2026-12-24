@@ -201,7 +201,7 @@ pub async fn run(actions: &[Action], verbose: bool) -> Result<(), Error> {
             return Err(e.context(format!("action {i}: {action:?}")));
         }
     }
-    if devices.keyboard.is_some() || devices.mouse.is_some() {
+    if devices.keyboard.is_some() || devices.mouse.is_some() || devices.media.is_some() {
         fasync::Timer::new(TEARDOWN_GRACE).await;
     }
     Ok(())

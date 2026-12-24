@@ -97,6 +97,10 @@ static CONFIRM_OPEN_WITH_BUTTON_ID: LazyLock<widget::Id> =
 static CONFIRM_CONTEXT_ACTION_BUTTON_ID: LazyLock<widget::Id> =
     LazyLock::new(|| widget::Id::new("confirm-context-action-button"));
 
+// Camellia
+static KEEP_OPEN_BUTTON_ID: LazyLock<widget::Id> =
+    LazyLock::new(|| widget::Id::new("keep-open-button"));
+
 static EMPTY_TRASH_BUTTON_ID: LazyLock<widget::Id> =
     LazyLock::new(|| widget::Id::new("empty-trash-button"));
 
@@ -524,6 +528,8 @@ impl AsRef<str> for ArchiveType {
 
 #[derive(Clone, Debug)]
 pub enum DialogPage {
+    /// Camellia: the window was asked to close while operations are running
+    CloseWhileBusy,
     Compress {
         paths: Box<[PathBuf]>,
         to: PathBuf,
@@ -747,6 +753,8 @@ pub struct App {
     pending_operation_id: u64,
     pending_operations: BTreeMap<u64, (Operation, Controller)>,
     progress_operations: BTreeSet<u64>,
+    /// Camellia: close the window once no operation is pending
+    close_when_idle: bool,
     complete_operations: BTreeMap<u64, Operation>,
     failed_operations: BTreeMap<u64, (Operation, Controller, String)>,
     scrollable_id: widget::Id,
@@ -779,6 +787,54 @@ impl App {
     /// Returns true if the clipboard cache contains pasteable content
     fn clipboard_has_content(&self) -> bool {
         !matches!(self.clipboard_cache, ClipboardCache::Empty)
+    }
+
+    /// Camellia: a close while operations are pending. The desktop ends an app with its last
+    /// window, which would cut a copy off, so the window stays: until a moment's work is done
+    /// or a cancelled one has cleaned up, or, for work that shows its progress, until the user
+    /// has chosen.
+    fn close_while_busy(&mut self) -> Task<Message> {
+        self.close_when_idle = !self
+            .pending_operations
+            .values()
+            .any(|(op, controller)| {
+                op.show_progress_notification() && !controller.is_cancelled()
+            });
+        if self.close_when_idle
+            || matches!(self.dialog_pages.front(), Some(DialogPage::CloseWhileBusy))
+        {
+            return Task::none();
+        }
+        // The gallery would cover the dialog
+        let entity = self.tab_model.active();
+        if let Some(tab) = self.tab_model.data_mut::<Tab>(entity) {
+            tab.gallery = false;
+        }
+        Task::batch([
+            self.dialog_pages.push_front(DialogPage::CloseWhileBusy),
+            focus(KEEP_OPEN_BUTTON_ID.clone()),
+        ])
+    }
+
+    /// Camellia: once nothing is pending, takes the question away and does the close that
+    /// waited, unless an operation failed and its dialog has yet to be read.
+    fn close_if_idle(&mut self) -> Task<Message> {
+        if !self.pending_operations.is_empty() {
+            return Task::none();
+        }
+        self.dialog_pages
+            .pages
+            .retain(|page| !matches!(page, DialogPage::CloseWhileBusy));
+        let failed = self.dialog_pages.pages.iter().any(|page| {
+            matches!(
+                page,
+                DialogPage::FailedOperations(_) | DialogPage::ExtractPassword { .. }
+            )
+        });
+        if std::mem::take(&mut self.close_when_idle) && !failed {
+            return self.update(Message::WindowClose);
+        }
+        Task::none()
     }
 
     fn push_dialog(&mut self, page: DialogPage, focus_id: Option<widget::Id>) -> Task<Message> {
@@ -2464,6 +2520,7 @@ impl Application for App {
             pending_operation_id: 0,
             pending_operations: BTreeMap::new(),
             progress_operations: BTreeSet::new(),
+            close_when_idle: false,
             complete_operations: BTreeMap::new(),
             failed_operations: BTreeMap::new(),
             scrollable_id: widget::Id::new("File Scrollable"),
@@ -3154,6 +3211,17 @@ impl Application for App {
                 if let Some((dialog_page, task)) = self.dialog_pages.pop_front() {
                     let mut tasks = vec![task];
                     match dialog_page {
+                        DialogPage::CloseWhileBusy => {
+                            // An operation removes its half-copied file as it stops, so the
+                            // window closes only once all have. One that waits for an answer
+                            // about replacing a file gets "cancel" from its dropped dialog.
+                            self.close_when_idle = true;
+                            self.dialog_pages
+                                .pages
+                                .retain(|page| !matches!(page, DialogPage::Replace { .. }));
+                            tasks.push(self.update(Message::PendingCancelAll));
+                            tasks.push(self.close_if_idle());
+                        }
                         DialogPage::Compress {
                             paths,
                             to,
@@ -3325,6 +3393,7 @@ impl Application for App {
                     return Task::batch(tasks);
                 }
             }
+            Message::DialogPush(DialogPage::Replace { .. }, _) if self.close_when_idle => {}
             Message::DialogPush(dialog_page, focused_id) => {
                 return self.push_dialog(dialog_page, focused_id);
             }
@@ -3464,7 +3533,8 @@ impl Application for App {
             Message::MaybeExit => {
                 if self.core.main_window_id().is_none() && self.pending_operations.is_empty() {
                     // Exit if window is closed and there are no pending operations
-                    process::exit(0);
+                    // Camellia: through the event loop, which waits for the window's fade
+                    return cosmic::iced::exit();
                 }
             }
             Message::LaunchUrl(url) => match open::that_detached(&url) {
@@ -3835,17 +3905,12 @@ impl Application for App {
                         .map(|path| self.open_tab(Location::Path(path), false, None)),
                 );
             }
-            // Camellia: a new tab per folder (see `WindowNew`).
+            // Camellia: the app host starts the second instance (see `WindowNew`).
             #[cfg(target_os = "fuchsia")]
-            Message::OpenInNewWindow(entity_opt) => {
-                let paths: Vec<PathBuf> =
-                    self.selected_paths(entity_opt).filter(|p| p.is_dir()).collect();
-                let tasks: Vec<_> = paths
-                    .into_iter()
-                    .map(|path| self.open_tab(Location::Path(path), true, None))
-                    .collect();
-                return Task::batch(tasks);
-            }
+            Message::OpenInNewWindow(entity_opt) => self
+                .selected_paths(entity_opt)
+                .filter(|p| p.is_dir())
+                .for_each(|path| crate::fuchsia::new_window(&Location::Path(path))),
             #[cfg(not(target_os = "fuchsia"))]
             Message::OpenInNewWindow(entity_opt) => match env::current_exe() {
                 Ok(exe) => self
@@ -4198,18 +4263,21 @@ impl Application for App {
                 }
             }
             Message::PendingComplete(id, op_sel) => {
-                return self.handle_completed_operations(vec![(id, op_sel)]);
+                let task = self.handle_completed_operations(vec![(id, op_sel)]);
+                return Task::batch([task, self.close_if_idle()]);
             }
             Message::PendingDismiss => {
                 self.progress_operations.clear();
             }
             Message::PendingError(id, err) => {
-                return self.handle_operation_errors(vec![(id, err)]);
+                let task = self.handle_operation_errors(vec![(id, err)]);
+                return Task::batch([task, self.close_if_idle()]);
             }
             Message::PendingResults(completed, errors) => {
                 return Task::batch(vec![
                     self.handle_completed_operations(completed),
                     self.handle_operation_errors(errors),
+                    self.close_if_idle(),
                 ]);
             }
             Message::PendingPause(id, pause) => {
@@ -4643,10 +4711,9 @@ impl Application for App {
                         tab::Command::OpenInNewTab(path) => {
                             commands.push(self.open_tab(Location::Path(path), false, None));
                         }
-                        // Camellia: a new tab, opened (see `WindowNew`).
-                        #[cfg(target_os = "fuchsia")]
+                        #[cfg(target_os = "fuchsia")] // Camellia: see `WindowNew`
                         tab::Command::OpenInNewWindow(path) => {
-                            commands.push(self.open_tab(Location::Path(path), true, None));
+                            crate::fuchsia::new_window(&Location::Path(path));
                         }
                         #[cfg(not(target_os = "fuchsia"))]
                         tab::Command::OpenInNewWindow(path) => match env::current_exe() {
@@ -4874,6 +4941,9 @@ impl Application for App {
                 return self.operation(Operation::Restore { items });
             }
             Message::WindowClose => {
+                if !self.pending_operations.is_empty() {
+                    return self.close_while_busy();
+                }
                 if let Some(window_id) = self.core.main_window_id() {
                     self.core.set_main_window_id(None);
                     return Task::batch([
@@ -4888,15 +4958,13 @@ impl Application for App {
             Message::WindowMaximize(id, maximized) => {
                 return window::maximize(id, maximized);
             }
-            // Camellia: there is no second process on Fuchsia (upstream starts
-            // one), so a new window is a new tab at the current location, until
-            // the app host can start a second instance.
+            // Camellia: the app host starts the second instance (upstream runs
+            // its own executable), at the active tab's location.
             #[cfg(target_os = "fuchsia")]
             Message::WindowNew => {
                 let entity = self.tab_model.active();
-                let location = self.tab_model.data::<Tab>(entity).map(|tab| tab.location.clone());
-                if let Some(location) = location {
-                    return self.open_tab(location, true, None);
+                if let Some(tab) = self.tab_model.data::<Tab>(entity) {
+                    crate::fuchsia::new_window(&tab.location);
                 }
             }
             #[cfg(not(target_os = "fuchsia"))]
@@ -5196,11 +5264,10 @@ impl Application for App {
                 }
 
                 // Open the selected path in a new cosmic-files window.
-                // Camellia: the sidebar's place in a new tab (see `WindowNew`).
-                #[cfg(target_os = "fuchsia")]
+                #[cfg(target_os = "fuchsia")] // Camellia: see `WindowNew`
                 NavMenuAction::OpenInNewWindow(entity) => {
-                    if let Some(location) = self.nav_model.data::<Location>(entity).cloned() {
-                        return self.open_tab(location, true, None);
+                    if let Some(location) = self.nav_model.data::<Location>(entity) {
+                        crate::fuchsia::new_window(location);
                     }
                 }
                 #[cfg(not(target_os = "fuchsia"))]
@@ -5696,6 +5763,18 @@ impl Application for App {
 
                 dialog
             }
+            DialogPage::CloseWhileBusy => widget::dialog()
+                .title(fl!("notification-in-progress"))
+                .body(fl!("close-while-busy"))
+                .primary_action(
+                    widget::button::suggested(fl!("keep-open"))
+                        .on_press(Message::DialogCancel)
+                        .id(KEEP_OPEN_BUTTON_ID.clone()),
+                )
+                .secondary_action(
+                    widget::button::destructive(fl!("stop-and-close"))
+                        .on_press(Message::DialogComplete),
+                ),
             DialogPage::EmptyTrash => widget::dialog()
                 .title(fl!("empty-trash-title"))
                 .body(fl!("empty-trash-warning"))
@@ -6707,6 +6786,20 @@ impl Application for App {
         .height(Length::Fill)
         .class(theme::Container::WindowBackground)
         .into()
+    }
+
+    /// Camellia: a new instance opens where the one that asked for it was.
+    #[cfg(target_os = "fuchsia")]
+    fn dbus_activation(&mut self, msg: cosmic::dbus_activation::Message) -> Task<Self::Message> {
+        let cosmic::dbus_activation::Details::Open { url } = msg.msg else {
+            return Task::none();
+        };
+        match url.first().and_then(crate::fuchsia::place) {
+            Some(location) => {
+                self.update(Message::TabMessage(None, tab::Message::Location(location)))
+            }
+            None => Task::none(),
+        }
     }
 
     fn system_theme_update(

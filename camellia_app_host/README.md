@@ -7,7 +7,7 @@ into the logged-in user's layer (U4). A static child of `camellia_session`.
 
 | Protocol | Holders | |
 |---|---|---|
-| `camellia.apps.Launcher` | the WM (shell), the user layer (files service), the supervisor | `Launch(app_id)`, `Open(app_id, documents)`: start an app by id, or bring a running one forward through the WM's `AppActivator` |
+| `camellia.apps.Launcher` | the WM (shell), the user layer (files service), the supervisor | `Launch(app_id)`, `Open(app_id, documents)`: start an app by id, or bring a running one forward through the WM's `AppActivator`; `LaunchAnother(app_id, place)`: another instance, the element `<app id>.<n>` ([new_window.md](../documentation/new_window.md)) |
 | `fuchsia.element.Manager` | the session (`ffx session add`) | forwarded to the logged-in user's `element_manager` |
 | `camellia.apps.AppRemover` | the store | uninstall's clean-up: ask the app to close, stop it, remove its folders (P3b) |
 | `camellia.apps.AppRestarter` | Settings | restart a running app after a permission change (P7b) |

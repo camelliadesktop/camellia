@@ -4,3 +4,10 @@
 
 search = Apps zoeken
 no-matches = Geen apps gevonden
+all = Alle
+productivity = Productiviteit
+media = Media
+internet = Internet
+system = Systeem
+utilities = Hulpprogramma’s
+empty = Geen apps

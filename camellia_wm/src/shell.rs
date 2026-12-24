@@ -1003,8 +1003,6 @@ impl CamelliaWm {
         let (specs, lengths) = self.shell_placement_inputs();
         let rects = shell::place_all(display, work, &specs, &lengths);
         let mut snap: Vec<String> = Vec::new();
-        // C20: read before the loop's mutable borrow of a surface.
-        let (panel_alpha, panel_auto) = self.panel_opacity();
         for ((name, spec), rect) in names.iter().zip(specs.iter()).zip(rects) {
             let Some(surface) = self.shell.surfaces.get_mut(name) else { continue };
             if !surface.is_live() {
@@ -1030,18 +1028,9 @@ impl CamelliaWm {
             // state, so a colour change from a live config reload lands even
             // though the rect did not move.
             if let Some(bg) = surface.background.as_mut() {
-                if let Some(mut colour) =
+                if let Some(colour) =
                     crate::wm::shell_backdrop(&spec.background, &self.config.theme)
                 {
-                    // The panel's opacity is a setting of its own
-                    // (`panel.opacity`): the bar's background is painted
-                    // here, so this is where it can be dimmed. C20: Auto is
-                    // C14's readability floor, rounded up so the text clears
-                    // it; a pinned value is the user's, as is.
-                    if name == crate::wm::PANEL_NAME {
-                        let a = colour.a as f32 * panel_alpha;
-                        colour.a = if panel_auto { a.ceil() } else { a.round() } as u8;
-                    }
                     bg.apply(&self.flatland, colour, rect.w, rect.h)?;
                 }
             }

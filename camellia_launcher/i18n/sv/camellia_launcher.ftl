@@ -4,3 +4,10 @@
 
 search = Sök appar
 no-matches = Inga matchande appar
+all = Alla
+productivity = Produktivitet
+media = Media
+internet = Internet
+system = System
+utilities = Verktyg
+empty = Inga appar

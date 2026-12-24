@@ -1,0 +1,38 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// What the Store and the launcher show (documentation/p1_app_metadata.md;
+// schema: camellia_apps::metadata::AppMetadata).
+(
+    id: "org.camelliadesktop.Calculator",
+    name: "Calculator",
+    summary: "Sums, from the everyday to the scientific",
+    // Drafts (camellia_l10n/README.md).
+    translations: {
+        "de": (name: "Rechner", summary: "Vom Alltag bis zur Wissenschaft rechnen"),
+        "el": (name: "Αριθμομηχανή", summary: "Πράξεις, από τις καθημερινές έως τις επιστημονικές"),
+        "es": (name: "Calculadora", summary: "Cálculos, de los cotidianos a los científicos"),
+        "fr": (name: "Calculatrice", summary: "Des calculs du quotidien aux calculs scientifiques"),
+        "it": (name: "Calcolatrice", summary: "Calcoli, da quelli di ogni giorno a quelli scientifici"),
+        "nl": (name: "Rekenmachine", summary: "Rekenen, van alledaags tot wetenschappelijk"),
+        "pl": (name: "Kalkulator", summary: "Obliczenia, od codziennych po naukowe"),
+        "pt": (name: "Calculadora", summary: "Contas, das do dia a dia às científicas"),
+        "ro": (name: "Calculator", summary: "Calcule, de la cele de zi cu zi la cele științifice"),
+        "sv": (name: "Kalkylator", summary: "Räkna, från vardagligt till vetenskapligt"),
+    },
+    version: "0.1.0",
+    component: "meta/camellia_calculator.cm",
+    icon: (file: "data/icon.svg", fallback: "accessories-calculator"),
+    description: "Calculator works out sums as you write them, with the keypad or the keyboard. Decimals are exact, percentages work as they do at a till (200+10% is 220), and a history keeps the results for use again. The scientific keys add roots, powers, logarithms and trigonometry, in degrees or radians.",
+    release_notes: "First release.",
+    developer: (name: "Camellia Desktop contributors", website: "https://camelliadesktop.org"),
+    links: (homepage: "https://camelliadesktop.org", source: "https://camelliadesktop.org"),
+    categories: ["Utility"],
+    keywords: ["maths", "sums", "arithmetic", "percent", "scientific"],
+    license: "BSD-3-Clause",
+    content_rating: (oars: "1.1", ratings: {}),
+    languages: ["de", "el", "en", "es", "fr", "it", "nl", "pl", "pt", "ro", "sv"],
+    privacy: (collects: [], network: false),
+    requires: (system: "0.1.0"),
+)

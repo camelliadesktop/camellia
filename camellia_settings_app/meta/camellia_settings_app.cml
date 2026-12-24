@@ -43,6 +43,7 @@
                 // What it is for.
                 "camellia.settings.Config",
                 "camellia.settings.ConfigManager",
+                "camellia.settings.ModeManager",
                 "camellia.settings.Theme",
                 "camellia.settings.ThemeManager",
 

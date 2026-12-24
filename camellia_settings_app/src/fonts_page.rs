@@ -17,9 +17,9 @@ use crate::{App, Message};
 #[derive(Clone, Debug)]
 pub enum FontsMsg {
     Choose { mono: bool, index: usize },
-    Weight { mono: bool, index: usize },
     Star(String),
     Hinting(bool),
+    StemDarkening(bool),
     Remove(String),
 }
 
@@ -29,18 +29,14 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let mut col = settings::view_column(Vec::new());
 
     // Live typography preview card.
-    let (ui_family, ui_weight) = app.effective_font(false);
-    let (mono_family, mono_weight) = app.effective_font(true);
     let preview = container(
         column::with_capacity(3)
             .spacing(spacing.space_xs)
             .push(text::title3(fl!("font-sample")))
             .push(text::caption(fl!(
                 "fonts-in-use",
-                interface = ui_family,
-                interfaceWeight = crate::fonts::weight_name(ui_weight),
-                monospace = mono_family,
-                monospaceWeight = crate::fonts::weight_name(mono_weight)
+                interface = app.effective_font(false),
+                monospace = app.effective_font(true)
             )))
             .push(text::monotext("fn main() { println!(\"Hello, Camellia 0123456789\"); }")),
     )
@@ -75,30 +71,22 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 Message::Fonts(FontsMsg::Choose { mono, index })
             }),
         ));
-        let weights = app.font_weights(mono);
-        if !weights.is_empty() {
-            let (_, weight) = app.effective_font(mono);
-            let names: Vec<String> =
-                weights.iter().map(|&w| crate::fonts::weight_name(w)).collect();
-            let selected = weights.iter().position(|&w| w == weight);
-            choose = choose.add(
-                settings::item::builder(fl!("weight"))
-                    .description(if mono {
-                        fl!("monospace-weight-description")
-                    } else {
-                        fl!("interface-weight-description")
-                    })
-                    .control(dropdown(names, selected, move |index| {
-                        Message::Fonts(FontsMsg::Weight { mono, index })
-                    })),
-            );
-        }
     }
-    let hinting = fonts.hinting.unwrap_or(false);
+    let hinting = fonts.hinting.unwrap_or(camellia_fonts::DEFAULT_HINTING);
     choose = choose.add(
         settings::item::builder(fl!("hinting"))
             .description(fl!("hinting-description"))
             .control(toggler(hinting).on_toggle(|v| Message::Fonts(FontsMsg::Hinting(v)))),
+    );
+    // K11: only smooth text is darkened, so the switch is inert with hinting.
+    let darkening =
+        fonts.stem_darkening.unwrap_or(camellia_fonts::DEFAULT_STEM_DARKENING) && !hinting;
+    choose = choose.add(
+        settings::item::builder(fl!("stem-darkening"))
+            .description(fl!("stem-darkening-description"))
+            .control(toggler(darkening).on_toggle_maybe(
+                (!hinting).then_some(|v| Message::Fonts(FontsMsg::StemDarkening(v))),
+            )),
     );
     col = col.push(choose);
 

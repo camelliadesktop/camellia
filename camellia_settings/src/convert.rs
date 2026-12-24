@@ -17,6 +17,7 @@ pub(crate) fn to_fidl_fonts(f: &theme::Fonts) -> fsettings::Fonts {
         monospace: f.monospace.as_ref().map(choice),
         starred: Some(f.starred.clone()),
         hinting: Some(f.hinting),
+        stem_darkening: Some(f.stem_darkening),
         ..Default::default()
     }
 }
@@ -29,6 +30,7 @@ pub(crate) fn from_fidl_fonts(f: fsettings::Fonts) -> theme::Fonts {
         monospace: f.monospace.map(choice),
         starred: f.starred.unwrap_or_default(),
         hinting: f.hinting.unwrap_or(theme::DEFAULT_HINTING),
+        stem_darkening: f.stem_darkening.unwrap_or(theme::DEFAULT_STEM_DARKENING),
     }
 }
 
@@ -78,7 +80,14 @@ pub(crate) fn to_fidl_chrome(c: &theme::Chrome) -> fsettings::Chrome {
         control_radius: Some(c.control_radius),
         unfocused_text: Some(to_fidl_color(&c.unfocused_text)),
         control_spacing: Some(c.control_spacing),
-        panel_auto_opacity: Some(c.panel_auto_opacity),
         ..Default::default()
     }
+}
+
+pub(crate) fn to_fidl_schedule(s: &theme::Schedule) -> fsettings::ModeSchedule {
+    fsettings::ModeSchedule { own_times: s.own_times, light: s.light, dark: s.dark }
+}
+
+pub(crate) fn from_fidl_schedule(s: &fsettings::ModeSchedule) -> theme::Schedule {
+    theme::Schedule { own_times: s.own_times, light: s.light, dark: s.dark }
 }

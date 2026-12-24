@@ -81,6 +81,10 @@
                 // app host only.
                 "camellia.window.AppActivator",
 
+                // F10: tiling and keep-the-screen-on; offered to the panel, for
+                // its display applet.
+                "camellia.window.DesktopControl",
+
                 // B36: who has the keyboard; routed to the clipboard only.
                 "camellia.window.FocusObserver",
                 "camellia.window.WindowGeometryRegistry",
@@ -266,10 +270,19 @@
 
                 // E4: the library's write half, the Settings application's.
                 "camellia.settings.LibraryManager",
+                "camellia.settings.ModeManager",
                 "camellia.settings.ThemeManager",
             ],
             from: "parent",
             to: [ "#settings" ],
+        },
+
+        // F10: the mode alone, through the panel to the display applet.
+        {
+            protocol: [ "camellia.settings.ModeManager" ],
+            from: "parent",
+            to: [ "#shell" ],
+            availability: "optional",
         },
 
         // U6: the account's role, so the Settings application shows the
@@ -327,11 +340,13 @@
         },
 
         // B36: the clipboard, passed on (the WM never connects to it) to the
-        // shell (the launcher's search field) and Settings. Not `#greeter`.
+        // shell (the launcher's search field), Settings and the System
+        // Monitor's search. Not `#greeter`.
         {
             protocol: [ "camellia.clipboard.Clipboard" ],
             from: "parent",
             to: [
+                "#monitor",
                 "#settings",
                 "#shell",
                 "#store",
@@ -340,6 +355,9 @@
         },
         {
             protocol: [
+                // F10: the display applet's two switches, by way of the panel.
+                "camellia.window.DesktopControl",
+
                 // E0's **privileged** surface: enumerate and control every
                 // window. This one offer is the privilege boundary.
                 "camellia.window.WindowManager",

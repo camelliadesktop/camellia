@@ -753,56 +753,6 @@ impl DockConfig {
     }
 }
 
-/// The panel's settings the window manager applies itself: the bar's
-/// background is a WM-painted filled rect (E2), so its opacity is the WM's
-/// to scale. Applied to the surface named [`PANEL_NAME`].
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct PanelConfig {
-    /// C20: `"auto"` (the default) or 0 (transparent) to 1 (opaque),
-    /// multiplied into the packaged `shell_surface` background colour's alpha.
-    #[serde(default)]
-    pub opacity: PanelOpacity,
-}
-
-/// C20: the panel backdrop's opacity. **Auto** is C14's calculation -- just
-/// opaque enough for the panel's text to read at 4.5:1 over the wallpaper's
-/// strip -- which the provider publishes (`Chrome.panel_auto_opacity`) so the
-/// Settings slider can show it. A number is the user's pin, honoured as is,
-/// even below that floor (operator, 2026-10-29).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum PanelOpacity {
-    #[default]
-    Auto,
-    Fixed(f32),
-}
-
-impl Serialize for PanelOpacity {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        match self {
-            PanelOpacity::Auto => s.serialize_str("auto"),
-            PanelOpacity::Fixed(v) => s.serialize_f32(*v),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for PanelOpacity {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum Raw {
-            Number(f64),
-            Word(String),
-        }
-        match Raw::deserialize(d)? {
-            Raw::Number(v) => Ok(PanelOpacity::Fixed(v as f32)),
-            Raw::Word(w) if w == "auto" => Ok(PanelOpacity::Auto),
-            Raw::Word(w) => Err(serde::de::Error::custom(format!(
-                "panel.opacity: expected \"auto\" or a number, found {w:?}"
-            ))),
-        }
-    }
-}
-
 /// C17: popups -- menus, notifications, the clock's calendar, the dock's
 /// labels and menus -- and the launcher are slightly translucent. Linear: the
 /// share of a popup's light that is its own (Flatland blends in linear light,
@@ -822,12 +772,6 @@ pub(crate) fn default_popup_opacity() -> f32 {
 impl Default for PopupConfig {
     fn default() -> Self {
         Self { opacity: default_popup_opacity() }
-    }
-}
-
-impl Default for PanelConfig {
-    fn default() -> Self {
-        Self { opacity: PanelOpacity::Auto }
     }
 }
 
@@ -860,7 +804,7 @@ fn default_launcher_enabled() -> bool {
     true
 }
 fn default_launcher_width() -> u32 {
-    480
+    720
 }
 fn default_launcher_height() -> u32 {
     520
@@ -1070,8 +1014,6 @@ pub struct AppConfig {
     pub input: InputConfig,
     #[serde(default)]
     pub dock: DockConfig,
-    #[serde(default)]
-    pub panel: PanelConfig,
     #[serde(default)]
     pub popup: PopupConfig,
     /// E4: the launcher; see [`LauncherConfig`]. The application list itself
@@ -1338,49 +1280,6 @@ pub(crate) fn shell_backdrop(background: &str, theme: &ThemeConfig) -> Option<cr
         return parse_hex_color(&theme.focused_color);
     }
     parse_hex_color(background)
-}
-
-/// C14: the panel backdrop's readability floor -- the alpha the WM must
-/// paint the header colour at behind the panel for its text to read at
-/// 4.5:1 over what lies beneath (`render::panel_backdrop`). Beneath is the
-/// active mode's bundled wallpaper's measured strip when a wallpaper layer is
-/// configured and names one, else the solid desktop colour. 0 when there is
-/// no panel or it paints no backdrop.
-pub(crate) fn panel_floor(
-    cfg: &AppConfig,
-    background: &camellia_wallpapers::BackgroundConfig,
-    is_dark: bool,
-) -> f32 {
-    use crate::render::panel_backdrop::{MIN_CONTRAST, luminance, needed_alpha};
-    static INDEX: std::sync::OnceLock<Vec<camellia_wallpapers::Entry>> = std::sync::OnceLock::new();
-    let Some(panel) =
-        cfg.shell_surfaces.iter().find(|s| crate::layout::shell::child_name(s) == PANEL_NAME)
-    else {
-        return 0.0;
-    };
-    let (Some(backdrop), Some(text)) = (
-        shell_backdrop(&panel.background, &cfg.theme),
-        parse_hex_color(&cfg.theme.title_text_color),
-    ) else {
-        return 0.0;
-    };
-    let has_wallpaper_layer = cfg
-        .shell_surfaces
-        .iter()
-        .any(|s| s.fills_display() && s.layer() == crate::layout::Layer::Background);
-    let index = INDEX.get_or_init(|| {
-        camellia_wallpapers::parse_index(camellia_wallpapers::INDEX).unwrap_or_default()
-    });
-    let strip = has_wallpaper_layer
-        .then(|| camellia_wallpapers::find(index, background.wallpaper_for(is_dark)))
-        .flatten()
-        .and_then(|e| e.panel_strip)
-        .unwrap_or_else(|| {
-            let desktop =
-                parse_hex_color(&cfg.theme.background_color).map(luminance).unwrap_or(0.0);
-            (desktop, desktop)
-        });
-    needed_alpha(luminance(text), luminance(backdrop), strip, MIN_CONTRAST)
 }
 
 /// `#rrggbb` (opaque) or, since C8, `#rrggbbaa`. The alpha form exists for

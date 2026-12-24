@@ -30,6 +30,7 @@ settings-ctl theme list
 settings-ctl theme select-dark <name>
 settings-ctl theme select-light <name>
 settings-ctl theme mode dark|light
+settings-ctl theme mode auto [sun|<HH:MM light> <HH:MM dark>]   # G9; default the last schedule
 settings-ctl theme gap <px>
 settings-ctl theme desktop <#rrggbb>|theme [dark|light]   # C13: per mode; default the active one
 settings-ctl theme shadow <margin> <offset_y> <focused> <unfocused> [dark|light]
@@ -42,6 +43,7 @@ settings-ctl theme fonts interface <family>|default [weight]
 settings-ctl theme fonts mono <family>|default [weight]
 settings-ctl theme fonts star [<family>...]   # none: the font server's order
 settings-ctl theme fonts hinting on|off         # K5: on = grid-fitted (Windows-like), off = smooth (macOS-like)
+settings-ctl theme fonts darkening on|off       # K11: heavier small text, clearer light text (macOS-like); smooth text only
 settings-ctl fonts list                         # K4d: installed fonts
 settings-ctl fonts install /data/<file>         # see install-font.sh
 settings-ctl fonts remove <file name>

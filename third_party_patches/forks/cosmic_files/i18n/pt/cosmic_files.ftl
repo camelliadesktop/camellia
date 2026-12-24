@@ -7,6 +7,9 @@ no-results = Nenhum resultado encontrado
 filesystem = Sistema de ficheiros
 home = Pasta Pessoal
 notification-in-progress = Operações em curso
+close-while-busy = Ao parar, o que já está feito mantém-se e um ficheiro copiado a meio é removido. Um arquivo que esteja a ser criado ou extraído pode ficar incompleto.
+keep-open = Manter aberto
+stop-and-close = Parar e fechar
 trash = Lixo
 undo = Anular
 # List view

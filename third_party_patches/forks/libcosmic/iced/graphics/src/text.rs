@@ -304,32 +304,47 @@ pub fn align(
 
 /// Returns the attributes of the given [`Font`].
 pub fn to_attributes(font: Font) -> cosmic_text::Attrs<'static> {
-    let attrs = cosmic_text::Attrs::new()
+    cosmic_text::Attrs::new()
         .family(to_family(font.family))
         .weight(to_weight(font.weight))
         .stretch(to_stretch(font.stretch))
-        .style(to_style(font.style));
-    if HINTING.load(std::sync::atomic::Ordering::Relaxed) {
-        attrs
-    } else {
-        attrs.cache_key_flags(cosmic_text::CacheKeyFlags::DISABLE_HINTING)
-    }
+        .style(to_style(font.style))
+        .cache_key_flags(rendering_flags())
 }
 
-/// Camellia K5: whether glyph outlines are hinted (snapped to the pixel grid,
-/// the FreeType/Windows look) or rendered unhinted at their designed shapes
-/// (the macOS look). Every paragraph, editor and canvas text builds its
-/// attributes in [`to_attributes`], so this one flag covers all of them.
-/// Smooth by default on Fuchsia, so iced-only clients that watch no settings
-/// get it too; upstream behaviour everywhere else.
-static HINTING: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(!cfg!(target_os = "fuchsia"));
+/// Camellia K5, K11: how glyphs are drawn, as a glyph cache key has it:
+/// hinted (snapped to the pixel grid, the FreeType/Windows look) or at their
+/// designed shapes, and then with or without stem darkening (the macOS look).
+/// Every paragraph, editor and canvas text builds its attributes in
+/// [`to_attributes`], so this one value covers all of them; an app that builds
+/// its own takes [`rendering_flags`]. Smooth and darkened by default on
+/// Fuchsia, so iced-only clients that watch no settings get it too; upstream
+/// behaviour everywhere else.
+static RENDERING: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(
+    cosmic_text::CacheKeyFlags::for_rendering(
+        !cfg!(target_os = "fuchsia"),
+        DEFAULT_STEM_DARKENING,
+    )
+    .bits(),
+);
 
-/// Camellia K5: set [`HINTING`]. Returns whether it changed; the caller then
-/// bumps the [`FontSystem`] version so laid-out text re-shapes and picks up
-/// the new flag (`FontSystem::bump_version`).
-pub fn set_hinting(hinting: bool) -> bool {
-    HINTING.swap(hinting, std::sync::atomic::Ordering::Relaxed) != hinting
+/// Camellia K11: see [`RENDERING`].
+const DEFAULT_STEM_DARKENING: bool = cfg!(target_os = "fuchsia");
+
+/// Camellia K5, K11: the flags text is drawn with now.
+pub fn rendering_flags() -> cosmic_text::CacheKeyFlags {
+    cosmic_text::CacheKeyFlags::from_bits_retain(
+        RENDERING.load(std::sync::atomic::Ordering::Relaxed),
+    )
+}
+
+/// Camellia K5, K11: choose how glyphs are drawn. Returns whether it changed;
+/// the caller then bumps the [`FontSystem`] version so laid-out text
+/// re-shapes and picks up the new flags (`FontSystem::bump_version`).
+pub fn set_rendering(hinting: bool, stem_darkening: bool) -> bool {
+    let flags =
+        cosmic_text::CacheKeyFlags::for_rendering(hinting, stem_darkening).bits();
+    RENDERING.swap(flags, std::sync::atomic::Ordering::Relaxed) != flags
 }
 
 fn to_family(family: font::Family) -> cosmic_text::Family<'static> {

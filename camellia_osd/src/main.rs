@@ -272,7 +272,8 @@ async fn main() -> Result<(), anyhow::Error> {
     log::info!("camellia_osd starting");
     winit_fuchsia_runtime::bootstrap_as(winit_fuchsia_runtime::shell::SurfaceRole::ShellSurface)
         .await?;
-    let settings = Settings::default().size(cosmic::iced::Size::new(CARD, CARD));
+    let settings =
+        Settings::default().resizable(Some(0.0)).size(cosmic::iced::Size::new(CARD, CARD));
     cosmic::app::run::<Osd>(settings, ())?;
     Ok(())
 }

@@ -101,8 +101,8 @@ fn font_config(
 /// `view()`, so a change shows on the next frame with no fork edit.
 fn apply_fonts(fonts: Option<&fsettings::Fonts>) {
     // K6: unset means Camellia's families, not libcosmic's (Open Sans and
-    // Noto Sans Mono); C24: the interface at Camellia's weight (Medium), the
-    // rest of each config libcosmic's.
+    // Noto Sans Mono); C24: the interface at Camellia's weight, the rest of
+    // each config libcosmic's.
     let defaults = cosmic::config::CosmicTk::default();
     let default_interface = cosmic::config::FontConfig {
         family: camellia_fonts::DEFAULT_INTERFACE_FAMILY.to_string(),
@@ -115,12 +115,15 @@ fn apply_fonts(fonts: Option<&fsettings::Fonts>) {
     };
     let interface = font_config(fonts.and_then(|f| f.interface.as_ref()), &default_interface);
     let monospace = font_config(fonts.and_then(|f| f.monospace.as_ref()), &default_monospace);
-    // K5: smooth (unhinted) or grid-fitted glyphs. A change re-shapes every
-    // laid-out paragraph through the font-system version; the theme this
-    // snapshot carries is what makes the app lay out again.
-    if let Some(hinting) = fonts.and_then(|f| f.hinting) {
-        if iced_graphics::text::set_hinting(hinting) {
-            log::info!("K5: hinting {}", if hinting { "on" } else { "off" });
+    // K5, K11: smooth (unhinted) or grid-fitted glyphs, and stem darkening. A
+    // change re-shapes every laid-out paragraph through the font-system
+    // version; the theme this snapshot carries is what makes the app lay out
+    // again.
+    if let Some(fonts) = fonts {
+        let hinting = fonts.hinting.unwrap_or(camellia_fonts::DEFAULT_HINTING);
+        let darkening = fonts.stem_darkening.unwrap_or(camellia_fonts::DEFAULT_STEM_DARKENING);
+        if iced_graphics::text::set_rendering(hinting, darkening) {
+            log::info!("K5, K11: hinting {hinting}, stem darkening {darkening}");
             if let Ok(mut font_system) = iced_graphics::text::font_system().write() {
                 font_system.bump_version();
             }
@@ -320,17 +323,41 @@ mod tests {
         assert_eq!(chosen.style, default.style);
     }
 
-    /// C24: no choice means Plex Sans **Medium**, and a button's label (the
-    /// fork's `font::regular_weight`, which upstream hard-codes to Normal)
-    /// takes that weight too.
+    /// K6, C24, K11: no choice means Plex Sans at Camellia's weight; headings
+    /// stay at theirs.
     #[test]
-    fn unset_fonts_mean_plex_sans_medium_everywhere() {
+    fn unset_fonts_mean_plex_sans_at_the_default_weight() {
         apply_fonts(None);
         let interface = cosmic::config::COSMIC_TK.read().unwrap().interface_font.clone();
         assert_eq!(interface.family, camellia_fonts::DEFAULT_INTERFACE_FAMILY);
-        assert_eq!(interface.weight, cosmic::iced::font::Weight::Medium);
-        assert_eq!(cosmic::font::regular_weight(), cosmic::iced::font::Weight::Medium);
+        assert_eq!(interface.weight, weight(camellia_fonts::DEFAULT_INTERFACE_WEIGHT));
         assert_eq!(cosmic::font::semibold().weight, cosmic::iced::font::Weight::Semibold);
+    }
+
+    /// K5, K11: text follows the two rendering settings, each at Camellia's
+    /// default when a snapshot lacks it; the iced fork's own default, for
+    /// clients that watch no settings, is the same.
+    #[test]
+    fn text_is_drawn_as_the_settings_say() {
+        use iced_graphics::text::cosmic_text::CacheKeyFlags;
+        use iced_graphics::text::rendering_flags;
+
+        let of = |hinting, stem_darkening| fsettings::Fonts {
+            hinting,
+            stem_darkening,
+            ..Default::default()
+        };
+        let default = CacheKeyFlags::for_rendering(
+            camellia_fonts::DEFAULT_HINTING,
+            camellia_fonts::DEFAULT_STEM_DARKENING,
+        );
+        assert_eq!(rendering_flags(), default);
+        apply_fonts(Some(&of(None, Some(false))));
+        assert_eq!(rendering_flags(), CacheKeyFlags::DISABLE_HINTING);
+        apply_fonts(Some(&of(Some(true), None)));
+        assert_eq!(rendering_flags(), CacheKeyFlags::empty());
+        apply_fonts(Some(&of(None, None)));
+        assert_eq!(rendering_flags(), default);
     }
 
     fn snapshot(theme: &Theme, generation: u64) -> fsettings::ThemeSnapshot {

@@ -52,6 +52,7 @@ rustc_library("camellia_monitor") {
     "//sdk/fidl/fuchsia.kernel:fuchsia.kernel_rust",
     "//sdk/fidl/fuchsia.memory.attribution.plugin:fuchsia.memory.attribution.plugin_rust",
     "//sdk/fidl/fuchsia.memorypressure:fuchsia.memorypressure_rust",
+    "//src/camellia/camellia_apps:schema",
     "//src/camellia/camellia_l10n",
     "//src/camellia/camellia_session_client",
     "//src/lib/diagnostics/hierarchy/rust",

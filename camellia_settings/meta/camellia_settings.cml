@@ -25,6 +25,7 @@
 
                 // U6: `Theme` from the machine's layer only (the greeter).
                 "camellia.settings.MachineTheme",
+                "camellia.settings.ModeManager",
                 "camellia.settings.Theme",
                 "camellia.settings.ThemeManager",
             ],
@@ -55,6 +56,13 @@
             availability: "optional",
         },
         {
+            // G9: the time zone's clock, for the automatic mode's own times.
+            directory: "tzdata-zoneinfo",
+            rights: [ "r*" ],
+            path: "/config/tzdata/zoneinfo",
+            availability: "optional",
+        },
+        {
             protocol: [
                 "camellia.accounts.SessionObserver",
                 "camellia.accounts.UserState",
@@ -71,6 +79,7 @@
                 "camellia.settings.Library",
                 "camellia.settings.LibraryManager",
                 "camellia.settings.MachineTheme",
+                "camellia.settings.ModeManager",
                 "camellia.settings.Theme",
                 "camellia.settings.ThemeManager",
             ],

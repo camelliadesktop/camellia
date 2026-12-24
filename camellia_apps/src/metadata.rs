@@ -194,6 +194,7 @@ impl AppMetadata {
             icon: self.icon.fallback.clone(),
             icon_file,
             keywords: self.keywords.clone(),
+            categories: self.categories.clone(),
             hidden: self.hidden,
             mime_types: self.mime_types.clone(),
             applet: self.applet.as_ref().map(|a| crate::AppletEntry {

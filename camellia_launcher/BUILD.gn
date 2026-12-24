@@ -10,6 +10,7 @@ rustc_binary("camellia_launcher_bin") {
   source_root = "src/main.rs"
   with_unit_tests = true
   sources = [
+    "src/grid.rs",
     "src/main.rs",
     "src/settings.rs",
   ]

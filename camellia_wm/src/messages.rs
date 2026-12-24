@@ -132,6 +132,8 @@ pub enum MessageInternal {
     /// app's most recently focused window.
     AppActivate {
         app_id: String,
+        /// Only this instance's windows; empty for any.
+        instance: String,
         responder: fwin::AppActivatorActivateAppResponder,
     },
     /// P3b: `AppActivator.CloseApp` -- `CloseApps` for one app's windows.
@@ -218,6 +220,18 @@ pub enum MessageInternal {
         conn: crate::window_service::ConnectionId,
         responder: fwin::WindowManagerWatchLayoutResponder,
     },
+    /// F10: `DesktopControl`, the display applet's.
+    DesktopWatch {
+        conn: crate::window_service::ConnectionId,
+        responder: fwin::DesktopControlWatchResponder,
+    },
+    DesktopSetTiling {
+        on: bool,
+    },
+    DesktopSetKeepScreenOn {
+        conn: crate::window_service::ConnectionId,
+        on: bool,
+    },
     WindowSetLayout {
         name: String,
         responder: fwin::WindowManagerSetLayoutResponder,
@@ -249,6 +263,11 @@ pub enum MessageInternal {
     WindowSetTitle {
         view_ref_koid: u64,
         title: String,
+    },
+    /// `WindowSelf.NewWindow`: another instance of the caller's app.
+    WindowNewWindow {
+        view_ref_koid: u64,
+        place: String,
     },
     /// G4b: `WindowSelf.SetCursor`, the cursor a view wants over its own
     /// content. One-way and soft state, like a title.
@@ -320,6 +339,17 @@ pub enum MessageInternal {
     /// ask, cancel, ask again would otherwise kill the second one early.
     CloseDeadlineExpired {
         tile_id: TileId,
+        asked_at_ns: i64,
+    },
+    /// G4c: `WindowSelf.WatchPing`, the "yes" to the last question.
+    WindowWatchPing {
+        conn: crate::window_service::ConnectionId,
+        view_ref_koid: u64,
+        responder: fwin::WindowSelfWatchPingResponder,
+    },
+    /// G4c: the time to answer the question asked at `asked_at_ns` is up.
+    PingExpired {
+        view_ref_koid: u64,
         asked_at_ns: i64,
     },
     /// A8 phase 2b: `WindowSelf.DismissSelf` — the client is finished with a
@@ -527,10 +557,14 @@ impl MessageInternal {
             MessageInternal::WindowOpenMonitor { .. } => "WindowOpenMonitor",
             MessageInternal::WindowWatchLayout { .. } => "WindowWatchLayout",
             MessageInternal::WindowSetLayout { .. } => "WindowSetLayout",
+            MessageInternal::DesktopWatch { .. } => "DesktopWatch",
+            MessageInternal::DesktopSetTiling { .. } => "DesktopSetTiling",
+            MessageInternal::DesktopSetKeepScreenOn { .. } => "DesktopSetKeepScreenOn",
             MessageInternal::WindowActivateSelf { .. } => "WindowActivateSelf",
             MessageInternal::WindowRequestState { .. } => "WindowRequestState",
             MessageInternal::WindowWatchFocused { .. } => "WindowWatchFocused",
             MessageInternal::WindowSetTitle { .. } => "WindowSetTitle",
+            MessageInternal::WindowNewWindow { .. } => "WindowNewWindow",
             MessageInternal::WindowSetCursor { .. } => "WindowSetCursor",
             MessageInternal::CursorAtlasReady { .. } => "CursorAtlasReady",
             MessageInternal::WindowSetDecorations { .. } => "WindowSetDecorations",
@@ -541,6 +575,8 @@ impl MessageInternal {
             MessageInternal::ShellSetVisible { .. } => "ShellSetVisible",
             MessageInternal::WindowWatchShellVisible { .. } => "WindowWatchShellVisible",
             MessageInternal::WindowWatchCloseRequested { .. } => "WindowWatchCloseRequested",
+            MessageInternal::WindowWatchPing { .. } => "WindowWatchPing",
+            MessageInternal::PingExpired { .. } => "PingExpired",
             MessageInternal::WindowCancelClose { .. } => "WindowCancelClose",
             MessageInternal::WindowDismissSelf { .. } => "WindowDismissSelf",
             MessageInternal::CloseDeadlineExpired { .. } => "CloseDeadlineExpired",
@@ -611,6 +647,8 @@ impl MessageInternal {
                 | MessageInternal::WindowCloseApps { .. }
                 | MessageInternal::WindowMinimize { .. }
                 | MessageInternal::WindowSwitchWorkspace { .. }
+                // F10: tiling moves the windows.
+                | MessageInternal::DesktopSetTiling { .. }
                 // A8 phase 4d: registering a hosted view changes nothing on
                 // screen by itself -- it is bookkeeping for a later popup.
                 | MessageInternal::WindowActivateSelf { .. }

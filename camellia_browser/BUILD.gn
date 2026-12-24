@@ -19,6 +19,23 @@ _sources = [
   "src/main.rs",
 ]
 
+# N6: both builds read one catalogue (camellia_l10n/README.md).
+_catalogue = [
+  "Cargo.toml",
+  "i18n.toml",
+  "i18n/de/camellia_browser.ftl",
+  "i18n/el/camellia_browser.ftl",
+  "i18n/en/camellia_browser.ftl",
+  "i18n/es/camellia_browser.ftl",
+  "i18n/fr/camellia_browser.ftl",
+  "i18n/it/camellia_browser.ftl",
+  "i18n/nl/camellia_browser.ftl",
+  "i18n/pl/camellia_browser.ftl",
+  "i18n/pt/camellia_browser.ftl",
+  "i18n/ro/camellia_browser.ftl",
+  "i18n/sv/camellia_browser.ftl",
+]
+
 _deps = [
   ":camellia_browser_config_lib",
   "//sdk/fidl/fuchsia.input:fuchsia.input_rust",
@@ -30,6 +47,8 @@ _deps = [
   "//sdk/fidl/fuchsia.vulkan.loader:fuchsia.vulkan.loader_rust",
   "//sdk/fidl/fuchsia.web:fuchsia.web_rust",
   "//sdk/rust/zx",
+  "//src/camellia/camellia_app_text",
+  "//src/camellia/camellia_l10n",
   "//src/lib/diagnostics/inspect/rust",
   "//src/lib/fdio",
   "//src/lib/fidl/rust/fidl",
@@ -82,7 +101,11 @@ template("browser") {
     source_root = "src/main.rs"
     sources = _sources
     with_unit_tests = invoker.render_backend == "cpu"
-    inputs = _engine_shards
+    inputs = _engine_shards + _catalogue
+    rustenv = [
+      "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+      "CARGO_PKG_NAME=camellia_browser",
+    ]
     if (invoker.render_backend != "cpu") {
       features = [ invoker.render_backend ]
       assert_no_deps = camellia_cpu_stack_targets

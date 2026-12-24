@@ -1,7 +1,8 @@
 # C24 — IBM Plex Sans Medium as the interface weight
 
 **Status: DONE — built, tested and accepted on FEMU by the operator
-2026-10-29.** Epic C backlog ([ROADMAP_WM.md](../ROADMAP_WM.md)).
+2026-10-29.** Superseded by [K11](k11_stem_darkening.md): the default is Regular
+again, and the button change and the weight picker are gone. Epic C backlog ([ROADMAP_WM.md](../ROADMAP_WM.md)).
 
 ## 1. Goal and decisions (operator, 2026-10-29)
 

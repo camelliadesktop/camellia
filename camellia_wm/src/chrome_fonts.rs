@@ -43,11 +43,6 @@ fn default_ui_family(db: &fontdb::Database) -> &'static str {
     if held { DEFAULT_UI_FAMILY } else { FLOOR_UI_FAMILY }
 }
 
-/// K5: smooth, unhinted titles until the settings say otherwise. The provider
-/// always publishes its own value, so this matters only before the first
-/// theme.
-pub const DEFAULT_HINTING: bool = false;
-
 /// The always-available Latin floor, shipped in the WM package by the
 /// `chrome_font` resource in BUILD.gn.
 ///
@@ -113,7 +108,8 @@ pub struct ChromeFonts {
     /// `None` on the plan and floor paths, which do not follow changes.
     library: Option<(camellia_fonts::Registered, Arc<camellia_fonts::LibraryStats>)>,
     /// K5: grid-fit glyph outlines (Windows-like) or not (macOS-like).
-    hinting: bool,
+    /// K5, K11: hinting and stem darkening, as glyph cache keys have them.
+    rendering: cosmic_text::CacheKeyFlags,
     /// K6a: the companion fonts the font system's fallback was built with.
     companions: &'static [(&'static str, &'static str)],
 }
@@ -265,7 +261,10 @@ impl ChromeFonts {
             face_count,
             using_floor,
             library: None,
-            hinting: DEFAULT_HINTING,
+            rendering: cosmic_text::CacheKeyFlags::for_rendering(
+                camellia_fonts::DEFAULT_HINTING,
+                camellia_fonts::DEFAULT_STEM_DARKENING,
+            ),
             companions: &[],
         }
     }
@@ -387,11 +386,7 @@ impl ChromeFonts {
         color: crate::chrome::Rgba,
     ) {
         let before = self.swash_cache.image_cache.len();
-        let flags = if self.hinting {
-            cosmic_text::CacheKeyFlags::empty()
-        } else {
-            cosmic_text::CacheKeyFlags::DISABLE_HINTING
-        };
+        let flags = self.rendering;
         let (font_system, swash) = self.parts();
         title_text::raster_title(font_system, swash, shaped, pix, origin_x, box_h, color, flags);
         let after = self.swash_cache.image_cache.len();
@@ -469,12 +464,14 @@ impl ChromeFonts {
         );
     }
 
-    /// K5: hint title glyphs or not. Like `set_ui_family`, the caller follows
-    /// a change with [`Self::on_style_changed`] so every title re-rasters.
-    pub fn set_hinting(&mut self, hinting: bool) {
-        if self.hinting != hinting {
-            log::info!("camellia_wm fonts: hinting {}", if hinting { "on" } else { "off" });
-            self.hinting = hinting;
+    /// K5, K11: how title glyphs are drawn. Like `set_ui_family`, the caller
+    /// follows a change with [`Self::on_style_changed`] so every title
+    /// re-rasters.
+    pub fn set_rendering(&mut self, hinting: bool, stem_darkening: bool) {
+        let rendering = cosmic_text::CacheKeyFlags::for_rendering(hinting, stem_darkening);
+        if self.rendering != rendering {
+            log::info!("camellia_wm fonts: hinting {hinting}, stem darkening {stem_darkening}");
+            self.rendering = rendering;
         }
     }
 
@@ -639,13 +636,30 @@ mod tests {
             fonts.raster_title(&shaped, &mut pixmap.as_mut(), 8, 28, style.color);
             pixmap.data().to_vec()
         };
-        fonts.set_hinting(true);
+        fonts.set_rendering(true, false);
         let hinted = raster(&mut fonts);
-        fonts.set_hinting(false);
+        fonts.set_rendering(false, false);
         let smooth = raster(&mut fonts);
         assert_ne!(hinted, smooth, "hinting must change the glyph masks");
-        fonts.set_hinting(true);
-        assert_eq!(raster(&mut fonts), hinted);
+        fonts.set_rendering(true, true);
+        assert_eq!(raster(&mut fonts), hinted, "hinted text is never darkened");
+        // K11: darkening adds ink and moves nothing: the row and column with
+        // half the ink on either side stay where they are.
+        fonts.set_rendering(false, true);
+        let dark = raster(&mut fonts);
+        let ink = |p: &[u8]| p.iter().map(|&v| u64::from(v)).sum::<u64>();
+        assert!(ink(&dark) > ink(&smooth) * 110 / 100, "{} {}", ink(&dark), ink(&smooth));
+        let middle = |p: &[u8]| {
+            let (mut x, mut y) = (0u64, 0u64);
+            for (i, &v) in p.iter().enumerate() {
+                x += (i as u64 / 4 % 400) * u64::from(v);
+                y += (i as u64 / 4 / 400) * u64::from(v);
+            }
+            (x as f64 / ink(p) as f64, y as f64 / ink(p) as f64)
+        };
+        let (a, b) = (middle(&smooth), middle(&dark));
+        assert!((a.1 - b.1).abs() < 0.1, "moved up or down: {a:?} {b:?}");
+        assert!((a.0 - b.0).abs() < 0.5, "moved sideways: {a:?} {b:?}");
     }
 
     fn test_face() -> camellia_fonts::LoadedFace {

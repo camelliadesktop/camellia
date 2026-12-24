@@ -241,3 +241,17 @@ not copied source.
   Authors:   the xkeyboard-config contributors
   License:   MIT/X11-style (xkeyboard-config's COPYING); the generated
              tables carry this notice.
+
+
+cosmic-app-template (the start of a new application; T-APP)
+-----------------------------------------------------------
+`tools/new_app.py` starts an application from System76's template: its
+model, configuration, localisation and English strings, with the changes that
+script lists. The template itself is an unmodified submodule.
+
+  Source:    https://github.com/pop-os/cosmic-app-template
+             (third_party_patches/submodules/cosmic_app_template)
+  Authors:   System76 and the template's contributors
+  License:   the repository names none; it asks whoever generates a project
+             to choose one. The example made from it
+             (camellia_template_example) is BSD-3-Clause.

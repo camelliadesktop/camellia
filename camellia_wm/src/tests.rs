@@ -182,6 +182,11 @@ fn test_extract_app_id() {
     );
     // A name `element_manager` generated is no identity: the URL wins.
     assert_eq!(
+        extract_app_id(&spec(vec![url(), name("org.camelliadesktop.CosmicGallery.2")])),
+        Some("org.camelliadesktop.CosmicGallery".to_string()),
+        "New Window: another instance is the same app"
+    );
+    assert_eq!(
         extract_app_id(&spec(vec![url(), name("eu0x1e69zcxxvfsh")])),
         Some("cosmic_gallery_app".to_string())
     );
@@ -467,15 +472,8 @@ fn the_packaged_config_agrees_with_the_code_defaults() {
     assert_eq!(panel.layer(), crate::layout::Layer::Top);
     assert_eq!(panel.size, 36);
     assert_eq!(panel.reserve(), 36, "the panel reserves its own depth");
-    // E2: the window manager paints this behind the panel's viewport, so a
-    // blank or unparseable value is a bar with no background rather than an
-    // error.
-    // C14: the header colour by name, resolved with or without a theme.
-    assert_eq!(panel.background, "theme");
-    assert_eq!(
-        crate::wm::shell_backdrop(&panel.background, &packaged.theme),
-        crate::wm::parse_hex_color(&packaged.theme.focused_color),
-    );
+    // C25: no backdrop; the wallpaper layer shades the picture under the bar.
+    assert_eq!(crate::wm::shell_backdrop(&panel.background, &packaged.theme), None);
     assert_eq!(
         crate::layout::shell::child_name(panel),
         "camellia_panel",
@@ -1202,8 +1200,9 @@ fn the_theme_overlay_leaves_an_empty_shell_backdrop_empty() {
     let chrome =
         Chrome { header_bg: Some(Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 }), ..Default::default() };
     let mut cfg = AppConfig::from_ron(default_config_text()).unwrap();
+    cfg.shell_surfaces[0].background = "theme".into();
     let before: Vec<String> = cfg.shell_surfaces.iter().map(|s| s.background.clone()).collect();
-    assert!(before.iter().any(|b| b.is_empty()), "the packaged set has a backdrop-less surface");
+    assert!(before.iter().any(|b| b.is_empty()), "one surface without a backdrop");
     assert!(before.iter().any(|b| !b.is_empty()), "...and one with a backdrop");
     overlay_theme(&mut cfg, &chrome);
     for (spec, was) in cfg.shell_surfaces.iter().zip(&before) {
@@ -1244,35 +1243,6 @@ fn a12_key_mods_and_shortcut_from_an_input3_event() {
     assert!(is_shortcut(&ev(Modifiers::META, LockState::empty())));
     assert!(!is_shortcut(&ev(Modifiers::LEFT_ALT | Modifiers::SHIFT, LockState::empty())));
     assert!(!is_shortcut(&KeyEvent::default()));
-}
-
-/// C14: the panel's readability floor from the packaged configuration --
-/// the wallpaper the active mode names, under the fallback's colours
-/// (camellia-dark's light text on its slate header).
-#[test]
-fn the_panel_floor_follows_the_wallpaper_under_it() {
-    use crate::wm::{AppConfig, default_config_text, panel_floor};
-    let cfg = AppConfig::from_ron(default_config_text()).unwrap();
-    let bg = |dark: &str| camellia_wallpapers::BackgroundConfig {
-        wallpaper_dark: dark.into(),
-        wallpaper_light: String::new(),
-        scaling: String::new(),
-    };
-    // Series of Tubes dark's near-black top: light text reads, the bar stays clear.
-    assert_eq!(panel_floor(&cfg, &bg("series-of-tubes-dark"), true), 0.0);
-    // Drool's light-blue top under light text: the header fades in.
-    let raised = panel_floor(&cfg, &bg("drool-light"), true);
-    assert!(raised > 0.5 && raised <= 1.0, "{raised}");
-    // No wallpaper: the slate desktop colour, which reads.
-    assert_eq!(panel_floor(&cfg, &bg(""), true), 0.0);
-    // No wallpaper layer configured: the desktop colour too, whatever is named.
-    let mut bare = cfg.clone();
-    bare.shell_surfaces.retain(|s| !s.fills_display());
-    assert_eq!(panel_floor(&bare, &bg("drool-light"), true), 0.0);
-    // No panel: nothing to raise.
-    let mut none = cfg.clone();
-    none.shell_surfaces.clear();
-    assert_eq!(panel_floor(&none, &bg("drool-light"), true), 0.0);
 }
 
 /// C14: `"theme"` is the header colour; `""` paints nothing.

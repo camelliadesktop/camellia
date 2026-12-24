@@ -9,6 +9,7 @@ use fuchsia_async as fasync;
 use fuchsia_component::server::ServiceFs;
 use futures::channel::{mpsc, oneshot};
 use futures::{FutureExt, StreamExt, TryStreamExt};
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::thread;
 
@@ -233,29 +234,30 @@ async fn fetch_ui_scale(koid: u64) -> f32 {
 }
 
 /// Bring the runtime up for an ordinary application window.
-/// A8 phase 2b: how many windows this process has asked the window manager to
-/// fade out and has not yet been told about.
+/// A8 phase 2b: the windows (by koid) the application has closed and the window
+/// manager is still fading out.
 ///
 /// Read by the event loop's exit barrier, so the process outlives the closing
-/// animation of its own last window. A `Condvar` rather than a poll because
-/// the wait is on the main thread and every millisecond of it is a millisecond
-/// the application takes to quit.
-fn closing_gate() -> &'static (std::sync::Mutex<usize>, std::sync::Condvar) {
-    static G: std::sync::OnceLock<(std::sync::Mutex<usize>, std::sync::Condvar)> =
+/// animation of its own last window. A window is entered by the toolkit's own
+/// close, on the thread that later reads this, so closing a window and exiting
+/// at once still waits. A `Condvar` rather than a poll because the wait is on
+/// the main thread and every millisecond of it is a millisecond the application
+/// takes to quit.
+fn closing_gate() -> &'static (std::sync::Mutex<HashSet<u64>>, std::sync::Condvar) {
+    static G: std::sync::OnceLock<(std::sync::Mutex<HashSet<u64>>, std::sync::Condvar)> =
         std::sync::OnceLock::new();
-    G.get_or_init(|| (std::sync::Mutex::new(0), std::sync::Condvar::new()))
+    G.get_or_init(Default::default)
 }
 
-fn closing_begin() {
-    let (lock, _) = closing_gate();
-    *lock.lock().unwrap() += 1;
+fn closing_begin(koid: u64) {
+    closing_gate().0.lock().unwrap().insert(koid);
 }
 
-fn closing_end() {
+fn closing_end(koid: u64) {
     let (lock, cv) = closing_gate();
-    let mut n = lock.lock().unwrap();
-    *n = n.saturating_sub(1);
-    if *n == 0 {
+    let mut closing = lock.lock().unwrap();
+    closing.remove(&koid);
+    if closing.is_empty() {
         cv.notify_all();
     }
 }
@@ -268,13 +270,13 @@ const EXIT_BARRIER_MAX_MS: u64 = 2_000;
 
 fn wait_for_closing_fades() {
     let (lock, cv) = closing_gate();
-    let n = lock.lock().unwrap();
-    if *n == 0 {
+    let closing = lock.lock().unwrap();
+    if closing.is_empty() {
         return;
     }
-    log::info!("A8: holding the process open for {} closing window(s)", *n);
-    let _ =
-        cv.wait_timeout_while(n, std::time::Duration::from_millis(EXIT_BARRIER_MAX_MS), |n| *n > 0);
+    log::info!("A8: holding the process open for {} closing window(s)", closing.len());
+    let bound = std::time::Duration::from_millis(EXIT_BARRIER_MAX_MS);
+    let _ = cv.wait_timeout_while(closing, bound, |closing| !closing.is_empty());
 }
 
 /// S3.3: whose dialog the next window this process opens is
@@ -911,7 +913,7 @@ async fn run_runtime(
                     && windows.contains_key(&gone)
                     && closing.insert(gone)
                 {
-                    crate::closing_begin();
+                    crate::closing_begin(gone);
                     let back = tx.clone();
                     // SEC2: taken now, while the window is still registered;
                     // the task below runs as it closes.
@@ -939,9 +941,8 @@ async fn run_runtime(
                     log::info!("A8: window {gone} closing; waiting for its fade");
                     continue;
                 }
-                if closing.remove(&gone) {
-                    crate::closing_end();
-                }
+                closing.remove(&gone);
+                crate::closing_end(gone);
                 crate::popup::forget_popup(gone);
                 crate::shell::forget_window(gone);
                 crate::views::forget(gone);
@@ -958,6 +959,8 @@ async fn run_runtime(
             Wake::Message(crate::window_loop::RuntimeMessage::Window { koid, msg }) => {
                 let Some(w) = windows.get_mut(&koid) else {
                     log::debug!("dropping {msg:?} for unknown window {koid}");
+                    // B27: a failed window is gone before the toolkit closes it.
+                    crate::closing_end(koid);
                     continue;
                 };
                 // B23b, pre-handler observation (B23a close-out section 8.2):
@@ -1072,9 +1075,8 @@ fn fail_window(
     error: anyhow::Error,
 ) {
     log::error!("B27: window {koid} failed: {error:#}; tearing it down");
-    if closing.remove(&koid) {
-        closing_end();
-    }
+    closing.remove(&koid);
+    closing_end(koid);
     crate::popup::forget_proxy(koid);
     crate::popup::forget_popup(koid);
     crate::shell::forget_window(koid);
@@ -1106,6 +1108,7 @@ pub(crate) fn callbacks_for(tx: crate::window_loop::WindowTx) -> winit_fuchsia::
     let tx_for_size = tx.clone();
     let tx_for_cursor = tx.clone();
     let tx_for_cursor_visible = tx.clone();
+    let koid = tx.koid();
     let tx_for_close = tx;
     winit_fuchsia::FuchsiaCallbacks {
         request_redraw: Arc::new(move |_window_id| {
@@ -1156,6 +1159,10 @@ pub(crate) fn callbacks_for(tx: crate::window_loop::WindowTx) -> winit_fuchsia::
             tx_for_maximize.send(Message::RequestWindowState(state));
         }),
         close_window: Arc::new(move |_window_id| {
+            // A popup is closed by the window manager; nothing waits for it.
+            if !crate::popup::is_popup(koid) {
+                closing_begin(koid);
+            }
             tx_for_close.send(Message::CloseSelf);
         }),
         request_size: Arc::new(move |_window_id, size| {

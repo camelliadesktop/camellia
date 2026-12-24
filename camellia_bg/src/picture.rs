@@ -72,34 +72,6 @@ pub fn decode(path: &str, scaling: Scaling, view_w: u32, view_h: u32) -> Result<
     Ok(Frame { placement, bgra, decode_ms, resize_ms })
 }
 
-/// C14: the darkest and brightest relative luminance (linear, 0..1) of the
-/// strip the panel sits on: the top 5% of the image cropped to 16:9 with
-/// `zoom` (FEMU and the NUC are 16:9; 36 design px at 1.35 is 4.5% of 1080),
-/// reduced to 64x4 cells with the layer's own triangle filter so a cell is a
-/// local average and a stray pixel does not count. The bundled index carries
-/// these numbers for the window manager, and the decode test holds them to
-/// the packaged files.
-// Read by the test only: the index carries the numbers to the window manager.
-#[cfg_attr(not(test), allow(dead_code))]
-pub fn panel_strip(img: &image::RgbImage) -> (f32, f32) {
-    let (w, h) = img.dimensions();
-    let crop = placement(Scaling::Zoom, w, h, 1920, 1080)
-        .map(|p| p.crop)
-        .unwrap_or(camellia_wallpapers::Rect { x: 0, y: 0, w, h });
-    let strip_h = ((crop.h as f32 * 0.05).round() as u32).max(1);
-    let strip = image::imageops::crop_imm(img, crop.x, crop.y, crop.w, strip_h);
-    let cells = image::imageops::resize(&*strip, 64, 4, FilterType::Triangle);
-    let lin = |c: u8| {
-        let c = c as f32 / 255.0;
-        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
-    };
-    cells.pixels().fold((f32::MAX, f32::MIN), |(lo, hi), px| {
-        let [r, g, b] = px.0;
-        let l = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-        (lo.min(l), hi.max(l))
-    })
-}
-
 /// C16: the wallpaper's hint colour, sRGB -- the chroma-weighted mean in
 /// OKLab of the image cropped to 16:9 with `zoom` and reduced to 96x54 with
 /// the layer's triangle filter. Each cell's `L`, `a`, `b` is weighted by its
@@ -292,31 +264,25 @@ mod tests {
             .expect("the index is packaged with the test");
         let index = camellia_wallpapers::parse_index(&text).expect("index parses");
         assert!(!index.is_empty());
-        // C14: every entry's panel strip, measured here and compared with the
+        // C16: every entry's hint, measured here and compared with the
         // index; on a mismatch the message is the corrected index values.
         let mut stale = Vec::new();
         let mut measured = Vec::new();
         for e in &index {
             let img = image::open(e.path(DIR)).expect("decodes").into_rgb8();
-            let (lo, hi) = panel_strip(&img);
             let (r, g, b) = wallpaper_hint(&img);
-            measured.push(format!(
-                "{}: panel_strip: Some(({lo:.4}, {hi:.4})), hint: \"#{r:02x}{g:02x}{b:02x}\",",
-                e.name
-            ));
-            let strip_ok = matches!(e.panel_strip,
-                Some((a, b)) if (a - lo).abs() <= 0.002 && (b - hi).abs() <= 0.002);
+            measured.push(format!("{}: hint: \"#{r:02x}{g:02x}{b:02x}\",", e.name));
             // C16: within 2 per channel, for the filter's float noise.
             let hint_ok = e.hint_rgb().is_some_and(|(hr, hg, hb)| {
                 [(hr, r), (hg, g), (hb, b)].iter().all(|(x, y)| (*x as i16 - *y as i16).abs() <= 2)
             });
-            if !(strip_ok && hint_ok) {
+            if !hint_ok {
                 stale.push(e.name.clone());
             }
         }
         assert!(
             stale.is_empty(),
-            "index.ron panel_strip / hint is stale for {stale:?}; measured:\n{}",
+            "index.ron hint is stale for {stale:?}; measured:\n{}",
             measured.join("\n")
         );
         for e in &index {

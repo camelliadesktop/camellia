@@ -15,6 +15,7 @@
 //! embedded as the window's interactive child viewport `page`.
 
 use anyhow::{Context as _, Error, anyhow};
+use camellia_l10n::fl;
 use fidl::endpoints::{ClientEnd, Proxy as _, create_proxy, create_request_stream};
 use fidl_fuchsia_io as fio;
 use fidl_fuchsia_settings as fsettings;
@@ -221,13 +222,12 @@ pub fn start(home: String, initial_scale: f32, initial_dark: bool, backdrop: [f3
             run(home, initial_scale, initial_dark, backdrop, cmd_rx, worker_ev_tx.clone()).await;
         if let Err(e) = result {
             log::error!("BR1: the web engine failed: {e:#}");
-            let _ = worker_ev_tx.unbounded_send(Event::Failed(format!("{e:#}")));
+            let _ = worker_ev_tx.unbounded_send(Event::Failed(fl!("engine-not-started")));
         }
     });
     if let Err(e) = started {
         log::error!("BR1: could not start the web engine worker: {e}");
-        let _ = ev_tx
-            .unbounded_send(Event::Failed(format!("Could not start the web engine worker: {e}")));
+        let _ = ev_tx.unbounded_send(Event::Failed(fl!("engine-not-started")));
     }
 }
 
@@ -273,7 +273,7 @@ async fn run(
     // BR8: measured on FEMU, a context without the network grant loses its
     // web_instance at once (Chromium's network change notifier aborts on a
     // closed `fuchsia.net.interfaces.State`), NETWORK flag or not. Say so
-    // instead of "The web engine stopped."
+    // instead of "the web engine stopped".
     if !network_allowed().await {
         log::warn!("BR8: fuchsia.posix.socket.Provider unavailable; network not granted");
         let _ = events.unbounded_send(Event::NetworkNotAllowed);
@@ -377,7 +377,7 @@ async fn run(
             return;
         }
         log::warn!("BR1: the web frame closed");
-        let _ = closed_events.unbounded_send(Event::Failed("The web engine stopped.".into()));
+        let _ = closed_events.unbounded_send(Event::Failed(fl!("engine-stopped")));
     });
 
     // BR8: apply the initial scale and theme before loading `home` so the
@@ -481,8 +481,8 @@ async fn load(
         Ok(Err(e)) => {
             log::warn!("BR1: LoadUrl refused: {e:?}");
             let _ = events.unbounded_send(Event::LoadFailed(match e {
-                fweb::NavigationControllerError::InvalidUrl => "Not a valid address.".into(),
-                other => format!("Could not load the page ({other:?})."),
+                fweb::NavigationControllerError::InvalidUrl => fl!("invalid-address"),
+                _ => fl!("load-refused"),
             }));
         }
         Err(e) => log::warn!("BR1: LoadUrl: {e:?}"),

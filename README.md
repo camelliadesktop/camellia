@@ -63,9 +63,9 @@ Camellia runs as a complete desktop on the Fuchsia emulator (FEMU).
 | Area | State |
 |---|---|
 | Window manager | Floating-first with opt-in tiling; maximize, snap, fullscreen and minimize; workspaces; popups and modal dialogs; drag-and-drop across apps; HiDPI scaling; keyboard layouts; restarted by a supervisor without losing apps |
-| Shell | Panel with clock, volume, network, power, notifications, workspace and (optional) system monitor applets; dock; launcher; notifications; on-screen volume display; wallpapers |
+| Shell | Panel with clock, display, volume, network, power, notifications, workspace and (optional) system monitor applets; dock; launcher; notifications; on-screen volume display; wallpapers |
 | Accounts | Encrypted per-user Fxfs volumes, setup, login, lock and idle lock, restart and shut down |
-| Apps | Files (cosmic-files), Text Editor (cosmic-edit), system file chooser, Settings, Application Store, Camellia Play (local files & URLs), System Monitor (resources, apps with Quit and Force Quit, processes), Demo: Camellia Browser (Chromium's WebEngine; a demonstration, also built to draw pages on the GPU), About Camellia; copy and paste; file associations; Trash and Recents |
+| Apps | Files (cosmic-files), Text Editor (cosmic-edit), Calculator, system file chooser, Settings, Application Store, Camellia Play (local files & URLs), System Monitor (resources, apps with Quit and Force Quit, processes), Demo: Camellia Browser (Chromium's WebEngine; a demonstration, also built to draw pages on the GPU), About Camellia; copy and paste; file associations; Trash and Recents |
 | App delivery | One signed package repository for the system and the apps; automatic app and system updates; per-app permissions with consent |
 | Languages | Each account's languages, with the time zone and 24-hour clock, in Settings; dates, times and numbers in the first language's formats; Camellia's own text in English and ten more languages, other libcosmic apps in whatever they ship; fonts for all 85 languages and regional variants offered; right-to-left layout is a preview |
 | Rendering | Apps draw on the CPU or, on a hardware GPU, through wgpu (Vulkan); the shell draws on the CPU; the browser's GPU build hands its pages to Vulkan. The emulator can run on an Intel host's GPU at 60 fps (section 6) |
@@ -392,9 +392,9 @@ It runs four stages:
 | `host` | the test harness's own tests, on the host |
 | `build` | checks the device runs this build (it fails fast otherwise) |
 | `unit` | `fx test //src/camellia`: every crate's unit tests, plus on-device end-to-end tests of the real window manager in a hermetic test UI stack |
-| `golden` | about 130 scenarios (the opt-in ones below aside) on the live desktop: scripted keys, clicks and drags, waits on what the window manager reports (never on time), and pixel comparisons against stored screenshots |
+| `golden` | about 145 scenarios (the opt-in ones below aside) on the live desktop: scripted keys, clicks and drags, waits on what the window manager reports (never on time), and pixel comparisons against stored screenshots |
 
-A full run takes about 80 minutes. Choose stages with `--only`:
+The `golden` stage takes about 50 minutes on a laptop. Choose stages with `--only`:
 
 ```bash
 python3 src/camellia/testing/run_all.py --only unit
@@ -417,6 +417,9 @@ A failing screenshot leaves the expected, actual and difference images in
 
 ## 8. Day-to-day development
 
+- **Start a new application** with
+  `python3 src/camellia/tools/new_app.py org.camelliadesktop.<Name> "<Name>"`
+  ([templates/README.md](templates/README.md)).
 - **Edit, then rebuild and restart:**
 
   ```bash
@@ -648,6 +651,8 @@ src/camellia/
 ├── camellia_l10n/, camellia_app_text/, camellia_layouts/   translations: the machinery, app names, keyboard layout names
 ├── camellia_intl/, camellia_posix_locale/, camellia_zoneinfo/   the live language, an app's locale environment, time zones
 ├── camellia_monitor/, camellia_monitor_app/     System Monitor
+├── camellia_calculator/       the Calculator
+├── templates/                 what a new app is made from (tools/new_app.py)
 ├── camellia_clipboard/, camellia_supervisor/    clipboard and drag data; restarting the window manager
 ├── camellia_*_ctl/            host-side tools (accounts-ctl, settings-ctl, wm-ctl, store-ctl, ...)
 ├── winit_fuchsia_runtime/     the app runtime for libcosmic

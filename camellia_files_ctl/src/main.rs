@@ -20,11 +20,15 @@
 use anyhow::{Context, Error, bail};
 use fidl_camellia_files as ffiles;
 use fuchsia_component::client::connect_to_protocol;
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 
 const USAGE: &str = "\
 usage:
   files-ctl put <path> <text>            write <text> to files/<path> (folders made)
+  files-ctl fill <path> <MiB>            write a file of that size to files/<path>
+  files-ctl size <path>                  print the size of files/<path> in bytes, or absent
+  files-ctl rm <path>                    remove files/<path>, if it is there
   files-ctl cat <path>                   print files/<path>
   files-ctl ls [<path>]                  list files/<path>
   files-ctl open-with [--read-only] <app id> <path>...
@@ -54,6 +58,30 @@ async fn main() -> Result<(), Error> {
             std::fs::write(&path, text.join(" ")).with_context(|| format!("writing {path:?}"))?;
             println!("wrote {}", path.display());
         }
+        ["fill", path, mib] => {
+            let path = under_files(path)?;
+            let mib: usize = mib.parse().with_context(|| format!("{mib:?}: a number of MiB"))?;
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            let mut file = std::fs::File::create(&path)?;
+            // Not zeros, which the filesystem could store as nothing.
+            let block: Vec<u8> = (0..1usize << 20).map(|i| (i * 31 % 251) as u8).collect();
+            for _ in 0..mib {
+                file.write_all(&block).with_context(|| format!("writing {path:?}"))?;
+            }
+            println!("wrote {}", path.display());
+        }
+        ["size", path] => match std::fs::metadata(under_files(path)?) {
+            Ok(metadata) => println!("{}", metadata.len()),
+            Err(e) if e.kind() == ErrorKind::NotFound => println!("absent"),
+            Err(e) => return Err(e.into()),
+        },
+        ["rm", path] => match std::fs::remove_file(under_files(path)?) {
+            Ok(()) => println!("removed"),
+            Err(e) if e.kind() == ErrorKind::NotFound => println!("absent"),
+            Err(e) => return Err(e.into()),
+        },
         ["cat", path] => {
             let path = under_files(path)?;
             print!(

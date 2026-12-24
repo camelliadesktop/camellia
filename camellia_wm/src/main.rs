@@ -89,6 +89,8 @@ enum ExposedServices {
     /// P1a step 2: bring an app forward by app id. Routed to the app host
     /// only.
     AppActivator(fidl_camellia_window::AppActivatorRequestStream),
+    /// F10: tiling and keep-the-screen-on, for the display applet alone.
+    DesktopControl(fidl_camellia_window::DesktopControlRequestStream),
     /// B36: the keyboard's owner, for the clipboard alone.
     FocusObserver(fidl_camellia_window::FocusObserverRequestStream),
 }
@@ -102,6 +104,7 @@ fn expose_services() -> Result<ServiceFs<ServiceObj<'static, ExposedServices>>, 
     fs.dir("svc").add_fidl_service(ExposedServices::CamelliaWindowManager);
     fs.dir("svc").add_fidl_service(ExposedServices::CamelliaWindowSelf);
     fs.dir("svc").add_fidl_service(ExposedServices::AppActivator);
+    fs.dir("svc").add_fidl_service(ExposedServices::DesktopControl);
     fs.dir("svc").add_fidl_service(ExposedServices::FocusObserver);
     fs.take_and_serve_directory_handle()?;
     Ok(fs)
@@ -140,6 +143,9 @@ fn run_services(
                 }
                 ExposedServices::AppActivator(stream) => {
                     window_service::run_app_activator_service(stream, internal_sender.clone());
+                }
+                ExposedServices::DesktopControl(stream) => {
+                    window_service::run_desktop_control_service(stream, internal_sender.clone());
                 }
                 ExposedServices::FocusObserver(stream) => {
                     window_service::run_focus_observer_service(stream, internal_sender.clone());

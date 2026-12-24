@@ -24,6 +24,7 @@ Design: documentation/b8_golden_screenshots.md.
 
 import argparse
 import os
+import re
 import shutil
 import sys
 import time
@@ -70,6 +71,8 @@ LAUNCH_URLS = {
     "org.camelliadesktop.CosmicHello": "fuchsia-pkg://camelliadesktop.org/cosmic_hello_app_pkg#meta/cosmic_hello_app.cm",
     "org.camelliadesktop.HelloWorld": SELF_CHECK_APP,
     # G3a: the Text Editor, launched after a mode switch.
+    "org.camelliadesktop.Calculator": "fuchsia-pkg://camelliadesktop.org/camellia_calculator#meta/camellia_calculator.cm",
+    "org.camelliadesktop.Files": "fuchsia-pkg://camelliadesktop.org/camellia_files#meta/camellia_files.cm",
     "org.camelliadesktop.Edit": "fuchsia-pkg://camelliadesktop.org/camellia_edit#meta/camellia_edit.cm",
 }
 
@@ -773,7 +776,19 @@ def _step_launch(value, marks):
 
 def _step_theme(value, marks):
     """C13: `{ theme = "mode light" }` runs `settings-ctl theme mode light`.
-    The effect is waited on by the steps after it (`value`)."""
+    The effect is waited on by the steps after it (`value`). G9: `{now+1}`
+    becomes the time (UTC, HH:MM) that many minutes from now, at least 15 s
+    away."""
+    if "{now" in value:
+        late = time.time() % 60 - 45
+        if late > 0:
+            time.sleep(15)
+        now = time.time()
+        value = re.sub(
+            r"\{now([+-]\d+)\}",
+            lambda m: time.strftime("%H:%M", time.gmtime(now + 60 * int(m[1]))),
+            value,
+        )
     device.settings_theme(value)
 
 
@@ -1175,8 +1190,22 @@ def capture(directory, regions=None):
     `regions` narrows the stability check to the scenario's crops (E5: a
     panel's clock keeps the whole frame from ever being still).
     """
-    raw = device.screenshot_stable(directory, regions=regions)
     width, height = EXPECTED_SIZE
+    try:
+        raw = device.screenshot_stable(directory, regions=regions)
+    except device.DeviceError as exc:
+        # The last frame says what was moving.
+        frame = getattr(exc, "frame", b"")
+        if len(frame) == width * height * 4:
+            name = f"{os.path.basename(directory)}.unsettled.png"
+            os.makedirs(FAILURES, exist_ok=True)
+            pngio.write(
+                os.path.join(FAILURES, name),
+                width,
+                height,
+                pngio.from_bgra(width, height, frame),
+            )
+        raise
     if len(raw) != width * height * 4:
         raise ScenarioError(
             f"captured {len(raw)} bytes, expected {width * height * 4} for a "

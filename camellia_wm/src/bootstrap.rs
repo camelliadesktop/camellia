@@ -292,8 +292,6 @@ impl CamelliaWm {
                 screen_swallow: Default::default(),
                 desktop_color: parse_hex_color(&default_background_color())
                     .unwrap_or(crate::chrome::Rgba::opaque(0x80, 0x80, 0x80)),
-                background: Default::default(),
-                panel_floor: 0.0,
             },
             visuals: VisualsState {
                 chrome_layer,
@@ -413,6 +411,7 @@ impl CamelliaWm {
                 accounts_gone_at: None,
                 last_input: zx::MonotonicInstant::get(),
                 idle_lock_sent: false,
+                keep_screen_on: None,
                 intl: Default::default(),
             },
             lifecycle: LifecycleState {
@@ -425,6 +424,8 @@ impl CamelliaWm {
                 pending_open: std::collections::HashSet::new(),
                 content_presented: std::collections::HashSet::new(),
                 pending_closes: HashMap::new(),
+                pings: Default::default(),
+                starting_another: Default::default(),
                 close_replies: HashMap::new(),
                 pending_shutdown: std::collections::HashSet::new(),
             },

@@ -3,6 +3,9 @@
 **Status:** built, unit-tested and verified on FEMU by verb 2026-09-19
 (§13); the keyboard path awaits the operator's hand pass (§13.4).
 
+> The list itself is replaced by a grid of icons with categories:
+> [e4b_launcher_grid.md](e4b_launcher_grid.md).
+
 A centred list of every application the desktop knows, filtered as you
 type, opened from the dock's first button, the panel's system menu or
 `Mod+Enter`, dismissed by `Escape`, an outside press or launching

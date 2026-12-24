@@ -440,7 +440,10 @@ impl OperationError {
     }
 
     pub fn from_err<T: ToString>(err: T, controller: &Controller) -> Self {
-        controller.set_state(ControllerState::Failed);
+        // Camellia: an operation the user cancelled has not failed
+        if !controller.is_cancelled() {
+            controller.set_state(ControllerState::Failed);
+        }
 
         Self {
             kind: OperationErrorType::Generic(err.to_string()),

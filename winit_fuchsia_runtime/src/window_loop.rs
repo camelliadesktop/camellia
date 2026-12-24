@@ -220,8 +220,7 @@ impl WindowTx {
         let _ = self.tx.unbounded_send(RuntimeMessage::Window { koid: self.koid, msg });
     }
 
-    #[cfg(test)]
-    pub fn koid_for_test(&self) -> u64 {
+    pub(crate) fn koid(&self) -> u64 {
         self.koid
     }
 
@@ -1593,7 +1592,7 @@ mod tests {
     async fn a_window_can_raise_its_own_teardown() {
         let (tx, mut rx) = mpsc::unbounded::<RuntimeMessage>();
         let w = WindowTx::new(77, tx);
-        let _ = w.tx_raw().unbounded_send(RuntimeMessage::CloseWindow { koid: w.koid_for_test() });
+        let _ = w.tx_raw().unbounded_send(RuntimeMessage::CloseWindow { koid: w.koid() });
         match rx.next().await.expect("message") {
             RuntimeMessage::CloseWindow { koid } => assert_eq!(koid, 77),
             other => panic!("expected CloseWindow, got {other:?}"),

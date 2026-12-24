@@ -147,8 +147,8 @@
             layer: "top",
             size: 36,
             exclusive_zone: 36,
-            // C14: the header colour, the theme's or the fallback's.
-            background: "theme",
+            // C25: none; the wallpaper is shaded under it.
+            background: "",
             margin: 0,
         ),
         (
@@ -207,12 +207,10 @@
         corner_radius: 12,
     ),
 
-    // The panel's background opacity over the `shell_surface` colour the
-    // window manager paints behind it. C20: "auto" is just opaque enough for
-    // the panel's text to read at 4.5:1 over the wallpaper; a number, 0 to 1,
-    // is the user's own, honoured even below that.
+    // The strength of the shade behind the panel (C25): 0 is none, 0.5 macOS's
+    // as measured, and 1 makes the bar's text read at 7:1 over any wallpaper.
     panel: (
-        opacity: "auto",
+        opacity: 0.5,
         // F0: the applets the bar shows, by name, in order, per zone: start
         // (after the system menu and workspaces), center, end (after the
         // keyboard layout). The names are the panel's own applets or an
@@ -223,7 +221,7 @@
         applets: (
             start: [],
             center: ["clock"],
-            end: ["audio", "network", "power", "notifications"],
+            end: ["display", "audio", "network", "power", "notifications"],
             off: [],
         ),
     ),
@@ -242,7 +240,7 @@
     launcher: (
         enabled: true,
         // Logical pixels, read by the launcher.
-        width: 480,
+        width: 720,
         height: 520,
         radius: 16,
         // "#rrggbb" or "#rrggbbaa"; "" is the theme's surface colour.

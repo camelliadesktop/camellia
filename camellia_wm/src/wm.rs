@@ -26,7 +26,8 @@ pub(crate) use crate::pointer_input::{SNAP_EDGE_PX, SNAP_HYSTERESIS_PX, snap_zon
 use crate::snapshot::WindowIdRegistry;
 pub(crate) use crate::window_ops::{
     SavedWindowState, extract_app_id, extract_component_url, extract_decorations,
-    extract_initial_window_state, extract_title, sanitize_client_title, window_meta,
+    extract_element_name, extract_initial_window_state, extract_title, sanitize_client_title,
+    window_meta,
 };
 use crate::window_service::Observers;
 use crate::{ChromeConfig, chrome};
@@ -95,6 +96,9 @@ pub(crate) struct ChildView {
     /// ([`extract_app_id`]) and inherited by its extra toplevels. Reported as
     /// `WindowInfo.app_id`, so a dock matches a window to its library entry.
     pub(crate) app_id: Option<String>,
+    /// New Window: the element this window belongs to, which is one instance
+    /// of the app; set and inherited as `app_id` is.
+    pub(crate) element: Option<String>,
     /// C1: the window title to draw in the chrome tile. `None` falls back to
     /// the component URL's basename at raster time.
     pub(crate) title: Option<String>,
@@ -132,14 +136,6 @@ pub(crate) struct BackdropState {
     /// The colour the backdrop should be, from `[theme] background_color`.
     /// Applied in `layout_tiles`, which is where the display size is known.
     pub(crate) desktop_color: crate::chrome::Rgba,
-    /// C14: the configuration's `background` section (which wallpaper each
-    /// mode shows), read from the same document; the WM draws no wallpaper,
-    /// it only needs to know what lies under the panel.
-    pub(crate) background: camellia_wallpapers::BackgroundConfig,
-    /// C14: the panel backdrop's readability floor, 0..1, from the last
-    /// re-apply. C20: what Auto falls back to when the provider published no
-    /// `Chrome.panel_auto_opacity` (see [`Self::panel_opacity`]).
-    pub(crate) panel_floor: f32,
 }
 
 /// Per-window chrome frames/tiles/rings/shadows/chips and shared textures.
@@ -540,6 +536,9 @@ pub(crate) struct SessionState {
     /// U5: an idle lock has been asked for and the state has not changed
     /// since; ask once.
     pub(crate) idle_lock_sent: bool,
+    /// F10: the connection that asked that an active session not go idle; off
+    /// when it closes and at every account change.
+    pub(crate) keep_screen_on: Option<crate::window_service::ConnectionId>,
     /// G8a: when the shell fleet (re)launches for the interface language.
     pub(crate) intl: crate::layout::intl_gate::IntlGate,
 }
@@ -583,6 +582,10 @@ pub(crate) struct LifecycleState {
     /// Remembering the arrival makes the two orders equivalent.
     pub(crate) content_presented: std::collections::HashSet<TileId>,
     pub(crate) pending_closes: HashMap<TileId, crate::layout::closing::PendingClose>,
+    /// G4c: which windows have stopped answering.
+    pub(crate) pings: crate::render::responsive::Pings<fwin::WindowSelfWatchPingResponder>,
+    /// New Window: the apps whose last request the app host has not answered.
+    pub(crate) starting_another: std::rc::Rc<std::cell::RefCell<std::collections::HashSet<String>>>,
     /// A8 phase 2b: clients waiting to be told their window has left the
     /// screen, so they can drop its view. Answered from `remove_tile`, which is
     /// the one place a window actually goes away -- so a close that skips the
@@ -841,6 +844,9 @@ impl CamelliaWm {
             | MessageInternal::WindowUnregisterHostedSurface { .. }
             | MessageInternal::WindowWatchLayout { .. }
             | MessageInternal::WindowSetLayout { .. }
+            | MessageInternal::DesktopWatch { .. }
+            | MessageInternal::DesktopSetTiling { .. }
+            | MessageInternal::DesktopSetKeepScreenOn { .. }
             | MessageInternal::WindowOpenSettings { .. }
             | MessageInternal::WindowOpenStore { .. }
             | MessageInternal::WindowOpenAbout { .. }
@@ -855,12 +861,15 @@ impl CamelliaWm {
             | MessageInternal::ShellSetSize { .. }
             | MessageInternal::ShellSetProperties { .. }
             | MessageInternal::WindowSetTitle { .. }
+            | MessageInternal::WindowNewWindow { .. }
             | MessageInternal::WindowSetCursor { .. }
             | MessageInternal::CursorAtlasReady { .. }
             | MessageInternal::WindowStartMove { .. }
             | MessageInternal::WindowStartResize { .. }
             | MessageInternal::WindowWatchState { .. }
             | MessageInternal::WindowWatchCloseRequested { .. }
+            | MessageInternal::WindowWatchPing { .. }
+            | MessageInternal::PingExpired { .. }
             | MessageInternal::CloseDeadlineExpired { .. }
             | MessageInternal::WindowDismissSelf { .. }
             | MessageInternal::WindowCancelClose { .. }

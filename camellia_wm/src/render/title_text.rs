@@ -321,6 +321,11 @@ pub fn raster_title(
         Rgba { r, g, b, a: color.a }
     };
 
+    // K11: from the colour as given, not `mask_color`, whose red and blue are
+    // exchanged.
+    let light_text =
+        cosmic_text::light_text_coverage(flags, cosmic_text::Color::rgb(color.r, color.g, color.b));
+
     for glyph in &shaped.glyphs {
         let key = cosmic_text::CacheKey { flags: glyph.cache_key.flags | flags, ..glyph.cache_key };
         let Some(image) = swash.get_image(font_system, key).as_ref() else {
@@ -350,6 +355,8 @@ pub fn raster_title(
                 let blended = match image.content {
                     SwashContent::Mask => {
                         let Some(&coverage) = image.data.get(src_i) else { continue };
+                        let coverage =
+                            light_text.map_or(coverage, |table| table[usize::from(coverage)]);
                         blend_mask_over(pixels[dst_i], mask_color, coverage)
                     }
                     // Colour emoji. swash hands back straight RGBA, which

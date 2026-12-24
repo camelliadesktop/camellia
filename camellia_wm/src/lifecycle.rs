@@ -95,6 +95,7 @@ impl CamelliaWm {
             view_controller,
             component_url,
             app_id,
+            element: None,
             title,
             decorations,
             client_title: None,
@@ -247,6 +248,7 @@ impl CamelliaWm {
         // shows up under the same application in a dock or task list.
         let component_url = self.tiles.get(&parent).and_then(|t| t.component_url.clone());
         let app_id = self.tiles.get(&parent).and_then(|t| t.app_id.clone());
+        let element = self.tiles.get(&parent).and_then(|t| t.element.clone());
 
         // A8 phase 2a: honour the annotations this method's own FIDL documents.
         // Before this it read `window_state` and dropped title, preferred size
@@ -281,6 +283,9 @@ impl CamelliaWm {
         };
         if let Some(state) = initial_state {
             self.lifecycle.pending_initial_state.insert(tile_id.clone(), state);
+        }
+        if let Some(tile) = self.tiles.get_mut(&tile_id) {
+            tile.element = element;
         }
         self.lifecycle.toplevel_owner.insert(tile_id.clone(), parent_koid);
 
@@ -440,6 +445,7 @@ impl CamelliaWm {
         // asking app's dialog, whoever draws it.
         let component_url = self.tiles.get(&parent_id).and_then(|t| t.component_url.clone());
         let app_id = self.tiles.get(&parent_id).and_then(|t| t.app_id.clone());
+        let element = self.tiles.get(&parent_id).and_then(|t| t.element.clone());
         use crate::layout::annotations as annos;
         let title = annos::text(&annotations, "camellia", "title").and_then(sanitize_client_title);
         let decorations = annos::decorations(&annotations).unwrap_or_default();
@@ -476,6 +482,9 @@ impl CamelliaWm {
         // screen must be in `placements` before anything walks the scene),
         // then linked: the link floats it and hands it the focus.
         self.insert_tile_to_model(&tile_id);
+        if let Some(tile) = self.tiles.get_mut(&tile_id) {
+            tile.element = element;
+        }
         if !self.model.set_transient(&tile_id, &parent_id) {
             // Checked above; only a parent that vanished in between lands here,
             // and the dialog is then an ordinary window its client will close.
@@ -886,6 +895,13 @@ impl CamelliaWm {
             }
             // D1: a window that is gone has nothing left to animate.
             self.motion.tweener.cancel_window(tile_id);
+            // A client that exits during its closing fade: the transition goes
+            // with the tweens that would have ended it, or it stays "active"
+            // with no frame to time it out. (The layout below settles z_pin.)
+            self.motion.transitions.remove(tile_id);
+            if self.motion.transitions.is_empty() {
+                self.motion.z_pin.clear();
+            }
             // D4: and nothing left to be focused. Left behind, these would
             // resurrect a stale level if a future window reused the id.
             self.focus.focus_levels.remove(tile_id);

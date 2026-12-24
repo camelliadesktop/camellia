@@ -6,6 +6,8 @@ owns the connections, the timers and the job-tree walk; the panel's
 monitor applet (M1 step 6) shares the CPU, memory, pressure and health
 halves.
 
+An app is counted whole: its instances (New Window) are one row.
+
 ## Modules
 
 - **`classify.rs`**: a moniker is an app's (a child of the user layer's

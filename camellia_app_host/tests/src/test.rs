@@ -106,6 +106,9 @@ async fn sleep(d: Duration) {
 async fn launches_once_per_app_and_brings_a_running_app_forward() -> Result<(), Error> {
     log_in().await?;
     let launcher = launcher()?;
+    // The log is the realm's: other tests write to it too.
+    let before = activations().len();
+    let activations = || activations().split_off(before);
 
     // First launch: the element is named with the app id.
     launcher.launch(A).await?.map_err(|e| anyhow!("Launch(A): {e:?}"))?;
@@ -161,6 +164,49 @@ async fn launches_once_per_app_and_brings_a_running_app_forward() -> Result<(), 
 
 /// A document over a directory of our own (its contents do not matter here:
 /// the files service's tests cover what a document is).
+/// New Window: another instance is an element of its own; launching brings
+/// the app forward while any instance is left; Quit and Force Quit end all.
+#[fuchsia::test]
+async fn another_instance_is_the_same_app() -> Result<(), Error> {
+    log_in().await?;
+    let launcher = launcher()?;
+    let second = format!("{A}.2");
+    let third = format!("{A}.3");
+
+    launcher.launch(A).await?.map_err(|e| anyhow!("Launch(A): {e:?}"))?;
+    // Two at once take two numbers.
+    let (r1, r2) =
+        futures::join!(launcher.launch_another(A, ""), launcher.launch_another(A, "file:///x"));
+    for r in [r1, r2] {
+        r?.map_err(|e| anyhow!("LaunchAnother(A): {e:?}"))?;
+    }
+    assert_eq!(elements().await?, [A, &second, &third]);
+    assert_eq!(
+        launcher.launch_another("org.camelliadesktop.NoSuchApp", "").await?,
+        Err(fapps::LaunchError::UnknownApp)
+    );
+
+    // The app is still running when only another instance is left.
+    let control = connect_to_protocol::<fapps::AppControlMarker>()?;
+    let manager = connect_to_protocol::<fidl_fuchsia_element::ManagerMarker>()?;
+    manager.remove_element(A).await?.map_err(|e| anyhow!("RemoveElement(A): {e:?}"))?;
+    while elements().await?.iter().any(|n| n == A) {
+        sleep(Duration::from_millis(50)).await;
+    }
+    sleep(PAST_DT).await;
+    let before = activations().len();
+    launcher.launch(A).await?.map_err(|e| anyhow!("Launch(A) running: {e:?}"))?;
+    assert_eq!(activations().len(), before + 1);
+    assert_eq!(elements().await?, [second, third]);
+
+    // Quit ends every one, and one asked for meanwhile: started before it, or
+    // not at all.
+    let (quit, _) = futures::join!(control.quit(A), launcher.launch_another(A, ""));
+    assert_eq!(quit?, Ok(false));
+    assert!(elements().await?.is_empty());
+    log_out().await
+}
+
 fn document(name: &str) -> Result<ffiles::Document, Error> {
     let dir = fuchsia_fs::directory::open_in_namespace("/pkg", fio::PERM_READABLE)?;
     Ok(ffiles::Document {

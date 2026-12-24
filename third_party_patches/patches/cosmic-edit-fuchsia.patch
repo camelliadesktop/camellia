@@ -1,6 +1,6 @@
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/Cargo.toml src/camellia/third_party_patches/forks/cosmic_edit/Cargo.toml
---- src/camellia/third_party_patches/submodules/cosmic_edit/Cargo.toml	2026-11-06 17:08:24.581161628 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_edit/Cargo.toml	2026-11-06 17:09:56.110154329 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_edit/Cargo.toml	2026-11-30 22:19:34.967900446 +0200
++++ src/camellia/third_party_patches/forks/cosmic_edit/Cargo.toml	2026-11-30 22:19:17.891682812 +0200
 @@ -13,15 +13,15 @@
  ignore = "0.4.23"
  log = "0.4.28"
@@ -44,8 +44,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  xdgen = "0.1"
  
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/src/fuchsia.rs src/camellia/third_party_patches/forks/cosmic_edit/src/fuchsia.rs
---- src/camellia/third_party_patches/submodules/cosmic_edit/src/fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/cosmic_edit/src/fuchsia.rs	2026-11-07 17:20:41.789576299 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_edit/src/fuchsia.rs	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/cosmic_edit/src/fuchsia.rs	2026-11-30 22:19:17.894469940 +0200
 @@ -0,0 +1,39 @@
 +// Copyright 2026 The Camellia Contributors. All rights reserved.
 +// SPDX-License-Identifier: GPL-3.0-only
@@ -87,8 +87,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +}
 +
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/src/git_fuchsia.rs src/camellia/third_party_patches/forks/cosmic_edit/src/git_fuchsia.rs
---- src/camellia/third_party_patches/submodules/cosmic_edit/src/git_fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/cosmic_edit/src/git_fuchsia.rs	2026-11-06 17:09:07.876501622 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_edit/src/git_fuchsia.rs	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/cosmic_edit/src/git_fuchsia.rs	2026-11-30 22:19:17.894469940 +0200
 @@ -0,0 +1,78 @@
 +// Copyright 2026 The Camellia Contributors. All rights reserved.
 +// SPDX-License-Identifier: GPL-3.0-only
@@ -168,20 +168,9 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +        match *self {}
 +    }
 +}
-diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/src/key_bind.rs src/camellia/third_party_patches/forks/cosmic_edit/src/key_bind.rs
---- src/camellia/third_party_patches/submodules/cosmic_edit/src/key_bind.rs	2026-11-06 17:08:24.586050317 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_edit/src/key_bind.rs	2026-11-06 17:09:46.491463006 +0000
-@@ -30,6 +30,7 @@
-     bind!([Ctrl], Key::Named(Named::Insert), Copy);
-     bind!([Shift], Key::Named(Named::Delete), Cut);
-     bind!([Ctrl], Key::Character("t".into()), NewFile);
-+    #[cfg(not(target_os = "fuchsia"))] // Camellia: no New window (menu.rs)
-     bind!([Ctrl], Key::Character("n".into()), NewWindow);
-     bind!([Ctrl], Key::Character("o".into()), OpenFileDialog);
-     bind!([Ctrl, Shift], Key::Character("O".into()), OpenProjectDialog);
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/src/main.rs src/camellia/third_party_patches/forks/cosmic_edit/src/main.rs
---- src/camellia/third_party_patches/submodules/cosmic_edit/src/main.rs	2026-11-06 17:17:34.966038617 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_edit/src/main.rs	2026-11-08 17:39:27.494580185 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_edit/src/main.rs	2026-11-30 22:19:34.972900430 +0200
++++ src/camellia/third_party_patches/forks/cosmic_edit/src/main.rs	2026-12-24 13:57:23.813177311 +0200
 @@ -44,8 +44,16 @@
  mod config;
  
@@ -199,10 +188,17 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  use icon_cache::IconCache;
  mod icon_cache;
  
-@@ -88,8 +96,22 @@
-     cosmic_text::Attrs::new().family(Family::Monospace)
- }
- 
+@@ -85,11 +93,28 @@
+ /// Creates monospace attributes for text rendering.
+ /// This centralizes the creation of monospace font attributes to avoid duplication.
+ pub fn monospace_attrs() -> cosmic_text::Attrs<'static> {
+-    cosmic_text::Attrs::new().family(Family::Monospace)
++    // Camellia (K5, K11): drawn as the toolkit's text is, not always hinted.
++    cosmic_text::Attrs::new()
++        .family(Family::Monospace)
++        .cache_key_flags(cosmic::iced::advanced::graphics::text::rendering_flags())
++}
++
 +// Camellia: on Fuchsia the client runtime starts first (it serves the view),
 +// then the app runs as on Linux.
 +#[cfg(target_os = "fuchsia")]
@@ -210,8 +206,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +async fn main() -> Result<(), anyhow::Error> {
 +    winit_fuchsia_runtime::bootstrap().await?;
 +    run().map_err(|e| anyhow::anyhow!("cosmic-edit: {e}"))
-+}
-+
+ }
+ 
 +#[cfg(not(target_os = "fuchsia"))]
  fn main() -> Result<(), Box<dyn std::error::Error>> {
 -    #[cfg(all(unix, not(target_os = "redox")))]
@@ -223,7 +219,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      match fork::daemon(true, true) {
          Ok(fork::Fork::Child) => (),
          Ok(fork::Fork::Parent(_child_pid)) => process::exit(0),
-@@ -140,6 +162,8 @@
+@@ -140,6 +165,8 @@
          }
      });
  
@@ -232,7 +228,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
  
      localize::localize();
-@@ -161,12 +185,16 @@
+@@ -161,12 +188,16 @@
      let (config_state_handler, config_state) =
          match cosmic_config::Config::new_state(App::APP_ID, CONFIG_VERSION) {
              Ok(config_state_handler) => {
@@ -250,7 +246,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
                  (Some(config_state_handler), config_state)
              }
              Err(err) => {
-@@ -706,6 +734,11 @@
+@@ -706,6 +737,11 @@
      }
  
      fn add_to_recents(&mut self, canonical: &PathBuf) {
@@ -262,7 +258,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
          self.config_state.recent_files.retain(|x| x != canonical);
          self.config_state
              .recent_files
-@@ -1532,6 +1565,44 @@
+@@ -1532,6 +1568,44 @@
          (app, command)
      }
  
@@ -307,21 +303,31 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      // The default nav_bar widget needs to be condensed for cosmic-edit
      fn nav_bar(&self) -> Option<Element<'_, action::Action<Self::Message>>> {
          if !self.core().nav_bar_active() {
-diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/src/menu.rs src/camellia/third_party_patches/forks/cosmic_edit/src/menu.rs
---- src/camellia/third_party_patches/submodules/cosmic_edit/src/menu.rs	2026-11-06 17:08:24.586050317 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_edit/src/menu.rs	2026-11-06 17:09:46.491184233 +0000
-@@ -223,6 +223,8 @@
-                     (fl!("file")),
-                     vec![
-                         MenuItem::Button(fl!("new-file"), None, Action::NewFile),
-+                        // Camellia: it starts a second copy of the executable.
-+                        #[cfg(not(target_os = "fuchsia"))]
-                         MenuItem::Button(fl!("new-window"), None, Action::NewWindow),
-                         MenuItem::Divider,
-                         MenuItem::Button(fl!("open-file"), None, Action::OpenFileDialog),
+@@ -2150,6 +2224,10 @@
+                 self.open_tab(None);
+                 return self.update_tab();
+             }
++            // Camellia: the app host starts the second instance.
++            #[cfg(target_os = "fuchsia")]
++            Message::NewWindow => winit_fuchsia_runtime::shell::new_window(String::new()),
++            #[cfg(not(target_os = "fuchsia"))]
+             Message::NewWindow => {
+                 //TODO: support multi-window in winit
+                 match env::current_exe() {
+@@ -2560,7 +2638,9 @@
+                 return self.update_dialogs();
+             }
+             Message::QuitForce => {
+-                process::exit(0);
++                // Camellia: through the event loop, which waits for the window's fade
++                let close = self.core.main_window_id().map_or_else(Task::none, window::close);
++                return close.chain(cosmic::iced::exit());
+             }
+             Message::Redo => {
+                 if let Some(Tab::Editor(tab)) = self.active_tab() {
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_edit/src/tab.rs src/camellia/third_party_patches/forks/cosmic_edit/src/tab.rs
---- src/camellia/third_party_patches/submodules/cosmic_edit/src/tab.rs	2026-11-06 17:08:24.586050317 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_edit/src/tab.rs	2026-11-06 17:09:46.491536555 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_edit/src/tab.rs	2026-11-30 22:19:34.972900430 +0200
++++ src/camellia/third_party_patches/forks/cosmic_edit/src/tab.rs	2026-11-30 22:19:17.894469940 +0200
 @@ -222,6 +222,10 @@
                      log::info!("saved {:?}", path);
                  }

@@ -19,6 +19,11 @@
         { protocol: "fuchsia.ui.app.ViewProvider" },
     ],
     use: [
+        // B36: cut, copy and paste in the search field (b36_clipboard.md).
+        {
+            protocol: [ "camellia.clipboard.Clipboard" ],
+            availability: "optional",
+        },
         {
             protocol: [
                 // Quit and Force Quit, by app id (the app host).

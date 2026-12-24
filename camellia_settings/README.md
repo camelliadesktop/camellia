@@ -10,7 +10,7 @@ it. Nothing else holds configuration state.
 
 ## What it serves
 
-`fidl/camellia.settings/settings.fidl` defines them; these are the main four.
+`fidl/camellia.settings/settings.fidl` defines them; these are the main five.
 The app library's three are below.
 
 | Protocol | Who gets it | What it does |
@@ -18,7 +18,8 @@ The app library's three are below.
 | `Config` | the window manager | `Watch()` -- the effective configuration document, as RON. Hanging get: the first call answers immediately, later calls block until the document changes. |
 | `ConfigManager` | the Settings application (via the window manager's `#settings` collection), `settings-ctl` | `Set(fragment)` deep-merges a RON fragment over the stored overrides; `Reset()` drops every override. |
 | `Theme` | the window manager, every application, the panel and applets | `Watch()` -- the active theme: the built `cosmic_theme::Theme` as RON (for libcosmic), a typed `Chrome` table (for the window manager's decorations), the effective `ThemeBuilder`, and the selected theme names. |
-| `ThemeManager` | the Settings application, `settings-ctl` | List themes; select a dark and a light theme; switch mode; customise the selected builder per mode; import a `ThemeBuilder` file; set the shadow, the desktop colour and the bar-menu gap. |
+| `ThemeManager` | the Settings application, `settings-ctl` | List themes; select a dark and a light theme; customise the selected builder per mode; import a `ThemeBuilder` file; set the shadow, the desktop colour and the bar-menu gap. |
+| `ModeManager` | the Settings application, `settings-ctl`, the display applet (F10) | Switch between light and dark, or let the mode follow the sun or the user's times (G9). |
 
 ### Configuration
 
@@ -28,7 +29,7 @@ overrides document and **merged over** the defaults at every read, struct by
 struct. A key nobody set is therefore always the packaged default, and a new
 packaged default reaches a device that already has settings.
 
-Sequences (`shell_surface`, `apps`, `dock.favorites`) and the `keybindings`
+Sequences (`shell_surface`, `input.layouts`, `panel.applets`' groups) and the `keybindings`
 map are replaced whole rather than merged.
 
 The keys, by section: `mod_key`; `scale` (factor, content mode -- read at
@@ -50,8 +51,8 @@ never/always/dodge, `icon_size`, `margin`, `radius`, `opacity`, colours; the win
 manager synthesises the dock's shell surface from this section, so it has
 no `shell_surface` entry); `launcher` (E4: `enabled`, `width`, `height`,
 `radius`, colours -- synthesised the same way, as a centred toggleable
-overlay surface); `panel` (`opacity`, the bar's WM-painted background over
-the wallpaper, and `applets`, the bar's applets by name); `popup` (menus'
+overlay surface); `panel` (`opacity`, the strength of the shade the wallpaper
+layer draws under the bar, and `applets`, the bar's applets by name); `popup` (menus'
 `opacity`); `keybindings`, `tiling_keybindings`, and
 `floating_keybindings` (directional focus and swap use arrow keys in tiling
 mode; floating mode uses `Mod+Left`/`Mod+Right` for snap; shared bindings hold
@@ -98,7 +99,7 @@ and a **mode** that says which is active. A selection names a
 `cosmic_theme::ThemeBuilder` -- one of the two bundled files in
 `data/themes/`, `camellia-dark` and `camellia-light` (the defaults, C11:
 macOS's untinted neutrals with Curvy's greens as the accent, pill controls,
-10 px corners, a 1 px focus ring), libcosmic's own `cosmic-dark` /
+10 px corners, a 2 px focus ring), libcosmic's own `cosmic-dark` /
 `cosmic-light`, or an imported file. Nothing else is bundled (the operator's
 choice, 2026-10-25). The provider builds the active theme
 once, here, and publishes the result; consumers never build.
@@ -161,6 +162,8 @@ settings-ctl config set '(workspaces: (count: 6))'
 - `src/account.rs`, `src/files.rs`, `src/persist.rs`, `src/machine_keys.rs` --
   the account's layer, where each document lives, the writer, the machine's
   keys.
+- `src/auto_mode.rs`, `src/sun.rs` -- the automatic mode (G9), with each time
+  zone's city in `data/zone_places.tsv` (`tools/gen_zone_places.py`).
 - `src/theme.rs` -- the theme model: selections, mode, bundled and imported
   builders, per-mode `BuilderPatch` customisations, the `Chrome` derivation.
 - `data/defaults.ron`, `data/themes/*.ron`.

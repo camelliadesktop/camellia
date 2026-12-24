@@ -1,5 +1,5 @@
 diff --git a/third_party/rust_crates/Cargo.toml b/third_party/rust_crates/Cargo.toml
-index e1f46af0654..14d3ed44a78 100644
+index e1f46af0654..685a4644be4 100644
 --- a/third_party/rust_crates/Cargo.toml
 +++ b/third_party/rust_crates/Cargo.toml
 @@ -35,6 +35,7 @@ arbitrary = { version = "1.4.2", features = ["derive"] }
@@ -196,7 +196,7 @@ index e1f46af0654..14d3ed44a78 100644
  tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
  toml = "1.1.6"
  toml_edit = "0.24.0"
-@@ -334,6 +479,22 @@ sec1-0_7_3 = { package = "sec1", version = "0.7.3", features = ["alloc", "der",
+@@ -334,6 +479,25 @@ sec1-0_7_3 = { package = "sec1", version = "0.7.3", features = ["alloc", "der",
  spki = { version = "0.8.0", features = ["alloc"] }
  spki-0_7_3 = { package = "spki", version = "0.7.3", features = ["alloc"] }
  tokio = { version = "=1.53.1", default-features = false }
@@ -208,6 +208,9 @@ index e1f46af0654..14d3ed44a78 100644
 +# Camellia S4: camellia_mime sniffs a file's type by its magic bytes when the
 +# name says nothing. Already built for cosmic-files (recently-used-xbel).
 +infer = "0.16"
++# Camellia Calculator: the arithmetic (no dependencies; exchange rates are off
++# unless an app gives it a handler).
++fend-core = "1.5.9"
 +# Camellia S3.6: cosmic-edit watches its open files with notify directly
 +# (cosmic-files reaches it through notify-debouncer-full); as the host entry.
 +notify = { version = "8.2.0", default-features = false, features = ["macos_fsevent"] }
@@ -219,7 +222,7 @@ index e1f46af0654..14d3ed44a78 100644
  trust-dns-proto = { version = "0.22.0", default-features = false, features = ["testing"] }
  trust-dns-resolver = { version = "0.22.0", default-features = false, features = ["testing"] }
  ttf-parser = "0.25.1"
-@@ -387,7 +548,7 @@ term_grid = "0.2.0"
+@@ -387,7 +551,7 @@ term_grid = "0.2.0"
  tokio = { version = "=1.53.1", default-features = false }
  tokio-stream = "0.1.19"
  xattr = "1.6.1"
@@ -228,7 +231,7 @@ index e1f46af0654..14d3ed44a78 100644
  # keep-sorted end
  
  # For crates we don't want to vendor, follow instructions at
-@@ -454,6 +615,8 @@ wasm-bindgen-125 = { package = "wasm-bindgen", path = "empty/wasm-bindgen-125" }
+@@ -454,6 +618,8 @@ wasm-bindgen-125 = { package = "wasm-bindgen", path = "empty/wasm-bindgen-125" }
  winapi = { path = "empty/winapi" }
  winapi-util = { path = "empty/winapi-util" }
  windows-0_61_3 = { package = "windows", path = "empty/windows-0.61.3" }
@@ -237,7 +240,7 @@ index e1f46af0654..14d3ed44a78 100644
  windows-core-0_62_2 = { package = "windows-core", path = "empty/windows-core-0.62.2" }
  windows-link-0_2_1 = { package = "windows-link", path = "empty/windows-link-0.2.1" }
  windows-sys-0_52_0 = { package = "windows-sys", path = "empty/windows-sys-0.52.0" }
-@@ -488,6 +651,11 @@ prettytable-rs = { path = "forks/prettytable-rs" }
+@@ -488,6 +654,11 @@ prettytable-rs = { path = "forks/prettytable-rs" }
  #pulldown-cmark = { path = "forks/pulldown-cmark" }
  # Fork of `rapidhash` has quality benchmarks removed; see forks/rapidhash-1.4.0/README.fuchsia.
  rapidhash = { path = "forks/rapidhash-1.4.0" }
@@ -249,7 +252,7 @@ index e1f46af0654..14d3ed44a78 100644
  semver = { path = "forks/semver-1.0.28" }
  tokio = { path = "forks/tokio-1.53.1" }
  tracing-core = { path = "forks/tracing-core" }
-@@ -499,12 +667,76 @@ valico = { path = "forks/valico-4.0.0" }
+@@ -499,12 +670,76 @@ valico = { path = "forks/valico-4.0.0" }
  vt100 = { path = "forks/vt100-0.16.2" }
  zeroize = { path = "forks/zeroize" }
  zstd-sys = { path = "forks/zstd-sys" }
@@ -326,7 +329,7 @@ index e1f46af0654..14d3ed44a78 100644
  #################################################################################
  ###                            Cargo GNaw Configs                             ###
  ###                                                                           ###
-@@ -601,6 +833,221 @@ configs = [
+@@ -601,6 +836,225 @@ configs = [
    "//third_party/rust_crates/configs/balanced:optimize_moderate"
  ]
  
@@ -464,6 +467,10 @@ index e1f46af0654..14d3ed44a78 100644
 +rustflags = [ "--cfg=fuchsia_platform" ]
 +env_vars = [ "CARGO_PKG_VERSION=0.31.0-beta.2" ]
 +
++# fend-core reads its version with env!() (its `@version`).
++[gn.package.fend-core."1.5.9"]
++env_vars = [ "CARGO_PKG_VERSION=1.5.9" ]
++
 +# Carmine: more empty sections for graph-newly-pulled crates whose
 +# vendored Cargo.lock files disagree with the workspace vendor.
 +# Camellia S3.6: the themes cosmic-syntax-theme's build.rs would render, checked
@@ -548,7 +555,7 @@ index e1f46af0654..14d3ed44a78 100644
  [gn.package.basic-toml."0.1.10"]
  env_vars = [
    "CARGO_PKG_VERSION_MAJOR=0",
-@@ -627,8 +1074,13 @@ existing_gn_target = "//third_party/boringssl/rust:bssl-macros"
+@@ -627,8 +1081,13 @@ existing_gn_target = "//third_party/boringssl/rust:bssl-macros"
  existing_gn_target = "//third_party/boringssl/rust:bssl-sys"
  
  # The unicode feature is excluded so we don't need to spend time auditing it.
@@ -563,7 +570,7 @@ index e1f46af0654..14d3ed44a78 100644
  
  [gn.package.camino."1.2.6"]
  rustflags = [
-@@ -784,6 +1236,36 @@ rustflags = [
+@@ -784,6 +1243,36 @@ rustflags = [
  
  [gn.package.icu_properties_data."2.3.0"]
  
@@ -600,7 +607,7 @@ index e1f46af0654..14d3ed44a78 100644
  [gn.package.indexmap."1.9.2"]
  rustflags = ["--cfg=has_std"]
  
-@@ -910,6 +1392,18 @@ rustflags = [
+@@ -910,6 +1399,18 @@ rustflags = [
    "--cfg=macos",
  ]
  
@@ -619,7 +626,7 @@ index e1f46af0654..14d3ed44a78 100644
  [gn.package.num-bigint-dig."0.8.6"]
  rustflags = ["--cfg=has_i128"]
  
-@@ -1210,8 +1704,29 @@ visibility = [
+@@ -1210,8 +1711,29 @@ visibility = [
    ":loom-v0_7_2.aux.deps.deps",
    ":loom-v0_7_2.aux.deps.transdeps",
    ":loom-v0_7_2.actual.rust_compilation_deps",
@@ -650,7 +657,7 @@ index e1f46af0654..14d3ed44a78 100644
  
  [gn.package.sec1."0.7.3"]
  groups = [
-@@ -1265,7 +1780,8 @@ groups = [
+@@ -1265,7 +1787,8 @@ groups = [
  group_visibility = { import = "//third_party/rust_crates/visibility.gni", variable = "sha1_visibility" }
  
  [gn.package.sha2."0.10.9"]
@@ -660,7 +667,7 @@ index e1f46af0654..14d3ed44a78 100644
  
  [gn.package.signal-hook."0.3.18"]
  rustflags = []
-@@ -1396,6 +1912,15 @@ rustflags = [
+@@ -1396,6 +1919,15 @@ rustflags = [
    "--cfg=tokio_unstable",
  ]
  

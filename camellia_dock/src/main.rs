@@ -1050,8 +1050,9 @@ async fn main() -> Result<(), anyhow::Error> {
     // The window manager sizes the surface from what the dock reports; until
     // then it is parked, and this is only what winit is told first.
     let (width, height) = winit_fuchsia_runtime::initial_logical_size().unwrap_or((64.0, 64.0));
-    let settings =
-        Settings::default().size(cosmic::iced::Size::new(width.max(1.0), height.max(1.0)));
+    let settings = Settings::default()
+        .resizable(Some(0.0))
+        .size(cosmic::iced::Size::new(width.max(1.0), height.max(1.0)));
     cosmic::app::run::<Dock>(settings, ())?;
     Ok(())
 }

@@ -13,6 +13,9 @@
 //! temporary file + rename onto the name work. The app does not activate its
 //! window: the app host asks the window manager.
 //!
+//! New Window (new_window.md): a new instance's place arrives the same way, as
+//! the url the asking instance wrote.
+//!
 //! FIDL runs on the fasync worker; the urls cross to iced's executor on an
 //! `mpsc` that is created before the subscription exists, so an app started
 //! *for* a document still gets it (the `shell::events` shape).
@@ -107,6 +110,16 @@ pub(crate) async fn serve(mut stream: ffiles::DocumentHandlerRequestStream) {
                     if let Some(tx) = TX.get() {
                         let _ = tx.unbounded_send(urls);
                     }
+                }
+                let _ = responder.send();
+            }
+            ffiles::DocumentHandlerRequest::OpenPlace { place, responder } => {
+                match (Url::parse(&place), TX.get()) {
+                    (Ok(url), Some(tx)) => {
+                        let _ = tx.unbounded_send(vec![url]);
+                    }
+                    (Err(e), _) => log::warn!("New Window: a place that is no url: {e}"),
+                    (_, None) => {}
                 }
                 let _ = responder.send();
             }

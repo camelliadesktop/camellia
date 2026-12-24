@@ -296,6 +296,7 @@ impl CamelliaWm {
                 // The deferred half of `dismiss_tile_by_id`. Input, focus and
                 // the client's channel were dealt with at dismiss time; this
                 // is only the teardown.
+                self.inspect.record_closed("faded");
                 self.remove_tile(tile)?;
             }
             TransitionKind::Minimizing => {

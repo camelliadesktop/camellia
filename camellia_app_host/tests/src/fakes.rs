@@ -91,7 +91,7 @@ async fn serve_library(mut stream: fsettings::LibraryRequestStream) -> Result<()
 async fn serve_activator(mut stream: fwin::AppActivatorRequestStream) -> Result<(), Error> {
     while let Some(request) = stream.try_next().await? {
         match request {
-            fwin::AppActivatorRequest::ActivateApp { app_id, responder } => {
+            fwin::AppActivatorRequest::ActivateApp { app_id, instance: _, responder } => {
                 let mut log =
                     std::fs::OpenOptions::new().create(true).append(true).open("/tmp/log")?;
                 writeln!(log, "{app_id}")?;

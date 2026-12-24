@@ -81,6 +81,8 @@ HOST_TESTS = [
     os.path.join(HERE, "..", "tools", "test_format.py"),
     # N2: the translation catalogues parse and match their English.
     os.path.join(HERE, "..", "tools", "test_check_catalogues.py"),
+    # T-APP: the example app is what tools/new_app.py makes.
+    os.path.join(HERE, "..", "tools", "test_new_app.py"),
     # H0d B1: the appliance builder's version, commands and boot verdict.
     os.path.join(HERE, "..", "appliance", "test_build_appliance.py"),
     # H0d B1-B6: the appliance's QEMU tests (boot and session verdicts).

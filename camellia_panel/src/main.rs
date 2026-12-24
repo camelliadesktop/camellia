@@ -310,7 +310,7 @@ fn ws_rect_id(index: u32) -> id::Id {
 }
 
 /// F6: a rectangle's look: the accent filled (current), tinted (occupied),
-/// or nothing with a dimmed number (empty).
+/// or nothing with a slightly dimmed number (empty).
 fn ws_style(look: workspaces::Look) -> cosmic::style::Container<'static> {
     cosmic::style::Container::custom(move |theme| {
         let cosmic = theme.cosmic();
@@ -321,7 +321,7 @@ fn ws_style(look: workspaces::Look) -> cosmic::style::Container<'static> {
                 (Some(accent), cosmic::iced::Color::from(cosmic.accent.on))
             }
             workspaces::Look::Occupied => (Some(cosmic::iced::Color { a: 0.30, ..accent }), on),
-            workspaces::Look::Empty => (None, cosmic::iced::Color { a: 0.45, ..on }),
+            workspaces::Look::Empty => (None, cosmic::iced::Color { a: 0.75, ..on }),
         };
         cosmic::iced::widget::container::Style {
             text_color: Some(text),
@@ -473,12 +473,22 @@ impl Panel {
     }
 
     /// Slot 1: the system menu, at the start -- the macOS position.
+    ///
+    /// The bar's corner opens it too, up to both edges of the display, where a
+    /// pointer thrown at the corner lands.
     fn system_menu(&self) -> Element<'_, Message> {
-        container(
+        let button = container(
             button::icon(icon::from_name("camellia-logo-symbolic").size(16))
                 .on_press(Message::SystemMenu),
         )
-        .id(menu_anchor_id())
+        .id(menu_anchor_id());
+        mouse_area(
+            container(button)
+                .padding(cosmic::iced::Padding::ZERO.left(EDGE_PADDING))
+                .height(Length::Fill)
+                .align_y(Alignment::Center),
+        )
+        .on_press(Message::SystemMenu)
         .into()
     }
 
@@ -1639,6 +1649,7 @@ impl Application for Panel {
         // start group happens to measure.
         let start = row![self.system_menu(), self.workspaces(), self.zone(applets::Zone::Start)]
             .spacing(EDGE_PADDING)
+            .height(Length::Fill)
             .align_y(Alignment::Center);
 
         container(
@@ -1662,8 +1673,10 @@ impl Application for Panel {
                     right.push(self.layout()).push(self.zone(applets::Zone::End))
                 },
             ]
+            .height(Length::Fill)
             .align_y(Alignment::Center)
-            .padding([0, EDGE_PADDING]),
+            // The start edge is the system menu's.
+            .padding(cosmic::iced::Padding::ZERO.right(EDGE_PADDING)),
         )
         .width(Length::Fill)
         .height(Length::Fill)
@@ -1694,7 +1707,8 @@ async fn main() -> Result<(), anyhow::Error> {
     // laid out one frame wrong on any other display.
     let (width, height) =
         winit_fuchsia_runtime::initial_logical_size().unwrap_or((1920.0, PANEL_HEIGHT));
-    let settings = Settings::default().size(cosmic::iced::Size::new(width, height));
+    let settings =
+        Settings::default().resizable(Some(0.0)).size(cosmic::iced::Size::new(width, height));
     cosmic::app::run::<Panel>(settings, ())?;
     Ok(())
 }

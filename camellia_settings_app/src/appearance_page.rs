@@ -12,6 +12,7 @@ use cosmic::widget::color_picker::ColorPickerUpdate;
 use cosmic::widget::{
     button, column, container, dropdown, row, settings, slider, spin_button, text,
 };
+use fidl_camellia_settings::ModeSchedule;
 
 use crate::drafts::DraftKey;
 use crate::page_common::picker_button;
@@ -22,7 +23,12 @@ use crate::{App, Message, PickerKey};
 #[derive(Clone, Debug)]
 pub enum ThemeMsg {
     SetMode(bool),
-    SelectTheme { dark: bool, index: usize },
+    /// G9: on, with a new schedule or the last one.
+    SetAutoMode(Option<ModeSchedule>),
+    SelectTheme {
+        dark: bool,
+        index: usize,
+    },
     Accent(usize),
     ColorClear(ColorField),
     Picker(PickerKey, ColorPickerUpdate),
@@ -30,12 +36,18 @@ pub enum ThemeMsg {
     CloseDrawer,
     Roundness(usize),
     Density(usize),
-    ThemeGap { outer: bool, px: u32 },
+    ThemeGap {
+        outer: bool,
+        px: u32,
+    },
     ActiveHint(u32),
     ResetCustom,
     ShadowMargin(u32),
     ShadowOffset(i32),
-    ShadowOpacity { focused: bool, value: f32 },
+    ShadowOpacity {
+        focused: bool,
+        value: f32,
+    },
     DesktopFollowTheme,
     HintEnabled(bool),
     HintStrength(u32),
@@ -43,69 +55,89 @@ pub enum ThemeMsg {
     BarGap(i32),
 }
 
-/// A visual Light / Dark mode selector card, in the style of macOS & GNOME.
-fn mode_card(label: String, dark: bool, selected: bool) -> Element<'static, Message> {
-    let bg =
-        if dark { Color::from_rgb(0.11, 0.11, 0.13) } else { Color::from_rgb(0.93, 0.94, 0.96) };
-    let win = if dark { Color::from_rgb(0.18, 0.18, 0.21) } else { Color::from_rgb(1.0, 1.0, 1.0) };
-    let bar =
-        if dark { Color::from_rgb(0.26, 0.26, 0.30) } else { Color::from_rgb(0.84, 0.86, 0.90) };
+/// How many minutes apart the choices for the automatic mode's times are.
+const TIME_STEP: u16 = 30;
 
-    let preview = container(
+/// The width of the ring around the chosen mode's card.
+const RING: f32 = 2.5;
+
+/// A drawing of a window in one mode, filling its card or half of it.
+fn mode_preview(dark: bool, radius: [f32; 4]) -> Element<'static, Message> {
+    let (bg, win, bar) = if dark {
+        (
+            Color::from_rgb(0.11, 0.11, 0.13),
+            Color::from_rgb(0.18, 0.18, 0.21),
+            Color::from_rgb(0.26, 0.26, 0.30),
+        )
+    } else {
+        (
+            Color::from_rgb(0.93, 0.94, 0.96),
+            Color::from_rgb(1.0, 1.0, 1.0),
+            Color::from_rgb(0.84, 0.86, 0.90),
+        )
+    };
+    let block = |color: Color, height: Length, radius: [f32; 4]| {
+        container(cosmic::widget::space::horizontal()).width(Length::Fill).height(height).class(
+            cosmic::style::Container::custom(move |_| cosmic::iced::widget::container::Style {
+                background: Some(cosmic::iced::Background::Color(color)),
+                border: cosmic::iced::Border { radius: radius.into(), ..Default::default() },
+                ..Default::default()
+            }),
+        )
+    };
+    container(
         column::with_capacity(2)
             .spacing(6)
-            .push(
-                container(cosmic::widget::space::horizontal())
-                    .width(Length::Fill)
-                    .height(Length::Fixed(8.0))
-                    .class(cosmic::style::Container::custom(move |_| {
-                        cosmic::iced::widget::container::Style {
-                            background: Some(cosmic::iced::Background::Color(bar)),
-                            border: cosmic::iced::Border {
-                                radius: 3.0.into(),
-                                ..Default::default()
-                            },
-                            ..Default::default()
-                        }
-                    })),
-            )
-            .push(
-                container(cosmic::widget::space::horizontal())
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .class(cosmic::style::Container::custom(move |_| {
-                        cosmic::iced::widget::container::Style {
-                            background: Some(cosmic::iced::Background::Color(win)),
-                            border: cosmic::iced::Border {
-                                radius: 4.0.into(),
-                                ..Default::default()
-                            },
-                            ..Default::default()
-                        }
-                    })),
-            ),
+            .push(block(bar, Length::Fixed(8.0), [3.0; 4]))
+            .push(block(win, Length::Fill, [4.0; 4])),
     )
-    .width(Length::Fixed(108.0))
-    .height(Length::Fixed(66.0))
+    .width(Length::Fill)
+    .height(Length::Fill)
     .padding(8)
-    .class(cosmic::style::Container::custom(move |theme| {
-        cosmic::iced::widget::container::Style {
-            background: Some(cosmic::iced::Background::Color(bg)),
-            border: cosmic::iced::Border {
-                radius: theme.cosmic().radius_s().into(),
-                width: if selected { 2.5 } else { 1.0 },
-                color: if selected {
-                    theme.cosmic().accent_color().into()
-                } else {
-                    theme.cosmic().bg_divider().into()
-                },
-            },
-            ..Default::default()
-        }
-    }));
+    .class(cosmic::style::Container::custom(move |_| cosmic::iced::widget::container::Style {
+        background: Some(cosmic::iced::Background::Color(bg)),
+        border: cosmic::iced::Border { radius: radius.into(), ..Default::default() },
+        ..Default::default()
+    }))
+    .into()
+}
 
+/// A mode to choose, in the style of macOS & GNOME: Light, Dark, or `None`
+/// for Auto, drawn as half of each.
+fn mode_card(label: String, dark: Option<bool>, selected: bool) -> Element<'static, Message> {
+    // The picture sits inside the ring, which would otherwise be under it.
+    let r = cosmic::theme::active().cosmic().radius_s().map(|r| (r - RING).max(0.0));
+    let picture = match dark {
+        Some(dark) => mode_preview(dark, r),
+        None => row::with_capacity(2)
+            .push(mode_preview(false, [r[0], 0.0, 0.0, r[3]]))
+            .push(mode_preview(true, [0.0, r[1], r[2], 0.0]))
+            .into(),
+    };
+    let preview = container(picture)
+        .width(Length::Fixed(108.0))
+        .height(Length::Fixed(66.0))
+        .padding(RING)
+        .class(cosmic::style::Container::custom(move |theme| {
+            cosmic::iced::widget::container::Style {
+                border: cosmic::iced::Border {
+                    radius: theme.cosmic().radius_s().into(),
+                    width: if selected { RING } else { 1.0 },
+                    color: if selected {
+                        theme.cosmic().accent_color().into()
+                    } else {
+                        theme.cosmic().bg_divider().into()
+                    },
+                },
+                ..Default::default()
+            }
+        }));
+    let choose = match dark {
+        Some(dark) => ThemeMsg::SetMode(dark),
+        None => ThemeMsg::SetAutoMode(None),
+    };
     let card_button = button::custom(preview)
-        .on_press(Message::Theme(ThemeMsg::SetMode(dark)))
+        .on_press(Message::Theme(choose))
         .class(cosmic::theme::Button::Transparent)
         .padding(2);
 
@@ -117,6 +149,40 @@ fn mode_card(label: String, dark: bool, selected: bool) -> Element<'static, Mess
         .into()
 }
 
+/// A time of day for the automatic mode, in half hours; one set elsewhere
+/// (`settings-ctl`) is listed among them.
+fn time_choice(
+    label: String,
+    minute: u16,
+    schedule: impl Fn(u16) -> ModeSchedule + Send + Sync + 'static,
+) -> Element<'static, Message> {
+    let formats = camellia_l10n::format::current();
+    let minutes = time_choices(minute);
+    let times = minutes
+        .iter()
+        .map(|m| formats.time(jiff::civil::time((m / 60) as i8, (m % 60) as i8, 0, 0)));
+    let times: Vec<_> = times.collect();
+    let selected = minutes.iter().position(|m| *m == minute);
+    settings::item(
+        label,
+        dropdown(times, selected, move |index| {
+            Message::Theme(ThemeMsg::SetAutoMode(Some(schedule(minutes[index]))))
+        }),
+    )
+    .into()
+}
+
+/// The minutes offered, in order: every half hour, and `current`.
+fn time_choices(current: u16) -> Vec<u16> {
+    let mut minutes: Vec<u16> = (0..24 * 60).step_by(TIME_STEP.into()).collect();
+    if let Err(place) = minutes.binary_search(&current)
+        && current < 24 * 60
+    {
+        minutes.insert(place, current);
+    }
+    minutes
+}
+
 pub fn view(app: &App) -> Element<'_, Message> {
     let spacing = cosmic::theme::spacing();
     let mut col = settings::view_column(Vec::new());
@@ -124,11 +190,35 @@ pub fn view(app: &App) -> Element<'_, Message> {
 
     // Style & theme.
     let mut mode = settings::section().title(fl!("style"));
-    let cards = row::with_capacity(2)
+    let auto = app.theme.as_ref().is_some_and(|t| t.auto_mode);
+    let cards = row::with_capacity(3)
         .spacing(spacing.space_m)
-        .push(mode_card(fl!("light"), false, !prefer_dark))
-        .push(mode_card(fl!("dark"), true, prefer_dark));
+        .push(mode_card(fl!("light"), Some(false), !auto && !prefer_dark))
+        .push(mode_card(fl!("dark"), Some(true), !auto && prefer_dark))
+        .push(mode_card(fl!("auto"), None, auto));
     mode = mode.add(settings::item::builder(fl!("appearance")).control(cards));
+    if let Some(s) = app.theme.as_ref().filter(|t| t.auto_mode).map(|t| t.schedule) {
+        let mut item = settings::item::builder(fl!("mode-schedule"));
+        if !s.own_times {
+            item = item.description(fl!("mode-schedule-sun-description"));
+        }
+        mode = mode.add(item.control(dropdown(
+            vec![fl!("mode-schedule-sun"), fl!("mode-schedule-own")],
+            Some(usize::from(s.own_times)),
+            move |index| {
+                let schedule = ModeSchedule { own_times: index == 1, ..s };
+                Message::Theme(ThemeMsg::SetAutoMode(Some(schedule)))
+            },
+        )));
+        if s.own_times {
+            mode = mode
+                .add(time_choice(fl!("light-from"), s.light, move |light| ModeSchedule {
+                    light,
+                    ..s
+                }))
+                .add(time_choice(fl!("dark-from"), s.dark, move |dark| ModeSchedule { dark, ..s }));
+        }
+    }
     for dark in [true, false] {
         let names: Vec<String> =
             app.themes.iter().filter(|(_, d)| *d == dark).map(|(n, _)| n.clone()).collect();
@@ -318,4 +408,18 @@ pub fn view(app: &App) -> Element<'_, Message> {
     }
     col = col.push(resets);
     col.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_time_between_the_half_hours_is_listed_in_its_place() {
+        assert_eq!(time_choices(420).len(), 48);
+        let with = time_choices(435);
+        assert_eq!(with.len(), 49);
+        assert_eq!(with[14..17], [420, 435, 450]);
+        assert_eq!(time_choices(24 * 60).len(), 48, "no time of day");
+    }
 }

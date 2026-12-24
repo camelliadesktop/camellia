@@ -96,12 +96,6 @@ impl Drafts {
         self.drafts.retain(|k, d| k.is_config() != config || !d.committed);
     }
 
-    /// C20: drop `key`'s draft -- the value is going back to a calculated one,
-    /// which the next publication shows.
-    pub fn clear(&mut self, key: DraftKey) {
-        self.drafts.remove(&key);
-    }
-
     /// A manager call failed: no publication will retire the committed
     /// drafts, so show the provider's values again.
     pub fn failed(&mut self) {

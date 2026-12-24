@@ -92,6 +92,38 @@ async fn an_app_hides_the_cursor_over_its_content_only() -> Result<(), Error> {
     Ok(())
 }
 
+/// G4c: a window that stops handling input gets the spinner over its content
+/// after a click, and loses it when it recovers. Nothing is asked of a window
+/// that gets no input.
+#[fuchsia::test]
+async fn a_hung_app_gets_the_spinner_until_it_recovers() -> Result<(), Error> {
+    let (mut d, w) = one_puppet().await?;
+    let pings = |t: &DiagnosticsHierarchy| int_at(t, &["input", "pings_total"]).unwrap_or(0);
+    let (x, y) = body(&w);
+    d.click(x, y).await?;
+    d.wait_wm("a click to ask the app", |t| pings(t) >= 1).await?;
+    d.move_to(x + 1, y).await?;
+    // Past the time to answer: it answered, and moving asks nothing.
+    let before = pings(&d.wm_tree_now().await?);
+    fasync::Timer::new(std::time::Duration::from_millis(3500)).await;
+    let t = d.wm_tree_now().await?;
+    anyhow::ensure!(!cursor_is(&t, "wait", "app"), "a spinner over a healthy app");
+    anyhow::ensure!(pings(&t) == before, "an idle window was asked");
+
+    d.command("a", fpuppet::Command::Hang(8000))?;
+    // The command is on its way through the runtime.
+    fasync::Timer::new(std::time::Duration::from_millis(500)).await;
+    d.click(x, y).await?;
+    d.wait_wm("the spinner over the hung app", |t| cursor_is(t, "wait", "app")).await?;
+    let (bx, by) = beside(&w);
+    d.move_to(bx, by).await?;
+    d.wait_wm("the arrow on the desktop", |t| cursor_is(t, "default", "default")).await?;
+    d.move_to(x, y).await?;
+    d.wait_wm("the spinner again", |t| cursor_is(t, "wait", "app")).await?;
+    d.wait_wm("no spinner once it recovers", |t| !cursor_is(t, "wait", "app")).await?;
+    Ok(())
+}
+
 /// The spinner animates while shown (presents keep coming) and stops when
 /// the shape changes (presents stop: an idle desktop presents nothing).
 #[fuchsia::test]

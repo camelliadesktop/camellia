@@ -1,0 +1,4 @@
+# Read only by the i18n macros, which look for i18n-embed in one; Camellia is
+# built by GN (BUILD.gn), and the name comes from there.
+[dependencies]
+i18n-embed = "0.16"

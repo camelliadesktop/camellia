@@ -220,6 +220,7 @@ async fn main() -> Result<(), anyhow::Error> {
         set_default: Box::new(|mime, app_id| {
             on_worker("set a default", move || set_default(mime, app_id));
         }),
+        new_window: Box::new(winit_fuchsia_runtime::shell::new_window),
     });
     cosmic_files::trash_fuchsia::set_backend(Box::new(Trash));
     // S6d: files dragged onto another app open there (Open With, as the

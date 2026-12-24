@@ -93,7 +93,10 @@ pub fn icon_cache_get(name: &'static str, size: u16) -> icon::Icon {
 /// Creates monospace attributes for text rendering.
 /// This centralizes the creation of monospace font attributes to avoid duplication.
 pub fn monospace_attrs() -> cosmic_text::Attrs<'static> {
-    cosmic_text::Attrs::new().family(Family::Monospace)
+    // Camellia (K5, K11): drawn as the toolkit's text is, not always hinted.
+    cosmic_text::Attrs::new()
+        .family(Family::Monospace)
+        .cache_key_flags(cosmic::iced::advanced::graphics::text::rendering_flags())
 }
 
 // Camellia: on Fuchsia the client runtime starts first (it serves the view),
@@ -2221,6 +2224,10 @@ impl Application for App {
                 self.open_tab(None);
                 return self.update_tab();
             }
+            // Camellia: the app host starts the second instance.
+            #[cfg(target_os = "fuchsia")]
+            Message::NewWindow => winit_fuchsia_runtime::shell::new_window(String::new()),
+            #[cfg(not(target_os = "fuchsia"))]
             Message::NewWindow => {
                 //TODO: support multi-window in winit
                 match env::current_exe() {
@@ -2631,7 +2638,9 @@ impl Application for App {
                 return self.update_dialogs();
             }
             Message::QuitForce => {
-                process::exit(0);
+                // Camellia: through the event loop, which waits for the window's fade
+                let close = self.core.main_window_id().map_or_else(Task::none, window::close);
+                return close.chain(cosmic::iced::exit());
             }
             Message::Redo => {
                 if let Some(Tab::Editor(tab)) = self.active_tab() {

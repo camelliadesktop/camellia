@@ -41,7 +41,7 @@ use futures::channel::oneshot;
 use futures::future::{FutureExt, Shared};
 use futures::{StreamExt, TryStreamExt};
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -49,7 +49,7 @@ use crate::coalesce::Coalescer;
 
 /// The collections `element_manager` launches into: `elements` for every
 /// app (S0 §4.1: never renamed), `files_app` for the Files app (S3.2, by its
-/// URL in element_manager's `url_to_collection`). An app id names a child in
+/// URL in element_manager's `url_to_collection`). An app's elements are in
 /// exactly one of them.
 const COLLECTIONS: [&str; 2] = ["elements", "files_app"];
 /// U4: the user layer, in the session's `user` collection.
@@ -159,27 +159,43 @@ struct Host {
     coalescer: RefCell<Coalescer<LaunchResult>>,
     epoch: Instant,
     /// P3b: app ids being uninstalled: not launched until done.
-    removing: Rc<RefCell<HashSet<String>>>,
+    removing: AppIds,
+    /// New Window: app ids being stopped, which get no other instance until
+    /// that is done: it would outlive a Quit, or stand in for a restart.
+    stopping: AppIds,
+    /// New Window: held, per app, while another instance is named and started,
+    /// so two requests never take the same number. Per app, so none can hold up
+    /// another's Force Quit.
+    starting_another: RefCell<HashMap<String, Rc<futures::lock::Mutex<()>>>>,
     /// SEC3 §2: each applet id's newest embedding.
     applet_generations: applets::SharedGenerations,
 }
 
-/// P3b: marks an app id as being removed for as long as it lives.
-struct Removing {
-    set: Rc<RefCell<HashSet<String>>>,
+/// App ids something is being done to, and by how many at once.
+type AppIds = Rc<RefCell<HashMap<String, u32>>>;
+
+/// P3b: marks an app id for as long as it lives.
+struct Marked {
+    ids: AppIds,
     id: String,
 }
 
-impl Removing {
-    fn mark(set: &Rc<RefCell<HashSet<String>>>, id: &str) -> Self {
-        set.borrow_mut().insert(id.to_string());
-        Removing { set: set.clone(), id: id.to_string() }
+impl Marked {
+    fn new(ids: &AppIds, id: &str) -> Self {
+        *ids.borrow_mut().entry(id.to_string()).or_default() += 1;
+        Marked { ids: ids.clone(), id: id.to_string() }
     }
 }
 
-impl Drop for Removing {
+impl Drop for Marked {
     fn drop(&mut self) {
-        self.set.borrow_mut().remove(&self.id);
+        let mut ids = self.ids.borrow_mut();
+        if let Some(count) = ids.get_mut(&self.id) {
+            *count -= 1;
+            if *count == 0 {
+                ids.remove(&self.id);
+            }
+        }
     }
 }
 
@@ -199,7 +215,7 @@ impl Host {
 
     /// Bring `id` forward if it is running, else propose it.
     async fn launch_now(&self, id: &str) -> LaunchResult {
-        if self.removing.borrow().contains(id) {
+        if self.removing.borrow().contains_key(id) {
             log::info!("P3b: launch of {id}: it is being uninstalled");
             return Err(fapps::LaunchError::Uninstalling);
         }
@@ -213,13 +229,13 @@ impl Host {
         }
         match child_state(id).await {
             Child::Running => {
-                activate(id).await;
+                activate(id, "").await;
                 return Ok(());
             }
             Child::Broken => remove_broken(id).await,
             Child::Absent => {}
         }
-        if self.removing.borrow().contains(id) {
+        if self.removing.borrow().contains_key(id) {
             log::info!("P3b: launch of {id} aborted: uninstall started mid-launch");
             return Err(fapps::LaunchError::Uninstalling);
         }
@@ -234,7 +250,7 @@ impl Host {
             Err(e) => match child_state(id).await {
                 Child::Running => {
                     log::info!("P1a: {id} started meanwhile ({e}); bringing it forward");
-                    activate(id).await;
+                    activate(id, "").await;
                     Ok(())
                 }
                 state => {
@@ -247,6 +263,113 @@ impl Host {
             },
         }
     }
+
+    /// Waits for every launch of `id` already under way, so that ending the
+    /// app after this finds every instance.
+    async fn finish_launches(&self, id: &str) {
+        let in_flight = self.coalescer.borrow_mut().take(id);
+        if let Some(launch) = in_flight {
+            let _ = launch.await;
+        }
+        let starting = self.starting_another.borrow().get(id).cloned();
+        if let Some(starting) = starting {
+            drop(starting.lock().await);
+        }
+    }
+
+    /// New Window (documentation/new_window.md): another instance of `id`,
+    /// which then opens `place`.
+    /// Answers once it is started; the place follows.
+    async fn launch_another(&self, id: &str, place: &str) -> LaunchResult {
+        let Some((url, title)) = self.library.lookup(id).await else {
+            log::warn!("New Window: {id} is not an app in the library");
+            return Err(fapps::LaunchError::UnknownApp);
+        };
+        let realm = realm().await.ok_or(fapps::LaunchError::NotLoggedIn)?;
+        let name = {
+            let one = self.starting_another.borrow_mut().entry(id.to_string()).or_default().clone();
+            let _one = one.lock().await;
+            if self.removing.borrow().contains_key(id) {
+                log::info!("P3b: New Window of {id}: it is being uninstalled");
+                return Err(fapps::LaunchError::Uninstalling);
+            }
+            if self.stopping.borrow().contains_key(id) {
+                log::info!("New Window: {id} is being stopped; no other instance");
+                return Err(fapps::LaunchError::Failed);
+            }
+            let running = instances(&realm, id).await;
+            let Some(name) = next_instance(id, &running) else {
+                log::warn!("New Window: {id} has {} instances; no more", running.len());
+                return Err(fapps::LaunchError::Failed);
+            };
+            if let Err(e) = propose(&name, &url, &title).await {
+                log::warn!("New Window: starting {name} ({url}) failed: {e}");
+                remove_broken(&name).await;
+                return Err(fapps::LaunchError::Failed);
+            }
+            name
+        };
+        log::info!("New Window: started {name} ({url})");
+        // The window is open either way: an app that takes no place opens
+        // where it always does. Not waited for: an instance that hangs as it
+        // starts must not keep its app from asking for another.
+        if !place.is_empty() {
+            let place = place.to_string();
+            fuchsia_async::Task::local(async move { give_place(&realm, &name, &place).await })
+                .detach();
+        }
+        Ok(())
+    }
+}
+
+/// New Window: where the new instance `name` opens.
+async fn give_place(realm: &fcomponent::RealmProxy, name: &str, place: &str) {
+    match document_handler(realm, name).await {
+        Ok(handler) => {
+            if let Err(e) = handler.open_place(place).await {
+                log::warn!("New Window: {name} did not take its place: {e:?}");
+            }
+        }
+        Err(e) => log::warn!("New Window: no place given to {name}: {e:?}"),
+    }
+}
+
+/// The most instances one app may have: what bounds an app asking for New
+/// Window in a loop.
+const MAX_INSTANCES: u32 = 9;
+
+/// The lowest free instance name of `id` beside `running`, from `<id>.2`.
+fn next_instance(id: &str, running: &[String]) -> Option<String> {
+    (2..=MAX_INSTANCES).map(|n| camellia_apps::instance_name(id, n)).find(|n| !running.contains(n))
+}
+
+/// The elements that are instances of `id`, the first one first.
+async fn instances(realm: &fcomponent::RealmProxy, id: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    for collection in COLLECTIONS {
+        let (iterator, server) = create_proxy::<fcomponent::ChildIteratorMarker>();
+        let listed =
+            realm.list_children(&fdecl::CollectionRef { name: collection.into() }, server).await;
+        match listed {
+            Ok(Ok(())) => {}
+            // As in `find_child`: a test realm without the collection.
+            Ok(Err(fcomponent::Error::CollectionNotFound)) => continue,
+            other => {
+                log::warn!("New Window: listing {collection}: {other:?}");
+                continue;
+            }
+        }
+        while let Ok(batch) = iterator.next().await {
+            if batch.is_empty() {
+                break;
+            }
+            names.extend(
+                batch.into_iter().map(|c| c.name).filter(|n| camellia_apps::app_of(n) == id),
+            );
+        }
+    }
+    names.sort();
+    names
 }
 
 /// S2: Launch, then hand `documents` to the app's `DocumentHandler` and
@@ -263,31 +386,12 @@ async fn open(
         _ => fapps::OpenError::Failed,
     })?;
     let Some(realm) = realm().await else { return Err(fapps::OpenError::Failed) };
-    let Some((collection, Child::Running)) = find_child(&realm, &id).await else {
+    // The instance the user sees first: the app's own, else whichever is left.
+    let Some(name) = instances(&realm, &id).await.into_iter().next() else {
         log::warn!("P1a: Open: {id} is not running after launching");
         return Err(fapps::OpenError::Failed);
     };
-    let (exposed, server) = create_proxy::<fio::DirectoryMarker>();
-    match realm.open_exposed_dir(&child_ref(&id, collection), server).await {
-        Ok(Ok(())) => {}
-        other => {
-            log::warn!("P1a: Open: {id} did not open after launching: {other:?}");
-            return Err(fapps::OpenError::Failed);
-        }
-    }
-    let handler_name = <ffiles::DocumentHandlerMarker as fidl::endpoints::DiscoverableProtocolMarker>::PROTOCOL_NAME;
-    let serves = fuchsia_fs::directory::dir_contains(&exposed, handler_name).await.unwrap_or(false);
-    if !serves {
-        log::info!("P1a: Open: {id} exposes no {handler_name}");
-        return Err(fapps::OpenError::NoHandler);
-    }
-    let handler = fuchsia_component::client::connect_to_protocol_at_dir_root::<
-        ffiles::DocumentHandlerMarker,
-    >(&exposed)
-    .map_err(|e| {
-        log::warn!("P1a: Open: connecting to {id}'s handler: {e:?}");
-        fapps::OpenError::Failed
-    })?;
+    let handler = document_handler(&realm, &name).await?;
     let count = documents.len();
     // A closed channel here is an app that was quitting: the user tries
     // again (§3.3; the documents went with the call).
@@ -295,9 +399,42 @@ async fn open(
         log::warn!("P1a: Open: {id} did not take the documents: {e:?}");
         fapps::OpenError::Failed
     })?;
-    log::info!("P1a: gave {count} document(s) to {id}");
-    activate(&id).await;
+    log::info!("P1a: gave {count} document(s) to {name}");
+    // That instance, not the one last used: it is what shows them.
+    activate(&id, &name).await;
     Ok(())
+}
+
+/// The running element `name`'s `DocumentHandler`.
+async fn document_handler(
+    realm: &fcomponent::RealmProxy,
+    name: &str,
+) -> Result<ffiles::DocumentHandlerProxy, fapps::OpenError> {
+    let Some((collection, Child::Running)) = find_child(realm, name).await else {
+        log::warn!("P1a: Open: {name} is not running after launching");
+        return Err(fapps::OpenError::Failed);
+    };
+    let (exposed, server) = create_proxy::<fio::DirectoryMarker>();
+    match realm.open_exposed_dir(&child_ref(name, collection), server).await {
+        Ok(Ok(())) => {}
+        other => {
+            log::warn!("P1a: Open: {name} did not open after launching: {other:?}");
+            return Err(fapps::OpenError::Failed);
+        }
+    }
+    let handler_name = <ffiles::DocumentHandlerMarker as fidl::endpoints::DiscoverableProtocolMarker>::PROTOCOL_NAME;
+    let serves = fuchsia_fs::directory::dir_contains(&exposed, handler_name).await.unwrap_or(false);
+    if !serves {
+        log::info!("P1a: Open: {name} exposes no {handler_name}");
+        return Err(fapps::OpenError::NoHandler);
+    }
+    fuchsia_component::client::connect_to_protocol_at_dir_root::<ffiles::DocumentHandlerMarker>(
+        &exposed,
+    )
+    .map_err(|e| {
+        log::warn!("P1a: Open: connecting to {name}'s handler: {e:?}");
+        fapps::OpenError::Failed
+    })
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -315,7 +452,8 @@ fn child_ref(id: &str, collection: &str) -> fdecl::ChildRef {
     fdecl::ChildRef { name: id.to_string(), collection: Some(collection.to_string()) }
 }
 
-/// The collection holding `id`, if it is running (or broken) in one.
+/// The collection holding the element `id`, if it is running (or broken) in
+/// one. Of an app's instances this is the one named: see [`instances`].
 async fn find_child(realm: &fcomponent::RealmProxy, id: &str) -> Option<(&'static str, Child)> {
     for collection in COLLECTIONS {
         let (_dir, server) = create_proxy::<fio::DirectoryMarker>();
@@ -376,9 +514,18 @@ async fn element_manager() -> Option<felement::ManagerProxy> {
         .ok()
 }
 
+/// Whether the app is running: any instance of it is.
 async fn child_state(id: &str) -> Child {
     let Some(realm) = realm().await else { return Child::Absent };
-    find_child(&realm, id).await.map_or(Child::Absent, |(_, state)| state)
+    let mut state = Child::Absent;
+    for name in instances(&realm, id).await {
+        match find_child(&realm, &name).await {
+            Some((_, Child::Running)) => return Child::Running,
+            Some((_, Child::Broken)) if name == id => state = Child::Broken,
+            _ => {}
+        }
+    }
+    state
 }
 
 /// Removes a child that cannot run, so the next launch starts clean. (P3:
@@ -392,11 +539,12 @@ async fn remove_broken(id: &str) {
     }
 }
 
-/// `AppActivator.ActivateApp`. Not routed (a test realm without a window
+/// `AppActivator.ActivateApp`: `instance`'s windows, or with none any of the
+/// app's. Not routed (a test realm without a window
 /// manager) is logged, not an error: the app is running either way.
-async fn activate(id: &str) {
+async fn activate(id: &str, instance: &str) {
     match connect_to_protocol::<fwin::AppActivatorMarker>() {
-        Ok(p) => match p.activate_app(id).await {
+        Ok(p) => match p.activate_app(id, instance).await {
             Ok(()) => log::info!("P1a: {id} is running; brought it forward"),
             Err(e) => log::warn!("P1a: ActivateApp({id}): {e:?}"),
         },
@@ -406,18 +554,19 @@ async fn activate(id: &str) {
 
 /// `ProposeElement`, named with the app id (its storage key) and titled with
 /// its display name until the window sets its own (P1a §3.2).
-async fn propose(id: &str, url: &str, title: &str) -> Result<(), String> {
+/// `name` may be another instance's: the grants are the app's.
+async fn propose(name: &str, url: &str, title: &str) -> Result<(), String> {
     let manager = element_manager().await.ok_or_else(|| "no user layer".to_string())?;
     let text = |namespace: &str, key: &str, value: &str| felement::Annotation {
         key: felement::AnnotationKey { namespace: namespace.to_string(), value: key.to_string() },
         value: felement::AnnotationValue::Text(value.to_string()),
     };
     let mut annotations = vec![
-        text(felement::MANAGER_NAMESPACE, felement::ANNOTATION_KEY_NAME, id),
+        text(felement::MANAGER_NAMESPACE, felement::ANNOTATION_KEY_NAME, name),
         text("camellia", "title", title),
     ];
     // P7: the app's grants, as dynamic offers on its creation.
-    let offers = grants::offers(&granted_for(id).await);
+    let offers = grants::offers(&granted_for(camellia_apps::app_of(name)).await);
     if !offers.is_empty() {
         annotations.push(grants::annotation(offers).map_err(|e| format!("{e:#}"))?);
     }
@@ -456,7 +605,7 @@ async fn granted_for(id: &str) -> Vec<String> {
 /// user's `element_manager`. Without a user: `NOT_FOUND` (the enum has
 /// nothing closer).
 async fn serve_manager(
-    removing: Rc<RefCell<HashSet<String>>>,
+    removing: AppIds,
     mut stream: felement::ManagerRequestStream,
 ) -> Result<(), Error> {
     while let Some(request) = stream.try_next().await? {
@@ -478,7 +627,10 @@ async fn serve_manager(
                         _ => None,
                     }
                 });
-                if name.as_ref().is_some_and(|n| removing.borrow().contains(n)) {
+                if name
+                    .as_ref()
+                    .is_some_and(|n| removing.borrow().contains_key(camellia_apps::app_of(n)))
+                {
                     log::info!("P3b: ProposeElement of {name:?}: it is being uninstalled");
                     let _ = responder.send(Err(felement::ManagerError::NotFound));
                     continue;
@@ -550,10 +702,8 @@ async fn remove_app(
             return Err(fapps::RemoveAppError::WrongAccount);
         }
     }
-    let _removing = Removing::mark(&host.removing, app_id);
-    if let Some(in_flight) = host.coalescer.borrow_mut().take(app_id) {
-        let _ = in_flight.await;
-    }
+    let _removing = Marked::new(&host.removing, app_id);
+    host.finish_launches(app_id).await;
 
     match stop_app(&layer, &host.applet_generations, app_id, Ending::Ask).await {
         Ok(Stopped { app: true, .. }) => log::info!("P3b: stopped {app_id} to uninstall it"),
@@ -659,6 +809,13 @@ async fn serve(
                     let _ = responder.send(result);
                 });
             }
+            fapps::LauncherRequest::LaunchAnother { app_id, place, responder } => {
+                let host = host.clone();
+                scope.spawn_local(async move {
+                    let result = host.launch_another(&app_id, &place).await;
+                    let _ = responder.send(result);
+                });
+            }
             fapps::LauncherRequest::_UnknownMethod { ordinal, .. } => {
                 log::warn!("P1a: unknown camellia.apps.Launcher method {ordinal}");
             }
@@ -722,7 +879,7 @@ async fn embed_applet(
     generation: u64,
     token: fidl_fuchsia_ui_views::ViewCreationToken,
 ) -> Result<(fcomponent::RealmProxy, fcomponent::ExecutionControllerProxy), fapps::AppletError> {
-    if host.removing.borrow().contains(id) {
+    if host.removing.borrow().contains_key(id) {
         return Err(fapps::AppletError::NotAnApplet);
     }
     let layer = user_layer().await.ok_or(fapps::AppletError::NotLoggedIn)?;
@@ -736,7 +893,7 @@ async fn embed_applet(
             log::warn!("F8: no Realm in the user layer ({e:?})");
             fapps::AppletError::Failed
         })?;
-    if host.removing.borrow().contains(id) {
+    if host.removing.borrow().contains_key(id) {
         return Err(fapps::AppletError::NotAnApplet);
     }
     let generations = &host.applet_generations;
@@ -795,11 +952,11 @@ async fn stop_app(
             log::warn!("P3b: no Realm in the user layer ({e:?})");
             Stop::Failed
         })?;
-    let app_running = find_child(&realm, app_id).await.is_some();
-    if app_running && ending == Ending::Ask {
+    let running = instances(&realm, app_id).await;
+    if !running.is_empty() && ending == Ending::Ask {
         ask_to_close(app_id).await?;
     }
-    end_app(layer, &realm, applet_generations, app_id, app_running).await
+    end_app(layer, &realm, applet_generations, app_id, &running).await
 }
 
 /// The title-bar close for every window of `app_id`, through the WM.
@@ -817,7 +974,7 @@ async fn ask_to_close(app_id: &str) -> Result<(), Stop> {
     Ok(())
 }
 
-/// Ends `app_id`: its element is removed through `element_manager`, any
+/// Ends `app_id`, every instance of it (`running`): its element is removed through `element_manager`, any
 /// child left is destroyed, and its panel applet is retired. An app whose
 /// windows all closed has usually ended already (element_manager removes an
 /// element whose view goes), so `NotFound` is success.
@@ -826,9 +983,9 @@ async fn end_app(
     realm: &fcomponent::RealmProxy,
     applet_generations: &applets::SharedGenerations,
     app_id: &str,
-    app_running: bool,
+    running: &[String],
 ) -> Result<Stopped, Stop> {
-    if app_running {
+    if !running.is_empty() {
         let manager = fuchsia_component::client::connect_to_protocol_at_dir_root::<
             felement::ManagerMarker,
         >(layer)
@@ -836,22 +993,8 @@ async fn end_app(
             log::warn!("P3b: no element_manager in the user layer ({e:?})");
             Stop::Failed
         })?;
-        match manager.remove_element(app_id).await {
-            Ok(Ok(())) | Ok(Err(felement::ManagerError::NotFound)) => {}
-            other => log::warn!("P3b: RemoveElement({app_id}): {other:?}"),
-        }
-        // Whatever element_manager did not remove (a child it does not track)
-        // goes now. `RemoveElement` answers while the child is still being
-        // destroyed, so it may be found here and gone by the call: already
-        // gone is success.
-        if let Some((collection, _)) = find_child(realm, app_id).await {
-            match realm.destroy_child(&child_ref(app_id, collection)).await {
-                Ok(Ok(())) | Ok(Err(fcomponent::Error::InstanceNotFound)) => {}
-                other => {
-                    log::warn!("P3b: stopping {app_id}: {other:?}");
-                    return Err(Stop::Failed);
-                }
-            }
+        for name in running {
+            end_element(realm, &manager, name).await?;
         }
     }
     // Always retire any running panel applet for `app_id` too so uninstall and
@@ -868,7 +1011,33 @@ async fn end_app(
             return Err(Stop::Failed);
         }
     };
-    Ok(Stopped { app: app_running, applet })
+    Ok(Stopped { app: !running.is_empty(), applet })
+}
+
+/// One element of [`end_app`]'s.
+async fn end_element(
+    realm: &fcomponent::RealmProxy,
+    manager: &felement::ManagerProxy,
+    name: &str,
+) -> Result<(), Stop> {
+    match manager.remove_element(name).await {
+        Ok(Ok(())) | Ok(Err(felement::ManagerError::NotFound)) => {}
+        other => log::warn!("P3b: RemoveElement({name}): {other:?}"),
+    }
+    // Whatever element_manager did not remove (a child it does not track)
+    // goes now. `RemoveElement` answers while the child is still being
+    // destroyed, so it may be found here and gone by the call: already gone
+    // is success.
+    if let Some((collection, _)) = find_child(realm, name).await {
+        match realm.destroy_child(&child_ref(name, collection)).await {
+            Ok(Ok(())) | Ok(Err(fcomponent::Error::InstanceNotFound)) => {}
+            other => {
+                log::warn!("P3b: stopping {name}: {other:?}");
+                return Err(Stop::Failed);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// P7b: `AppRestarter.Restart`: stop a running `app_id` as uninstall does
@@ -876,6 +1045,8 @@ async fn end_app(
 /// that is not running is left alone.
 async fn restart(host: &Host, app_id: &str) -> Result<(), fapps::RestartError> {
     let Some(layer) = user_layer().await else { return Err(fapps::RestartError::NotLoggedIn) };
+    let _stopping = Marked::new(&host.stopping, app_id);
+    host.finish_launches(app_id).await;
     match stop_app(&layer, &host.applet_generations, app_id, Ending::Ask).await {
         Ok(Stopped { app: true, .. }) => {}
         // Not running: its next start has the new grants anyway.
@@ -925,7 +1096,7 @@ fn app_control_outcome(result: Result<Stopped, Stop>) -> Result<bool, fapps::App
 /// M1: `AppControl.Quit` (`Ending::Ask`) and `ForceQuit` (`Ending::Force`)
 /// on the logged-in user's layer. Answers `Ok(declined)`. A launch of the app
 /// already under way finishes first, so it cannot bring the app back after
-/// it was ended. Not marked as being removed: the app may be started again at
+/// it was ended, and it gets no other instance meanwhile. Not marked as being removed: the app may be started again at
 /// once (Force Quit, then relaunch, is the normal way out of a hang).
 async fn app_control(
     host: &Host,
@@ -939,9 +1110,8 @@ async fn app_control(
     let Some(layer) = user_layer().await else {
         return Err(fapps::AppControlError::NotLoggedIn);
     };
-    if let Some(in_flight) = host.coalescer.borrow_mut().take(app_id) {
-        let _ = in_flight.await;
-    }
+    let _stopping = Marked::new(&host.stopping, app_id);
+    host.finish_launches(app_id).await;
     let outcome =
         app_control_outcome(stop_app(&layer, &host.applet_generations, app_id, ending).await);
     log::info!("M1: {ending:?} {app_id}: {outcome:?}");
@@ -980,7 +1150,9 @@ async fn main() -> Result<(), Error> {
         library: LibraryCache::start(&scope),
         coalescer: RefCell::new(Coalescer::new(window)),
         epoch: Instant::now(),
-        removing: Rc::new(RefCell::new(HashSet::new())),
+        removing: Default::default(),
+        stopping: Default::default(),
+        starting_another: Default::default(),
         applet_generations: Default::default(),
     });
 
@@ -1041,6 +1213,24 @@ mod app_control_tests {
 }
 
 #[cfg(test)]
+mod instance_tests {
+    use super::*;
+
+    /// New Window: the lowest free number, and none past the limit.
+    #[test]
+    fn another_instance_takes_the_lowest_free_number() {
+        let id = "org.camelliadesktop.Files";
+        let named = |ns: &[u32]| -> Vec<String> {
+            ns.iter().map(|n| camellia_apps::instance_name(id, *n)).collect()
+        };
+        assert_eq!(next_instance(id, &[]), Some(format!("{id}.2")));
+        assert_eq!(next_instance(id, &[id.to_string()]), Some(format!("{id}.2")));
+        assert_eq!(next_instance(id, &named(&[2, 4])), Some(format!("{id}.3")));
+        assert_eq!(next_instance(id, &named(&[2, 3, 4, 5, 6, 7, 8, 9])), None);
+    }
+}
+
+#[cfg(test)]
 mod removing_tests {
     use super::*;
 
@@ -1048,13 +1238,16 @@ mod removing_tests {
     /// whatever way the removal ends (an early return drops the guard).
     #[test]
     fn an_app_is_unlaunchable_only_while_it_is_removed() {
-        let set = Rc::new(RefCell::new(HashSet::new()));
+        let ids = AppIds::default();
         {
-            let _a = Removing::mark(&set, "org.camelliadesktop.Sample");
-            let _b = Removing::mark(&set, "org.camelliadesktop.Other");
-            assert!(set.borrow().contains("org.camelliadesktop.Sample"));
-            assert_eq!(set.borrow().len(), 2);
+            let _a = Marked::new(&ids, "org.camelliadesktop.Sample");
+            let _b = Marked::new(&ids, "org.camelliadesktop.Other");
+            assert!(ids.borrow().contains_key("org.camelliadesktop.Sample"));
+            assert_eq!(ids.borrow().len(), 2);
+            // Two at once: the first to end does not unmark it for the other.
+            drop(Marked::new(&ids, "org.camelliadesktop.Sample"));
+            assert!(ids.borrow().contains_key("org.camelliadesktop.Sample"));
         }
-        assert!(set.borrow().is_empty());
+        assert!(ids.borrow().is_empty());
     }
 }

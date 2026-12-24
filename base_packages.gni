@@ -44,6 +44,7 @@ camellia_base_packages = [
   "//src/camellia/camellia_osd:camellia_osd",
   "//src/camellia/camellia_greeter:camellia_greeter",
   "//src/camellia/camellia_audio_applet:camellia_audio_applet",
+  "//src/camellia/camellia_display_applet:camellia_display_applet",
   "//src/camellia/camellia_network_applet:camellia_network_applet",
   "//src/camellia/camellia_power_applet:camellia_power_applet",
   "//src/camellia/camellia_monitor_applet:camellia_monitor_applet",
@@ -86,6 +87,7 @@ camellia_cache_packages = [
   # The library (camellia_settings/data/apps.ron).
   "//src/camellia/camellia_files",
   "//src/camellia/camellia_edit",
+  "//src/camellia/camellia_calculator",
   "//src/camellia/camellia_play:camellia_play_pkg",
   "//src/camellia/camellia_browser:camellia_browser_pkg",
 

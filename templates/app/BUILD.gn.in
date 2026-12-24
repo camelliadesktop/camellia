@@ -1,0 +1,22 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//src/camellia/templates/cosmic_app.gni")
+
+cosmic_app("{{crate}}") {
+  version = "{{version}}"
+  license = "{{license}}"
+  repository_url = "{{repository}}"
+  sources = [
+    "src/app.rs",
+    "src/config.rs",
+    "src/i18n.rs",
+    "src/main.rs",
+  ]
+  catalogue = [
+{{catalogue}}  ]
+
+  # The timer in src/app.rs.
+  deps = [ "//third_party/rust_crates:tokio" ]
+{{has_applet}}}

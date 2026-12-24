@@ -55,10 +55,16 @@
 /// K6: Camellia's interface family -- what an unset `Fonts.interface` means
 /// in the WM and in every libcosmic application.
 pub const DEFAULT_INTERFACE_FAMILY: &str = "IBM Plex Sans";
-/// C24: the weight an unset `Fonts.interface` means -- Plex Sans **Medium**,
-/// a slightly heavier look than Regular (operator, 2026-10-29). The WM's
-/// SSD titles are Bold whatever this is.
-pub const DEFAULT_INTERFACE_WEIGHT: u16 = 500;
+/// C24, K11: the weight an unset `Fonts.interface` means: Regular, which stem
+/// darkening keeps easy to read. The WM's SSD titles are Bold whatever this is.
+pub const DEFAULT_INTERFACE_WEIGHT: u16 = 400;
+/// K5: whether glyphs are hinted until a setting says otherwise: smooth,
+/// unhinted text, the macOS look (operator, 2026-10-24).
+pub const DEFAULT_HINTING: bool = false;
+/// K11: whether smooth text gets stem darkening and the light text correction
+/// until a setting says otherwise. The iced fork has a copy, for clients that
+/// watch no settings (`iced_graphics::text`).
+pub const DEFAULT_STEM_DARKENING: bool = true;
 /// K7a: what an unset `Fonts.monospace` means (K6 had IBM Plex Mono).
 pub const DEFAULT_MONOSPACE_FAMILY: &str = "JetBrains Mono";
 

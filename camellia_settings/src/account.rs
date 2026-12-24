@@ -90,8 +90,15 @@ impl State {
         self.theme_generation += 1;
         self.publish();
         self.publish_library();
+        // G9: before anything is published, so the mode saved at the last
+        // logout never shows, nor the new one without its wallpaper's hint.
+        // It is not saved here: the next login works it out again.
+        if self.account.is_some() {
+            self.settle_auto();
+        }
         self.refresh_hints();
         self.publish_theme();
+        crate::setui::wake(&self.mode_wake);
     }
 }
 

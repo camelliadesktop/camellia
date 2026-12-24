@@ -28,6 +28,7 @@ template("camellia_apps_library") {
     features = [ "watch" ]
     sources = [
       "src/catalog.rs",
+      "src/category.rs",
       "src/lib.rs",
       "src/metadata.rs",
       "src/permissions.rs",
@@ -44,6 +45,7 @@ template("camellia_apps_library") {
       "../camellia_files_service/meta/media_write.shard.cml",
       "../camellia_browser/meta/camellia_browser.shard.cml",
       "../camellia_browser/meta/camellia_browser_gpu.cml",
+      "../camellia_calculator/meta/camellia_calculator.cml",
       "../camellia_edit/meta/camellia_edit.cml",
       "../camellia_files/meta/camellia_files.cml",
       "../camellia_play/meta/camellia_play.cml",
@@ -57,6 +59,7 @@ template("camellia_apps_library") {
       # P1: every bundled application's metadata.
       "../camellia_browser/app.ron",
       "../camellia_browser/gpu_app.ron",
+      "../camellia_calculator/app.ron",
       "../camellia_edit/app.ron",
       "../camellia_files/app.ron",
       "../camellia_play/app.ron",
@@ -71,6 +74,7 @@ template("camellia_apps_library") {
       "../camellia_sample/app.ron",
 
       # P1a: each libcosmic app's APP_ID, held to its apps.ron id.
+      "../camellia_calculator/src/app.rs",
       "../camellia_settings_app/src/main.rs",
       "../cosmic_gallery_app/src/main.rs",
       "../cosmic_hello_app/src/main.rs",
@@ -109,6 +113,7 @@ rustc_library("schema") {
   edition = "2024"
   sources = [
     "src/catalog.rs",
+    "src/category.rs",
     "src/lib.rs",
     "src/metadata.rs",
     "src/permissions.rs",
@@ -131,6 +136,10 @@ rustc_library("schema") {
 
     # P1: the store reads each package's data/app.ron.
     "//src/camellia/camellia_store/*",
+
+    # New Window: an instance's app.
+    "//src/camellia/camellia_monitor/*",
+    "//src/camellia/camellia_wm/*",
 
     # P3b: the one id validator.
     "//src/camellia/camellia_files_service/*",

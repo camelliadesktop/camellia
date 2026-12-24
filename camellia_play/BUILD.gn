@@ -12,11 +12,32 @@ rustc_binary("camellia_play_bin") {
   source_root = "src/main.rs"
   with_unit_tests = true
   sources = [ "src/main.rs" ]
+  inputs = [
+    "Cargo.toml",
+    "i18n.toml",
+    "i18n/de/camellia_play.ftl",
+    "i18n/el/camellia_play.ftl",
+    "i18n/en/camellia_play.ftl",
+    "i18n/es/camellia_play.ftl",
+    "i18n/fr/camellia_play.ftl",
+    "i18n/it/camellia_play.ftl",
+    "i18n/nl/camellia_play.ftl",
+    "i18n/pl/camellia_play.ftl",
+    "i18n/pt/camellia_play.ftl",
+    "i18n/ro/camellia_play.ftl",
+    "i18n/sv/camellia_play.ftl",
+  ]
+  rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=camellia_play",
+  ]
   deps = [
     ":camellia_play_config_lib",
     "//sdk/rust/zx",
+    "//src/camellia/camellia_l10n",
     "//src/camellia/fidl/camellia.media.playback:camellia.media.playback_rust",
     "//src/camellia/winit_fuchsia_runtime",
+    "//src/lib/diagnostics/inspect/rust",
     "//src/lib/fidl/rust/fidl",
     "//src/lib/fuchsia",
     "//src/lib/fuchsia-async",

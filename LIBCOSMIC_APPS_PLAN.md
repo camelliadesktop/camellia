@@ -5,7 +5,9 @@ Two are ported: **cosmic-files** (the Files app and the system file chooser)
 and **cosmic-edit** (the Text Editor); [ROADMAP.md](ROADMAP.md), "App
 ports", indexes their design documents. The shell (panel, dock, launcher,
 notifications, applets) is Camellia's own code on libcosmic, not ported:
-see [SHELL_ARCHITECTURE.md](SHELL_ARCHITECTURE.md).
+see [SHELL_ARCHITECTURE.md](SHELL_ARCHITECTURE.md). A **new** app is not a port
+either: it starts from [the template](templates/README.md), as the Calculator
+did.
 
 ## How an app is ported
 
@@ -24,7 +26,9 @@ to everything else over FIDL (SHELL_ARCHITECTURE.md §8).
 3. **Small, gated diffs.** Camellia code in new files (`src/fuchsia.rs`);
    upstream lines get one-line `cfg(target_os = "fuchsia")` gates. Common
    offs: `fork::daemon`, `env_logger` (logs go through `#[fuchsia::main]`),
-   `open` (no xdg-open), anything that runs a program.
+   `open` (no xdg-open), anything that runs a program. An app that quits with
+   `process::exit` closes its window and returns `iced::exit()` instead: the
+   event loop then waits for the window's fade.
 4. **Vendor its crates** as consumer entries in the tree's `Cargo.toml`
    (blessed in `cargo-toml.patch`); a crate with a build script gets its
    output checked in under `compat/` or an empty `[gn.package]` section.
@@ -34,28 +38,17 @@ to everything else over FIDL (SHELL_ARCHITECTURE.md §8).
    as on Linux),
    `user_files.shard.cml` (its folders and the file chooser) and, if it opens
    documents, `document_handler.shard.cml` with `Application::dbus_activation`
-   handled; `/data` and `XDG_*` for its config; an `apps.ron` entry with
-   `mime_types`; `base_packages.gni`.
+   handled; `/data` and `XDG_*` for its config; its own
+   `app.ron` (name, categories, `mime_types`, permissions) and
+   `icon.svg` through `camellia_app_package()`
+   ([camellia_apps](camellia_apps/README.md)); `base_packages.gni`.
 6. **Accept** with T3 scenarios on the real session.
 
 ## Open
 
-- **A second instance of an app (New Window).** Files' New Window and Open
-  in New Window, and the Text Editor's New window, start a second copy of the
-  executable upstream. Fuchsia has no process spawning, and every app is
-  single-instance (the app host brings a running app forward). Files
-  opens a new tab instead. The fix: `camellia.apps.Launcher`
-  can ask for a new instance, which the app host starts under an element name
-  of its own that still maps onto the app's folders (S3.2a), with the
-  location as an argument; then both apps' new-window actions call it.
-  Design first: it touches app identity and storage.
 - **The Text Editor's off features** (cosmic-edit, S3.6):
   - **Links** (`open::that_detached`): through the app host by URL, now
     that Demo: Camellia Browser can show one (BR1; it takes no URL at
     launch yet).
-  - **New window**: hidden; it waits on a second instance (above).
   - **Git** (the git pane runs the `git` program): needs a Rust git library
     (gitoxide) or nothing; no demand yet.
-- **Calculator (`cosmic-ext-calculator`)**: port it if a calculator is
-  wanted (Camellia's `hello_world_app` "Counter" is a test
-  fixture, not one). **Acceptance:** the recipe above, a T3 scenario.

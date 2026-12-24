@@ -1476,6 +1476,30 @@ async fn watch_shell_visible(koid: u64) {
     }
 }
 
+/// New Window (new_window.md): starts another instance of this app. `place`,
+/// a url, is where it opens: the new instance gets it as an Open With url
+/// (`Application::dbus_activation`), if its manifest includes
+/// `document_handler.shard.cml`. Empty for none.
+pub fn new_window(place: String) {
+    let asked = run_on_worker(move || async move {
+        let proxy = match crate::wm_link::connect::<fidl_camellia_window::WindowSelfMarker>() {
+            Ok(p) => p,
+            Err(e) => {
+                log::warn!("New Window: no WindowSelf: {e:?}");
+                return;
+            }
+        };
+        let koid = crate::views::main_koid();
+        let Some(view_ref) = crate::views::for_call(koid, "NewWindow") else { return };
+        if let Err(e) = proxy.new_window(view_ref, &place) {
+            log::warn!("New Window: {e:?}");
+        }
+    });
+    if let Err(e) = asked {
+        log::warn!("New Window: {e}");
+    }
+}
+
 /// E6: one call, on this window's own `ViewRef`. Worker side.
 async fn set_shell_properties(koid: u64, properties: fidl_camellia_window::ShellProperties) {
     let proxy = match crate::wm_link::connect::<fidl_camellia_window::WindowSelfMarker>() {

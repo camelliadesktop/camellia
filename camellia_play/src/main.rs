@@ -10,6 +10,7 @@
 //! drop), and downloads + plays pasted `http://` / `https://` URLs.
 
 use anyhow::{Context, Result};
+use camellia_l10n::fl;
 use camellia_play_config::Config;
 use cosmic::app::{Core, Settings, Task};
 use cosmic::dialog::file_chooser::{self, FileFilter};
@@ -20,12 +21,15 @@ use cosmic::widget::{Id, button, column, container, icon, row, slider, text, tex
 use cosmic::{Application, Element};
 use fidl::endpoints::Proxy;
 use fuchsia_component::client::connect_to_protocol;
+use fuchsia_inspect::{Property, StringProperty};
 use fuchsia_scenic::flatland::ViewCreationTokenPair;
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Duration;
+
+camellia_l10n::catalogue!();
 
 const CACHE_FILE_PATH: &str = "/tmp/video_cache.mp4";
 const SAMPLE_VIDEO_PATH: &str = "/pkg/data/sample.mp4";
@@ -93,19 +97,16 @@ fn send_cmd(cmd: PlayerCmd) {
 
 fn open_fresh_player(
     ev_tx: &mpsc::UnboundedSender<PlayerEvent>,
-) -> Result<fidl_camellia_media_playback::PlayerProxy, String> {
+) -> Result<fidl_camellia_media_playback::PlayerProxy> {
     let player = connect_to_protocol::<fidl_camellia_media_playback::PlayerMarker>()
-        .map_err(|e| format!("Could not connect to media service: {e}"))?;
-    let pair = ViewCreationTokenPair::new()
-        .map_err(|e| format!("Could not create video viewport: {e}"))?;
-    player
-        .create_view2(pair.view_creation_token)
-        .map_err(|e| format!("Media service CreateView2 failed: {e}"))?;
+        .context("connecting to the media service")?;
+    let pair = ViewCreationTokenPair::new().context("creating the video viewport")?;
+    player.create_view2(pair.view_creation_token).context("CreateView2")?;
     winit_fuchsia_runtime::shell::embed_child_viewport(
         VIDEO_VIEWPORT_NAME,
         pair.viewport_creation_token,
     )
-    .map_err(|e| format!("Could not embed video viewport: {e}"))?;
+    .map_err(|e| anyhow::anyhow!("embedding the video viewport: {e}"))?;
 
     let mut events = player.take_event_stream();
     let status_tx = ev_tx.clone();
@@ -155,6 +156,36 @@ fn start_player_worker(initial_source: String) {
     }
 }
 
+/// Play the file at `path`, called `label` on screen; why it cannot is the
+/// log's, that it cannot is the window's.
+fn play_file(
+    player_slot: &mut Option<fidl_camellia_media_playback::PlayerProxy>,
+    ev_tx: &mpsc::UnboundedSender<PlayerEvent>,
+    path: &str,
+    label: String,
+) {
+    let started = open_file_channel(path).and_then(|file| {
+        // Each new source gets a fresh Player isolate so Flatland video
+        // dimensions and audio_core payload buffer IDs start clean.
+        *player_slot = None;
+        let player = open_fresh_player(ev_tx)?;
+        player.set_file_source(file).context("SetFileSource")?;
+        Ok(player)
+    });
+    let event = match started {
+        Ok(player) => {
+            let _ = player.play();
+            *player_slot = Some(player);
+            PlayerEvent::Loaded { label }
+        }
+        Err(e) => {
+            log::warn!("camellia_play: cannot play: {e:#}");
+            PlayerEvent::Error(fl!("cannot-play", name = label))
+        }
+    };
+    let _ = ev_tx.unbounded_send(event);
+}
+
 async fn handle_player_cmd(
     player_slot: &mut Option<fidl_camellia_media_playback::PlayerProxy>,
     ev_tx: &mpsc::UnboundedSender<PlayerEvent>,
@@ -162,73 +193,31 @@ async fn handle_player_cmd(
 ) {
     match cmd {
         PlayerCmd::LoadFile { path, label } => {
-            let _ = ev_tx.unbounded_send(PlayerEvent::Loading(format!("Opening {label}…")));
-            let ch = match open_file_channel(&path) {
-                Ok(ch) => ch,
-                Err(e) => {
-                    let _ = ev_tx
-                        .unbounded_send(PlayerEvent::Error(format!("Could not open {label}: {e}")));
-                    return;
-                }
-            };
-            // Each new source gets a fresh Player isolate so Flatland video
-            // dimensions and audio_core payload buffer IDs start clean.
-            *player_slot = None;
-            let player = match open_fresh_player(ev_tx) {
-                Ok(p) => p,
-                Err(err) => {
-                    let _ = ev_tx.unbounded_send(PlayerEvent::Error(err));
-                    return;
-                }
-            };
-            if let Err(e) = player.set_file_source(ch) {
-                let _ = ev_tx
-                    .unbounded_send(PlayerEvent::Error(format!("Could not load {label}: {e}")));
-                return;
-            }
-            let _ = player.play();
-            *player_slot = Some(player);
-            let _ = ev_tx.unbounded_send(PlayerEvent::Loaded { label });
+            let _ =
+                ev_tx.unbounded_send(PlayerEvent::Loading(fl!("opening", name = label.as_str())));
+            play_file(player_slot, ev_tx, &path, label);
         }
         PlayerCmd::LoadUrl(url) => {
             let trimmed = url.trim().to_string();
             if !is_http_url(&trimmed) {
-                let _ = ev_tx.unbounded_send(PlayerEvent::Error(
-                    "Enter an http:// or https:// media URL.".to_string(),
-                ));
+                let _ = ev_tx.unbounded_send(PlayerEvent::Error(fl!("url-needed")));
                 return;
             }
             let label = display_label_for_url(&trimmed);
-            let _ = ev_tx.unbounded_send(PlayerEvent::Loading(format!("Downloading {label}…")));
+            let _ = ev_tx
+                .unbounded_send(PlayerEvent::Loading(fl!("downloading", name = label.as_str())));
             if let Err(e) = download_url(&trimmed, CACHE_FILE_PATH).await {
-                let _ = ev_tx.unbounded_send(PlayerEvent::Error(format!("Download failed: {e}")));
+                log::warn!("camellia_play: download failed: {e:#}");
+                let text = if e.is::<TooLarge>() {
+                    let limit = camellia_l10n::format::bytes(MAX_DOWNLOAD_BYTES as u64);
+                    fl!("too-large", name = label, limit = limit)
+                } else {
+                    fl!("cannot-download", name = label)
+                };
+                let _ = ev_tx.unbounded_send(PlayerEvent::Error(text));
                 return;
             }
-            let ch = match open_file_channel(CACHE_FILE_PATH) {
-                Ok(ch) => ch,
-                Err(e) => {
-                    let _ = ev_tx.unbounded_send(PlayerEvent::Error(format!(
-                        "Could not open downloaded video: {e}"
-                    )));
-                    return;
-                }
-            };
-            *player_slot = None;
-            let player = match open_fresh_player(ev_tx) {
-                Ok(p) => p,
-                Err(err) => {
-                    let _ = ev_tx.unbounded_send(PlayerEvent::Error(err));
-                    return;
-                }
-            };
-            if let Err(e) = player.set_file_source(ch) {
-                let _ = ev_tx
-                    .unbounded_send(PlayerEvent::Error(format!("Could not play {label}: {e}")));
-                return;
-            }
-            let _ = player.play();
-            *player_slot = Some(player);
-            let _ = ev_tx.unbounded_send(PlayerEvent::Loaded { label });
+            play_file(player_slot, ev_tx, CACHE_FILE_PATH, label);
         }
         PlayerCmd::Play => {
             if let Some(player) = player_slot.as_ref() {
@@ -277,7 +266,7 @@ fn is_http_url(s: &str) -> bool {
 
 fn display_label_for_path(path: &str) -> String {
     if path == SAMPLE_VIDEO_PATH {
-        return "Sample video".to_string();
+        return fl!("sample-video");
     }
     Path::new(path)
         .file_name()
@@ -304,6 +293,18 @@ fn format_time(ns: i64) -> String {
     if hours > 0 { format!("{hours}:{mins:02}:{secs:02}") } else { format!("{mins:02}:{secs:02}") }
 }
 
+/// The download is over [`MAX_DOWNLOAD_BYTES`].
+#[derive(Debug)]
+struct TooLarge;
+
+impl std::fmt::Display for TooLarge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "over {MAX_DOWNLOAD_BYTES} bytes")
+    }
+}
+
+impl std::error::Error for TooLarge {}
+
 async fn download_url(url_str: &str, dest_path: &str) -> Result<()> {
     let client = fuchsia_hyper::new_https_client();
     let uri = url_str
@@ -328,10 +329,7 @@ async fn download_url(url_str: &str, dest_path: &str) -> Result<()> {
         if let Some(chunk) = frame.data_ref() {
             written = written.saturating_add(chunk.len());
             if written > MAX_DOWNLOAD_BYTES {
-                return Err(anyhow::anyhow!(
-                    "Media exceeds {} MiB limit",
-                    MAX_DOWNLOAD_BYTES / (1024 * 1024)
-                ));
+                return Err(TooLarge.into());
             }
             file.write_all(chunk).context("writing cache file")?;
         }
@@ -346,6 +344,17 @@ fn open_file_channel(path: &str) -> Result<zx::Channel> {
     let client_end =
         file_proxy.into_client_end().map_err(|_| anyhow::anyhow!("file proxy into_client_end"))?;
     Ok(client_end.into_channel())
+}
+
+/// What tests read (`play/source` in Inspect): the bundled sample's name once
+/// it plays; empty for anything else, whose name is the user's.
+fn publish_source(label: &str) {
+    static SOURCE: LazyLock<(fuchsia_inspect::Node, StringProperty)> = LazyLock::new(|| {
+        let node = fuchsia_inspect::component::inspector().root().create_child("play");
+        let source = node.create_string("source", "");
+        (node, source)
+    });
+    SOURCE.1.set(if label == fl!("sample-video") { label } else { "" });
 }
 
 fn measure_video_area() -> Task<Message> {
@@ -383,6 +392,15 @@ struct PlayApp {
 }
 
 impl PlayApp {
+    /// Play a file of this device (the bundled sample is one).
+    fn open(&mut self, path: String) {
+        let label = display_label_for_path(&path);
+        self.source_label = label.clone();
+        self.status_text = fl!("opening", name = label.as_str());
+        self.loading = true;
+        send_cmd(PlayerCmd::LoadFile { path, label });
+    }
+
     fn sync_position(&mut self) {
         if let Some(tl) = self.timeline {
             let now_ns = zx::MonotonicInstant::get().into_nanos();
@@ -420,7 +438,7 @@ impl Application for PlayApp {
             core,
             url_input,
             source_label: label.clone(),
-            status_text: format!("Loading {label}…"),
+            status_text: fl!("opening", name = label),
             loading: true,
             playing: false,
             end_of_stream: false,
@@ -434,12 +452,7 @@ impl Application for PlayApp {
     fn dbus_activation(&mut self, msg: cosmic::dbus_activation::Message) -> Task<Message> {
         if let cosmic::dbus_activation::Details::Open { url } = msg.msg {
             if let Some(path) = url.first().and_then(|u| u.to_file_path().ok()) {
-                let path_str = path.to_string_lossy().into_owned();
-                let label = display_label_for_path(&path_str);
-                self.source_label = label.clone();
-                self.status_text = format!("Opening {label}…");
-                self.loading = true;
-                send_cmd(PlayerCmd::LoadFile { path: path_str, label });
+                self.open(path.to_string_lossy().into_owned());
             }
         }
         Task::none()
@@ -476,7 +489,7 @@ impl Application for PlayApp {
             Message::OpenFileDialog => {
                 return Task::perform(
                     async move {
-                        let media = FileFilter::new("Media files")
+                        let media = FileFilter::new(&fl!("media-files"))
                             .glob("*.mp4")
                             .glob("*.mkv")
                             .glob("*.webm")
@@ -485,9 +498,9 @@ impl Application for PlayApp {
                             .glob("*.wav")
                             .glob("*.ogg")
                             .glob("*.flac");
-                        let all = FileFilter::new("All files").glob("*");
+                        let all = FileFilter::new(&fl!("all-files")).glob("*");
                         let dialog = file_chooser::open::Dialog::new()
-                            .title("Open media file")
+                            .title(fl!("choose-file"))
                             .filter(media)
                             .filter(all);
                         match dialog.open_file().await {
@@ -495,20 +508,19 @@ impl Application for PlayApp {
                                 .url()
                                 .to_file_path()
                                 .map(|p| p.to_string_lossy().into_owned())
-                                .map_err(|()| "Unsupported file URL".to_string()),
+                                .map_err(|()| fl!("cannot-choose")),
                             Err(file_chooser::Error::Cancelled) => Err(String::new()),
-                            Err(e) => Err(format!("Could not open file chooser: {e}")),
+                            Err(e) => {
+                                log::warn!("camellia_play: the file chooser: {e}");
+                                Err(fl!("cannot-choose"))
+                            }
                         }
                     },
                     |res| cosmic::Action::App(Message::FilePicked(res)),
                 );
             }
             Message::FilePicked(Ok(path)) => {
-                let label = display_label_for_path(&path);
-                self.source_label = label.clone();
-                self.status_text = format!("Opening {label}…");
-                self.loading = true;
-                send_cmd(PlayerCmd::LoadFile { path, label });
+                self.open(path);
             }
             Message::FilePicked(Err(msg)) => {
                 if !msg.is_empty() {
@@ -516,13 +528,7 @@ impl Application for PlayApp {
                 }
             }
             Message::LoadSample => {
-                self.source_label = "Sample video".to_string();
-                self.status_text = "Loading Sample video…".to_string();
-                self.loading = true;
-                send_cmd(PlayerCmd::LoadFile {
-                    path: SAMPLE_VIDEO_PATH.to_string(),
-                    label: "Sample video".to_string(),
-                });
+                self.open(SAMPLE_VIDEO_PATH.to_string());
             }
             Message::TogglePlayPause => {
                 if self.playing {
@@ -556,6 +562,7 @@ impl Application for PlayApp {
                 }
                 PlayerEvent::Loaded { label } => {
                     self.loading = false;
+                    publish_source(&label);
                     self.source_label = label.clone();
                     self.status_text = label;
                     return measure_video_area();
@@ -567,7 +574,7 @@ impl Application for PlayApp {
                     self.playing = timeline.is_some_and(|t| t.is_playing()) && !end_of_stream;
                     self.sync_position();
                     if end_of_stream && !self.loading {
-                        self.status_text = format!("{} · Finished", self.source_label);
+                        self.status_text = fl!("finished", name = self.source_label.as_str());
                     } else if !self.loading {
                         self.status_text = self.source_label.clone();
                     }
@@ -606,20 +613,20 @@ impl Application for PlayApp {
                 .spacing(spacing.space_xs)
                 .align_y(Alignment::Center)
                 .push(
-                    button::standard("Open…")
+                    button::standard(fl!("open"))
                         .leading_icon(icon::from_name("document-open-symbolic").size(16))
                         .on_press(Message::OpenFileDialog),
                 )
                 .push(
-                    text_input("Paste video URL (http:// or https://)…", &self.url_input)
+                    text_input(fl!("url-hint"), &self.url_input)
                         .on_input(Message::UrlChanged)
                         .on_submit(|_| Message::LoadUrl)
                         .width(Length::Fill),
                 )
-                .push(button::suggested("Load").on_press_maybe(
+                .push(button::suggested(fl!("load")).on_press_maybe(
                     (!self.url_input.trim().is_empty()).then_some(Message::LoadUrl),
                 ))
-                .push(button::standard("Sample").on_press(Message::LoadSample)),
+                .push(button::standard(fl!("sample")).on_press(Message::LoadSample)),
         )
         .padding([spacing.space_xs, spacing.space_s])
         .width(Length::Fill);
@@ -730,5 +737,21 @@ mod tests {
         assert_eq!(display_label_for_url("https://example.com/media/clip.mp4?token=1"), "clip.mp4");
         assert!(is_http_url("https://example.com/a.mp4"));
         assert!(!is_http_url("/pkg/data/sample.mp4"));
+    }
+
+    /// N6: every language says what an error is about.
+    #[test]
+    fn errors_name_the_file_in_every_language() {
+        for tag in ["en", "de", "el", "es", "fr", "it", "nl", "pl", "pt", "ro", "sv"] {
+            l10n::CATALOGUE.select(&[tag.to_string()]);
+            for text in [
+                fl!("cannot-play", name = "a.mp4"),
+                fl!("cannot-download", name = "a.mp4"),
+                fl!("too-large", name = "a.mp4", limit = "128 MiB"),
+            ] {
+                assert!(text.contains("a.mp4"), "{tag}: {text}");
+            }
+        }
+        l10n::CATALOGUE.select(&["en".to_string()]);
     }
 }

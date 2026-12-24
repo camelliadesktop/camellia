@@ -1,6 +1,6 @@
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/Cargo.toml src/camellia/third_party_patches/forks/winit_cosmic/Cargo.toml
---- src/camellia/third_party_patches/submodules/winit_cosmic/Cargo.toml	2026-08-20 20:10:22.706241470 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/Cargo.toml	2026-09-26 09:25:05.143104529 +0100
+--- src/camellia/third_party_patches/submodules/winit_cosmic/Cargo.toml	2026-11-30 22:19:38.100958288 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/Cargo.toml	2026-11-30 22:19:17.967348715 +0200
 @@ -18,6 +18,8 @@
  winit-appkit = { version = "=0.31.0-beta.2", path = "winit-appkit" }
  winit-common = { version = "=0.31.0-beta.2", path = "winit-common" }
@@ -23,8 +23,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  # Web dependencies.
  atomic-waker = "1"
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/dpi/Cargo.toml src/camellia/third_party_patches/forks/winit_cosmic/dpi/Cargo.toml
---- src/camellia/third_party_patches/submodules/winit_cosmic/dpi/Cargo.toml	2026-08-20 20:10:22.707033471 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/dpi/Cargo.toml	2026-08-20 18:06:39.670459487 +0100
+--- src/camellia/third_party_patches/submodules/winit_cosmic/dpi/Cargo.toml	2026-11-30 22:19:38.101799170 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/dpi/Cargo.toml	2026-11-30 22:19:17.967590106 +0200
 @@ -1,13 +1,13 @@
  [package]
  categories = ["gui"]
@@ -54,8 +54,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  [package.metadata.docs.rs]
  features = ["mint", "serde"]
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit/build.rs src/camellia/third_party_patches/forks/winit_cosmic/winit/build.rs
---- src/camellia/third_party_patches/submodules/winit_cosmic/winit/build.rs	2026-08-20 20:10:22.726259095 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit/build.rs	2026-09-26 09:25:05.149225670 +0100
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit/build.rs	2026-11-30 22:19:38.120428856 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit/build.rs	2026-11-30 22:19:17.976063941 +0200
 @@ -12,7 +12,11 @@
          macos_platform: { target_os = "macos" },
          ios_platform: { all(target_vendor = "apple", not(target_os = "macos")) },
@@ -70,8 +70,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  
          // Native displays.
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit/Cargo.toml src/camellia/third_party_patches/forks/winit_cosmic/winit/Cargo.toml
---- src/camellia/third_party_patches/submodules/winit_cosmic/winit/Cargo.toml	2026-08-20 20:10:22.725236350 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit/Cargo.toml	2026-09-26 09:25:05.149136217 +0100
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit/Cargo.toml	2026-11-30 22:19:38.119890438 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit/Cargo.toml	2026-11-30 22:19:17.975954399 +0200
 @@ -1,48 +1,24 @@
 +# Camellia: trimmed to a Fuchsia-only manifest. The upstream winit crate declares
 +# every platform backend (appkit/uikit/win32/x11/wayland/orbital/web/android) as
@@ -227,8 +227,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +[target.'cfg(target_os = "fuchsia")'.dependencies]
 +winit-fuchsia = { version = "=0.31.0-beta.2", path = "../winit-fuchsia" }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit/src/event_loop.rs src/camellia/third_party_patches/forks/winit_cosmic/winit/src/event_loop.rs
---- src/camellia/third_party_patches/submodules/winit_cosmic/winit/src/event_loop.rs	2026-08-20 20:10:22.733236457 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit/src/event_loop.rs	2026-08-20 18:06:39.679933567 +0100
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit/src/event_loop.rs	2026-11-30 22:19:38.122890428 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit/src/event_loop.rs	2026-11-30 22:19:17.977954393 +0200
 @@ -223,6 +223,7 @@
              macos_platform,
              android_platform,
@@ -246,8 +246,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      wayland_platform,
      docsrs,
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit/src/platform_impl/mod.rs src/camellia/third_party_patches/forks/winit_cosmic/winit/src/platform_impl/mod.rs
---- src/camellia/third_party_patches/submodules/winit_cosmic/winit/src/platform_impl/mod.rs	2026-08-20 20:10:22.734603945 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit/src/platform_impl/mod.rs	2026-08-20 18:06:39.680266494 +0100
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit/src/platform_impl/mod.rs	2026-11-30 22:19:38.123483041 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit/src/platform_impl/mod.rs	2026-11-30 22:19:17.978651051 +0200
 @@ -6,6 +6,8 @@
  mod linux;
  #[cfg(orbital_platform)]
@@ -265,8 +265,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  ))]
  compile_error!("The platform you're compiling for is not supported by winit");
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-core/Cargo.toml src/camellia/third_party_patches/forks/winit_cosmic/winit-core/Cargo.toml
---- src/camellia/third_party_patches/submodules/winit_cosmic/winit-core/Cargo.toml	2026-08-20 20:10:22.710872747 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit-core/Cargo.toml	2026-08-20 18:06:39.672888114 +0100
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-core/Cargo.toml	2026-11-30 22:19:38.107468518 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-core/Cargo.toml	2026-11-30 22:19:17.969683907 +0200
 @@ -3,14 +3,14 @@
  categories = ["gui"]
  description = "winit core API."
@@ -315,8 +315,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 -winit.workspace = true
 +winit = { path = "../winit" }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/Cargo.toml src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/Cargo.toml
---- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/Cargo.toml	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/Cargo.toml	2026-11-27 16:56:18.978524108 +0000
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/Cargo.toml	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/Cargo.toml	2026-11-30 22:19:17.970222416 +0200
 @@ -0,0 +1,18 @@
 +# Copyright 2026 The Camellia Contributors. All rights reserved.
 +# Use of this source code is governed by a BSD-style license that can be
@@ -337,9 +337,9 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +tracing = { version = "0.1.40", default-features = false }
 +winit-core = { version = "=0.31.0-beta.2", path = "../winit-core" }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/event_loop.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/event_loop.rs
---- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/event_loop.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/event_loop.rs	2026-11-27 16:56:18.978723899 +0000
-@@ -0,0 +1,236 @@
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/event_loop.rs	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/event_loop.rs	2026-12-24 03:29:37.069286918 +0200
+@@ -0,0 +1,237 @@
 +// Copyright 2026 The Camellia Contributors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -393,6 +393,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +            Injected::Window(id, event) => app.window_event(window_target, id, event),
 +            Injected::Device(event) => app.device_event(window_target, None, event),
 +            Injected::ProxyWake => app.proxy_wake_up(window_target),
++            Injected::Call(f) => f(),
 +        }
 +    }
 +
@@ -577,9 +578,9 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +#[derive(Default, Debug, Copy, Clone, PartialEq, Eq, Hash)]
 +pub struct PlatformSpecificEventLoopAttributes {}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/lib.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/lib.rs
---- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/lib.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/lib.rs	2026-12-06 18:11:34.571432349 +0000
-@@ -0,0 +1,380 @@
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/lib.rs	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/lib.rs	2026-12-24 03:29:37.069180810 +0200
+@@ -0,0 +1,389 @@
 +// Copyright 2026 The Camellia Contributors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -770,6 +771,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    Window(WindowId, WindowEvent),
 +    Device(winit_core::event::DeviceEvent),
 +    ProxyWake,
++    /// Camellia G4c: see [`run_on_loop`].
++    Call(Box<dyn FnOnce() + Send>),
 +}
 +
 +/// The single-producer/single-consumer bridge between the async runtime and
@@ -804,6 +807,13 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +
 +pub(crate) fn send_injected(ev: Injected) {
 +    channel().send(ev);
++}
++
++/// Run `f` on the event loop's thread, after everything already queued
++/// (Camellia G4c): how the runtime learns that the application still takes
++/// its events, which its own threads cannot tell it.
++pub fn run_on_loop(f: Box<dyn FnOnce() + Send>) {
++    send_injected(Injected::Call(f));
 +}
 +
 +/// Compute the [`WindowId`] for a view from its `ViewRef` koid. The runtime
@@ -961,8 +971,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    ));
 +}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/window.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/window.rs
---- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/window.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/window.rs	2026-12-06 18:11:34.572432366 +0000
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-fuchsia/src/window.rs	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-fuchsia/src/window.rs	2026-12-06 23:59:49.744837508 +0200
 @@ -0,0 +1,454 @@
 +// Copyright 2026 The Camellia Contributors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
@@ -1419,8 +1429,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 +pub struct PlatformSpecificWindowAttributes;
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/Cargo.toml src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/Cargo.toml
---- src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/Cargo.toml	2026-08-20 20:10:22.712236175 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/Cargo.toml	2026-08-20 18:06:39.673871787 +0100
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/Cargo.toml	2026-11-30 22:19:38.109890470 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/Cargo.toml	2026-11-30 22:19:17.970799388 +0200
 @@ -21,6 +21,6 @@
  winit-core.workspace = true
  
@@ -1431,8 +1441,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +redox_syscall.workspace = true
 +libredox.workspace = true
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/event_loop.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/event_loop.rs
---- src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/event_loop.rs	2026-08-20 20:10:22.713424080 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/event_loop.rs	2026-08-20 18:06:39.673982444 +0100
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/event_loop.rs	2026-11-30 22:19:38.110890467 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/event_loop.rs	2026-11-30 22:19:17.970892275 +0200
 @@ -1,6 +1,5 @@
  use std::cell::Cell;
  use std::collections::VecDeque;
@@ -1706,8 +1716,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  }
  
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/lib.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/lib.rs
---- src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/lib.rs	2026-08-20 20:10:22.713641399 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/lib.rs	2026-08-20 18:06:39.673982444 +0100
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/lib.rs	2026-11-30 22:19:38.111198633 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/lib.rs	2026-11-30 22:19:17.970954762 +0200
 @@ -3,12 +3,7 @@
  //! Redox OS has some functionality not yet present that will be implemented
  //! when its orbital display server provides it.
@@ -1829,8 +1839,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  }
  
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/window.rs src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/window.rs
---- src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/window.rs	2026-08-20 20:10:22.713641399 +0100
-+++ src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/window.rs	2026-08-20 18:06:39.673982444 +0100
+--- src/camellia/third_party_patches/submodules/winit_cosmic/winit-orbital/src/window.rs	2026-11-30 22:19:38.111198633 +0200
++++ src/camellia/third_party_patches/forks/winit_cosmic/winit-orbital/src/window.rs	2026-11-30 22:19:17.970954762 +0200
 @@ -3,13 +3,12 @@
  use std::sync::{Arc, Mutex};
  

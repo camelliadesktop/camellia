@@ -11,6 +11,23 @@ bitflags::bitflags! {
         const DISABLE_HINTING = 2;
         /// Render as a pixel font
         const PIXEL_FONT = 4;
+        /// Camellia (K11): thicken the outline a little and correct the
+        /// blending of light text ([`crate::light_text_coverage`]), as macOS
+        /// does
+        const STEM_DARKENING = 8;
+    }
+}
+
+impl CacheKeyFlags {
+    /// Camellia (K5, K11): the flags for the two text rendering settings.
+    /// Stem darkening is for smooth text: hinted stems are already snapped
+    /// to whole pixels, and would only blur.
+    pub const fn for_rendering(hinting: bool, stem_darkening: bool) -> Self {
+        match (hinting, stem_darkening) {
+            (true, _) => Self::empty(),
+            (false, false) => Self::DISABLE_HINTING,
+            (false, true) => Self::DISABLE_HINTING.union(Self::STEM_DARKENING),
+        }
     }
 }
 

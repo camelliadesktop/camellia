@@ -80,6 +80,11 @@ To play local files and remote HTTP/HTTPS streams, `camellia_play` uses:
 * **AptX**
 * **GSM-MS**
 
+## Languages
+
+Eleven, in `i18n/` ([camellia_l10n](../camellia_l10n/README.md)); the name and
+summary the launcher and the Store show are in `app.ron`.
+
 ## Tests
 
 ```sh

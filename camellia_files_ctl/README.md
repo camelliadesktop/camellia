@@ -14,6 +14,9 @@ ffx component explore core/session-manager/session:session/camellia_files_ctl -l
 | command | does |
 |---|---|
 | `files-ctl put <path> <text>` | writes `files/<path>` (folders made) |
+| `files-ctl fill <path> <MiB>` | writes a file of that size, for a copy long enough to interrupt |
+| `files-ctl size <path>` | prints its size in bytes, or `absent` |
+| `files-ctl rm <path>` | removes the file, if it is there |
 | `files-ctl cat <path>` | prints `files/<path>` |
 | `files-ctl ls [<path>]` | lists `files/<path>` |
 | `files-ctl open-with [--read-only] <app id> <path>...` | gives the files to the app (starts it or brings it forward) |

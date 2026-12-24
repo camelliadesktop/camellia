@@ -45,12 +45,6 @@ pub struct Entry {
     /// empty. Choosing one selects its sibling for the other mode.
     #[serde(default)]
     pub pair: String,
-    /// C14: the darkest and brightest relative luminance (linear, 0..1) of
-    /// the strip the panel sits on -- the top 5% of the image cropped to
-    /// 16:9, in 64x4 averaged cells. Measured by `camellia_bg`'s decode test
-    /// from the packaged file, which fails if this disagrees.
-    #[serde(default)]
-    pub panel_strip: Option<(f32, f32)>,
     /// C16: the wallpaper's hint colour, `#rrggbb` -- the chroma-weighted
     /// mean in OKLab of the image cropped to 16:9 and reduced to 96x54, so a
     /// mostly black wallpaper still yields the colour of what is in it.
@@ -93,49 +87,6 @@ impl Entry {
         let stem = self.file.rsplit_once('.').map(|(s, _)| s).unwrap_or(&self.file);
         format!("{dir}/{THUMBS_DIR}/{stem}.jpg")
     }
-}
-
-/// C14/C20: WCAG's contrast floor for the panel's text.
-pub const PANEL_MIN_CONTRAST: f32 = 4.5;
-
-/// C14/C20: WCAG relative luminance of an sRGB colour, channels 0..1.
-pub fn luminance(r: f32, g: f32, b: f32) -> f32 {
-    let lin = |c: f32| {
-        let c = c.clamp(0.0, 1.0);
-        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
-    };
-    0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-}
-
-/// C14: the smallest backdrop alpha, 0..1, at which text of luminance `text`
-/// reads at `min_contrast` over every cell of a strip whose luminance spans
-/// `strip = (darkest, brightest)`, with a backdrop of luminance `backdrop`.
-/// 0 when the strip already reads; 1 when even the opaque backdrop cannot
-/// reach the floor (it is then the best available).
-///
-/// Flatland blends in linear light (C0), so the backdrop at alpha `a` over a
-/// cell of luminance `L` has luminance exactly `a·B + (1−a)·L`. Blending
-/// moves every cell toward the backdrop, so the hardest cell is the end of
-/// the strip farthest from it. Shared (C20) by the window manager, which
-/// paints the backdrop, and the settings provider, which publishes the value
-/// the Settings slider shows on Auto.
-pub fn needed_alpha(text: f32, backdrop: f32, strip: (f32, f32), min_contrast: f32) -> f32 {
-    let dark_side = backdrop < text;
-    // The luminance a cell must reach, on the backdrop's side of the text.
-    let target = if dark_side {
-        (text + 0.05) / min_contrast - 0.05
-    } else {
-        min_contrast * (text + 0.05) - 0.05
-    };
-    let reads = |l: f32| if dark_side { l <= target } else { l >= target };
-    let worst = if dark_side { strip.1 } else { strip.0 };
-    if reads(worst) {
-        return 0.0;
-    }
-    if !reads(backdrop) || backdrop == worst {
-        return 1.0;
-    }
-    ((target - worst) / (backdrop - worst)).clamp(0.0, 1.0)
 }
 
 /// Parse `index.ron`. A document that does not parse yields an empty index --
@@ -332,6 +283,75 @@ pub fn parse_background(document: &str) -> (BackgroundConfig, Option<String>) {
     }
 }
 
+/// C25: the shade behind the panel, which the wallpaper layer draws into the
+/// picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PanelShade {
+    /// The bar's height in device pixels.
+    pub bar: f32,
+    /// 0 (none) to 1 (the panel's text reads at 7:1 over anything);
+    /// `camellia_bg`'s `shade.rs` says what lies between.
+    pub strength: f32,
+}
+
+/// C25: the default strength, macOS's shade as measured.
+pub const PANEL_SHADE: f32 = 0.5;
+
+/// Read the panel's shade out of a whole configuration document: `None` unless
+/// it has a panel along the top. A strength that is not a number is the
+/// default (`"auto"`, which `panel.opacity` once allowed).
+pub fn parse_panel_shade(document: &str) -> Option<PanelShade> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Strength {
+        Number(f64),
+        #[allow(dead_code)]
+        Word(String),
+    }
+    #[derive(Deserialize, Default)]
+    struct Panel {
+        opacity: Option<Strength>,
+    }
+    #[derive(Deserialize)]
+    struct Scale {
+        #[serde(default = "one")]
+        factor: f32,
+    }
+    #[derive(Deserialize)]
+    struct Surface {
+        url: String,
+        #[serde(default)]
+        anchor: String,
+        #[serde(default)]
+        size: f32,
+    }
+    #[derive(Deserialize)]
+    struct Doc {
+        #[serde(default)]
+        panel: Panel,
+        scale: Option<Scale>,
+        #[serde(default)]
+        shell_surface: Vec<Surface>,
+    }
+    fn one() -> f32 {
+        1.0
+    }
+    let doc: Doc = ron::Options::default()
+        .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+        .from_str(document)
+        .ok()?;
+    let bar = doc
+        .shell_surface
+        .iter()
+        .find(|s| s.url.contains("/camellia_panel#") && matches!(s.anchor.as_str(), "" | "top"))?;
+    let strength = match doc.panel.opacity {
+        Some(Strength::Number(v)) if v.is_finite() => (v as f32).clamp(0.0, 1.0),
+        _ => PANEL_SHADE,
+    };
+    let bar = bar.size * doc.scale.map_or(1.0, |s| s.factor);
+    bar.is_finite().then_some(PanelShade { bar, strength })
+}
+
 // --- placement ---------------------------------------------------------------
 
 /// An axis-aligned rectangle in whole pixels.
@@ -409,6 +429,33 @@ pub fn placement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_panel_shade_comes_from_the_shipped_configuration() {
+        let shipped = include_str!("../../camellia_settings/data/defaults.ron");
+        let shade = parse_panel_shade(shipped).expect("a panel along the top");
+        assert_eq!(shade.strength, PANEL_SHADE);
+        assert!((shade.bar - 36.0 * 1.35).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_panel_shade_follows_the_setting_and_the_panel() {
+        let doc = |opacity: &str, anchor: &str| {
+            format!(
+                "(panel: ({opacity}), shell_surface: [(url: \"fuchsia-pkg://fuchsia.com/\
+                 camellia_panel#meta/camellia_panel.cm\", anchor: \"{anchor}\", size: 36)])"
+            )
+        };
+        let at = |opacity: &str| parse_panel_shade(&doc(opacity, "top")).unwrap();
+        assert_eq!(at("opacity: 0.25"), PanelShade { bar: 36.0, strength: 0.25 });
+        assert_eq!(at("opacity: 1").strength, 1.0);
+        assert_eq!(at("opacity: \"auto\"").strength, PANEL_SHADE);
+        assert_eq!(at("").strength, PANEL_SHADE);
+        assert_eq!(at("opacity: NaN").strength, PANEL_SHADE);
+        assert_eq!(at("opacity: inf").strength, PANEL_SHADE);
+        assert_eq!(parse_panel_shade(&doc("", "bottom")), None);
+        assert_eq!(parse_panel_shade("()"), None, "no panel, no shade");
+    }
 
     #[test]
     fn the_shipped_index_parses_and_names_are_unique() {
@@ -496,7 +543,6 @@ mod tests {
             credit: String::new(),
             variant: variant.into(),
             pair: pair.into(),
-            panel_strip: None,
             hint: String::new(),
         };
         let index = vec![
@@ -524,7 +570,6 @@ mod tests {
             credit: String::new(),
             variant: String::new(),
             pair: String::new(),
-            panel_strip: None,
             hint: String::new(),
         };
         assert_eq!(e.path("/wallpapers"), "/wallpapers/COSMIC-Pattern-Dark.png");

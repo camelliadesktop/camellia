@@ -106,7 +106,7 @@
     keywords: ["video", "media"],
     license: "BSD-3-Clause",
     content_rating: (oars: "1.1", ratings: {}),
-    languages: ["en"],
+    languages: ["en", "de", "el", "es", "fr", "it", "nl", "pl", "pt", "ro", "sv"],
     mime_types: ["video/mp4", "video/*", "audio/*"],
     privacy: (collects: [], network: true),
     requires: (system: "0.1.0"),

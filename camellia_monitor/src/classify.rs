@@ -37,7 +37,8 @@ impl Class {
 /// The class of `moniker` (`a/b:c/...`, with or without a leading `/`).
 ///
 /// A child of an app's component (the browser's web engine) is that app's.
-/// The id is the child's name as the app host gave it; the app host's
+/// The id is the child's name as the app host gave it, every instance of an
+/// app under the app's own (New Window); the app host's
 /// `camellia.apps.AppControl` validates it again before acting on it.
 pub fn classify(moniker: &str) -> Class {
     let moniker = moniker.strip_prefix('/').unwrap_or(moniker);
@@ -47,7 +48,7 @@ pub fn classify(moniker: &str) -> Class {
             && APP_COLLECTIONS.contains(&collection)
             && !name.is_empty()
         {
-            return Class::App(name.to_string());
+            return Class::App(camellia_apps::app_of(name).to_string());
         }
         return Class::Session;
     }
@@ -76,6 +77,13 @@ mod tests {
             classify(
                 "/core/session-manager/session:session/user:session/\
                  files_app:org.camelliadesktop.Files"
+            ),
+            Class::App("org.camelliadesktop.Files".into())
+        );
+        assert_eq!(
+            classify(
+                "core/session-manager/session:session/user:session/\
+                 files_app:org.camelliadesktop.Files.2"
             ),
             Class::App("org.camelliadesktop.Files".into())
         );

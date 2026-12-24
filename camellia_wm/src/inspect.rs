@@ -48,6 +48,7 @@ pub struct WmInspect {
     /// counted after the handler returns.
     keys_processed_total: fuchsia_inspect::UintProperty,
     modal_presses_total: fuchsia_inspect::UintProperty,
+    pings_total: fuchsia_inspect::UintProperty,
     /// S6d: drags dropped and cancelled.
     drags_dropped_total: fuchsia_inspect::UintProperty,
     drags_cancelled_total: fuchsia_inspect::UintProperty,
@@ -121,8 +122,6 @@ pub struct WmInspect {
     theme_shadow_opacity_focused: fuchsia_inspect::DoubleProperty,
     // C14: the panel backdrop's applied alpha, and 1 when the readability
     // floor raised it (C20: `panel.opacity` is Auto and the floor is above 0).
-    theme_panel_backdrop_alpha: fuchsia_inspect::DoubleProperty,
-    theme_panel_backdrop_raised: fuchsia_inspect::UintProperty,
     // C17: popup.opacity as applied, in whole percent (a test compares it).
     theme_popup_opacity_percent: fuchsia_inspect::UintProperty,
     _theme_node: fuchsia_inspect::Node,
@@ -144,6 +143,7 @@ pub struct WmInspect {
     screen_off: fuchsia_inspect::UintProperty,
     screen_offs_total: fuchsia_inspect::UintProperty,
     screen_display: fuchsia_inspect::StringProperty,
+    last_closed: fuchsia_inspect::StringProperty,
     _screen_node: fuchsia_inspect::Node,
 }
 
@@ -177,8 +177,6 @@ impl WmInspect {
             theme_header: theme.create_string("header", ""),
             theme_shadow_margin: theme.create_uint("shadow_margin", 0),
             theme_shadow_opacity_focused: theme.create_double("shadow_opacity_focused", 0.0),
-            theme_panel_backdrop_alpha: theme.create_double("panel_backdrop_alpha", 0.0),
-            theme_panel_backdrop_raised: theme.create_uint("panel_backdrop_raised", 0),
             theme_popup_opacity_percent: theme.create_uint("popup_opacity_percent", 0),
             _theme_node: theme,
             keyboard_layout: input.create_string("keyboard_layout", ""),
@@ -200,6 +198,7 @@ impl WmInspect {
             _cursor_node: cursor,
             keys_processed_total: input.create_uint("keys_processed_total", 0),
             modal_presses_total: input.create_uint("modal_presses_total", 0),
+            pings_total: input.create_uint("pings_total", 0),
             drags_dropped_total: input.create_uint("drags_dropped_total", 0),
             drags_cancelled_total: input.create_uint("drags_cancelled_total", 0),
             transitions_active: render.create_uint("transitions_active", 0),
@@ -245,6 +244,7 @@ impl WmInspect {
             minimized: windows.create_uint("minimized", 0),
             workspaces: windows.create_uint("workspaces", 0),
             active_workspace: windows.create_uint("active_workspace", 0),
+            last_closed: windows.create_string("last_closed", ""),
             input_to_present_ns: frame.create_uint_array("input_to_present_ns", HISTOGRAM_BUCKETS),
             layout_ns: frame.create_uint_array("layout_ns", HISTOGRAM_BUCKETS),
             _present_node: present,
@@ -270,13 +270,6 @@ impl WmInspect {
         self.theme_header.set(header);
         self.theme_shadow_margin.set(shadow_margin as u64);
         self.theme_shadow_opacity_focused.set(opacity as f64);
-    }
-
-    /// C14: the panel backdrop's alpha and whether the floor raised it.
-    pub(crate) fn record_panel_backdrop(&self, alpha: f32, raised: bool) {
-        use fuchsia_inspect::Property;
-        self.theme_panel_backdrop_alpha.set(alpha as f64);
-        self.theme_panel_backdrop_raised.set(raised as u64);
     }
 
     /// U5: the curtain as the last layout left it; `on_top` when the fill
@@ -321,6 +314,13 @@ impl WmInspect {
     pub(crate) fn record_display_power(&self, outcome: &str) {
         use fuchsia_inspect::Property;
         self.screen_display.set(outcome);
+    }
+
+    /// How the last window went: `faded`, or `vanished` when its client went
+    /// away first and left nothing to fade.
+    pub(crate) fn record_closed(&self, how: &str) {
+        use fuchsia_inspect::Property;
+        self.last_closed.set(how);
     }
 
     pub(crate) fn record_curtain(&self, up: bool, fill_attached: bool, on_top: bool) {
@@ -417,6 +417,7 @@ impl WmInspect {
         self.chips_lit.set(m.chips_lit);
         self.control_highlights_total.set(m.control_highlights_total);
         self.modal_presses_total.set(m.modal_presses_total);
+        self.pings_total.set(m.pings_total);
         self.drags_dropped_total.set(m.drags_dropped_total);
         self.drags_cancelled_total.set(m.drags_cancelled_total);
         self.windows_detached.set(m.windows_detached);

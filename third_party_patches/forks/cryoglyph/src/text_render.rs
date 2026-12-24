@@ -254,13 +254,25 @@ impl TextRenderer {
 
                     let depth = metadata_to_depth(glyph.metadata);
 
+                    // Camellia (K11): cosmic-text's `light_text_coverage`, in
+                    // the shader. A linear target needs no correction.
+                    let correct_light_text = content_type == ContentType::Mask
+                        && atlas.color_mode == ColorMode::Web
+                        && cache_key
+                            .flags
+                            .contains(cosmic_text::CacheKeyFlags::STEM_DARKENING);
+
                     self.glyph_vertices.push(GlyphToRender {
                         pos: [x, y],
                         dim: [width as u16, height as u16],
                         uv: [atlas_x, atlas_y],
                         color: color.0,
                         content_type_with_srgb: [
-                            content_type as u16,
+                            if correct_light_text {
+                                CORRECTED_MASK
+                            } else {
+                                content_type as u16
+                            },
                             match atlas.color_mode {
                                 ColorMode::Accurate => TextColorConversion::ConvertToLinear,
                                 ColorMode::Web => TextColorConversion::None,
@@ -369,6 +381,10 @@ pub enum ContentType {
     Color = 0,
     Mask = 1,
 }
+
+/// Camellia (K11): the shader's content type for a [`ContentType::Mask`] whose
+/// coverage is corrected for light text.
+const CORRECTED_MASK: u16 = 2;
 
 #[repr(u16)]
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]

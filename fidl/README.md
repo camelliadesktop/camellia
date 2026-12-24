@@ -14,19 +14,24 @@ New shell-to-compositor capabilities ride these four; do not add a fifth.
 | | `Popup`, `WindowGeometryRegistry`, `DragTarget` | apps, for popups, preferred sizes, drops |
 | | `FocusObserver` | the clipboard alone |
 | | `AppActivator` | the app host alone |
+| | `DesktopControl` | the display applet alone |
 | `camellia.notifications` | `Notifier` / `Notifications` | apps send / the shell shows |
 | `camellia.clipboard` | `Clipboard` | apps, Files, the file chooser, the shell, Settings |
 | `camellia.settings` | `Config`, `Theme`, `Library` | everyone who reads settings |
-| | `ConfigManager`, `ThemeManager`, `LibraryManager`, `AssociationsManager` | Settings and the operator's `settings-ctl` |
+| | `ConfigManager`, `ThemeManager`, `LibraryManager` | Settings and the operator's `settings-ctl` |
+| | `AssociationsManager` | the default app per file type: the same two, and Files |
+| | `ModeManager` | light, dark or automatic: the same two, and the display applet |
 
 ## System services
 
 | Library | Protocols | Who gets them |
 |---|---|---|
 | `camellia.accounts` | `Greeter`, `Session`, `SessionObserver`, `AccountManager`, `UserState` | the greeter, the shell, Settings, system components; apps get none |
+| | `PowerKey` | the window manager alone: a keyboard's power key |
 | `camellia.apps` | `Launcher` | the window manager, the shell, the files service |
 | | `AppletHost`, `AppletController` | the panel |
 | | `Installer` / `StoreInstaller`, `Catalog`, `Apps`, `AppRestarter` | the store's tools and apps (`store-ctl`, the Store, Settings) |
+| | `AppControl` | the System Monitor alone: Quit and Force Quit |
 | | `Grants`, `AppRemover`, `PackagedApps` | between the app host and the store |
 | `camellia.files` | `OpenWith`, `Trash`, `AppStorage` | Files, `files-ctl`, the store |
 | | `FileChooser`, `DocumentHandler` | every app |

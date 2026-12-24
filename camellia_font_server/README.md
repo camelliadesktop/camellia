@@ -13,7 +13,7 @@ so a client needs nothing Camellia-specific:
 
 It is a static, eager child of `camellia_session`. The session routes both
 protocols from it to `#camellia_wm` and `#elements`, and the window manager
-offers `fuchsia.fonts.Provider` on to its shell, privileged and applet
+offers `fuchsia.fonts.Provider` on to its shell, privileged-application and applet
 collections. The platform's `core/font_provider` is untouched and still
 serves non-Camellia clients.
 

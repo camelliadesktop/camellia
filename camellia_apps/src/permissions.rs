@@ -257,6 +257,10 @@ mod tests {
                 include_str!("../../camellia_browser/meta/camellia_browser_gpu.cml"),
             ),
             (
+                include_str!("../../camellia_calculator/app.ron"),
+                include_str!("../../camellia_calculator/meta/camellia_calculator.cml"),
+            ),
+            (
                 include_str!("../../camellia_edit/app.ron"),
                 include_str!("../../camellia_edit/meta/camellia_edit.cml"),
             ),

@@ -401,7 +401,9 @@ async fn main() -> Result<(), anyhow::Error> {
     log::info!("camellia_audio_applet starting");
     winit_fuchsia_runtime::bootstrap_as(winit_fuchsia_runtime::shell::SurfaceRole::ShellSurface)
         .await?;
-    let settings = Settings::default().size(cosmic::iced::Size::new(APPLET_WIDTH, APPLET_HEIGHT));
+    let settings = Settings::default()
+        .resizable(Some(0.0))
+        .size(cosmic::iced::Size::new(APPLET_WIDTH, APPLET_HEIGHT));
     cosmic::app::run::<AudioApplet>(settings, ())?;
     Ok(())
 }

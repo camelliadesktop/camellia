@@ -87,6 +87,7 @@ it the way a real application would.
 | `close_popup` | `destroy_popup` |
 | `open_transient {width, height}` | `winit_fuchsia_runtime::set_next_transient_parent(Main)`, then `window::open` (S3.3) |
 | `close_transient` | `window::close` |
+| `hang(ms)` | blocks the interface's thread for that long: an app that has stopped responding (G4c) |
 | `exit` | `std::process::exit(0)` with the window open: an app that quits on its own or crashes |
 | `open_chooser {save, name}` | libcosmic's `cosmic::dialog::file_chooser` open (or save with `name` suggested), as an app asks (S3.5; S3.4 called `FileChooser` itself); its `/documents` (`tmp` storage) holds `hello.txt`. `root/chooser/answer`: the URL or the error; `root/chooser/contents`: what it read from the URL, after writing it for a save |
 

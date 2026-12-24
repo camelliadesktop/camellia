@@ -30,7 +30,6 @@ pub fn key_binds() -> HashMap<KeyBind, Action> {
     bind!([Ctrl], Key::Named(Named::Insert), Copy);
     bind!([Shift], Key::Named(Named::Delete), Cut);
     bind!([Ctrl], Key::Character("t".into()), NewFile);
-    #[cfg(not(target_os = "fuchsia"))] // Camellia: no New window (menu.rs)
     bind!([Ctrl], Key::Character("n".into()), NewWindow);
     bind!([Ctrl], Key::Character("o".into()), OpenFileDialog);
     bind!([Ctrl, Shift], Key::Character("O".into()), OpenProjectDialog);

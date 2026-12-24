@@ -514,6 +514,19 @@ closed protocol WindowSelf {
         view_ref fuchsia.ui.views.ViewRef;
     }) -> ();
 
+    /// G4c: "are you there?" Hanging get: the window manager answers it to
+    /// ask, after a press or a key it sent to the window, and **the next call
+    /// is the "yes"**. A client makes that call from, or after a turn of, the
+    /// loop that handles its input. A window that does not answer in time
+    /// shows the `wait` cursor over its content until it does.
+    ///
+    /// As with `WatchCloseRequested`, asking is the opt-in: a window whose
+    /// client has never called this is never judged. A connection is one
+    /// window's: a call for another window replaces the last.
+    strict WatchPing(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+    }) -> ();
+
     /// The client is finished with this window: it closed it of its own
     /// accord, or it is accepting a close the window manager asked for with
     /// `WatchCloseRequested`.
@@ -743,6 +756,16 @@ closed protocol WindowSelf {
         target client_end:DragTarget;
     });
 
+    /// New Window: starts another instance of the app this window belongs to,
+    /// a process of its own (`CreateToplevel` is a window of this one).
+    /// `place` is where the new one opens, as a URL that only the app itself
+    /// reads (`camellia.files.DocumentHandler.OpenPlace`); empty for none.
+    /// One-way: a refusal, such as at nine instances, is logged.
+    strict NewWindow(resource struct {
+        view_ref fuchsia.ui.views.ViewRef;
+        place string:4096;
+    });
+
     /// Requests an additional toplevel window for the calling application.
     ///
     /// The window manager allocates the window and returns the view creation
@@ -919,8 +942,12 @@ closed protocol AppActivator {
     /// `WindowManager.Activate` does: switches to its workspace,
     /// un-minimizes, focuses and raises it. An app with no window yet is
     /// ignored: its first window opens on the active workspace, focused.
+    ///
+    /// `instance`, if not empty, is the element name of one instance of the
+    /// app: only that one's windows count.
     strict ActivateApp(struct {
         app_id string:255;
+        instance string:255;
     }) -> ();
 
     /// P3b: asks every window of the app to close, as `WindowManager.Close`
@@ -933,6 +960,27 @@ closed protocol AppActivator {
     }) -> (struct {
         declined bool;
     });
+};
+
+/// F10: what the panel's display applet switches. Its own protocol so that the
+/// applet cannot also close and move windows (`WindowManager`).
+@discoverable
+closed protocol DesktopControl {
+    /// Hanging get, with the same semantics as `WindowManager.WatchWindows`.
+    strict Watch() -> (struct {
+        tiling bool;
+        keep_screen_on bool;
+    });
+    /// What `Mod+Space` does, to the given state.
+    strict SetTiling(struct {
+        on bool;
+    }) -> ();
+    /// While on, an active session neither locks nor turns the screen off for
+    /// want of input. Off again when the account changes, or when the
+    /// connection that turned it on closes: nobody is left to turn it off.
+    strict SetKeepScreenOn(struct {
+        on bool;
+    }) -> ();
 };
 
 // G4b: cursor shapes (documentation/g4b_app_cursor_shapes.md).

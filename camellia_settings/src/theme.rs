@@ -331,20 +331,33 @@ pub struct Fonts {
     /// unhinted (macOS-like).
     #[serde(default = "default_hinting")]
     pub hinting: bool,
+    /// K11: stem darkening, with the light text correction (macOS-like).
+    /// Nothing for hinted text.
+    #[serde(default = "default_stem_darkening")]
+    pub stem_darkening: bool,
 }
 
 impl Default for Fonts {
     fn default() -> Self {
-        Self { interface: None, monospace: None, starred: Vec::new(), hinting: DEFAULT_HINTING }
+        Self {
+            interface: None,
+            monospace: None,
+            starred: Vec::new(),
+            hinting: DEFAULT_HINTING,
+            stem_darkening: DEFAULT_STEM_DARKENING,
+        }
     }
 }
 
-/// K5: what a state without the field gets: smooth, unhinted text, the
-/// macOS look (the operator's choice of default, 2026-10-24).
-pub const DEFAULT_HINTING: bool = false;
+// K5, K11: what a state without the fields gets.
+pub use camellia_fonts::{DEFAULT_HINTING, DEFAULT_STEM_DARKENING};
 
 fn default_hinting() -> bool {
     DEFAULT_HINTING
+}
+
+fn default_stem_darkening() -> bool {
+    DEFAULT_STEM_DARKENING
 }
 
 /// C13: the half of the extension that differs by mode.
@@ -470,13 +483,6 @@ pub fn wallpaper_hints(config: &str) -> (Option<Color>, Option<Color>) {
         })
     };
     (hint(dark), hint(light))
-}
-
-/// C20: each mode's measured panel strip (WCAG luminance, darkest to
-/// brightest), under the same rule as the hints: only with a wallpaper layer.
-pub fn wallpaper_strips(config: &str) -> (Option<(f32, f32)>, Option<(f32, f32)>) {
-    let Some((dark, light)) = shown_wallpapers(config) else { return (None, None) };
-    (dark.and_then(|e| e.panel_strip), light.and_then(|e| e.panel_strip))
 }
 
 /// The bundled index entries of each mode's wallpaper (dark, light), or
@@ -636,13 +642,36 @@ impl From<ExtensionWire> for Extension {
     }
 }
 
+/// G9: when the automatic mode is light: while the sun is up, or between the
+/// user's own two times (local, in minutes after midnight).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Schedule {
+    pub own_times: bool,
+    pub light: u16,
+    pub dark: u16,
+}
+
+impl Default for Schedule {
+    fn default() -> Self {
+        Self { own_times: false, light: 7 * 60, dark: 19 * 60 }
+    }
+}
+
 /// What is persisted: the two choices, the mode, the extension, and any
 /// imported builders by name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct State {
     pub dark: String,
     pub light: String,
+    /// The mode shown now, chosen or automatic.
     pub prefer_dark: bool,
+    /// G9: the mode follows `schedule`.
+    #[serde(default)]
+    pub auto: bool,
+    /// G9: kept while `auto` is off, for the next time it is on.
+    #[serde(default)]
+    pub schedule: Schedule,
     #[serde(default)]
     pub ext: Extension,
     /// Imported `ThemeBuilder` documents, verbatim.
@@ -661,6 +690,8 @@ impl Default for State {
             dark: CAMELLIA_DARK.into(),
             light: CAMELLIA_LIGHT.into(),
             prefer_dark: true,
+            auto: false,
+            schedule: Schedule::default(),
             ext: Extension::default(),
             imported: BTreeMap::new(),
             custom_dark: BuilderPatch::default(),
@@ -698,11 +729,6 @@ pub struct Chrome {
     pub control_hover: Color,
     /// C8: `radius_xl[0]`.
     pub control_radius: u32,
-    /// C20: the panel backdrop's calculated opacity -- the header colour's
-    /// alpha behind the transparent panel at which its text reads at 4.5:1
-    /// over the active mode's wallpaper strip (C14), or over the desktop
-    /// colour with no wallpaper layer. What `panel.opacity: "auto"` means.
-    pub panel_auto_opacity: f32,
 }
 
 /// libcosmic's own rule for a window's corner (`app/cosmic.rs:1821`):
@@ -764,26 +790,7 @@ pub fn chrome_from(theme: &Theme, ext: &Extension) -> Chrome {
         // 20% alpha, so the colour carries its own opacity.
         control_hover: Color::from_srgba(theme.icon_button.hover),
         control_radius: theme.radius_xl()[0].round().max(0.0) as u32,
-        // `Themes::chrome` fills it from the wallpaper strip.
-        panel_auto_opacity: 0.0,
     }
-}
-
-/// C20: the panel backdrop alpha `chrome`'s header colour needs behind
-/// `chrome`'s text over `strip` (WCAG luminance, darkest to brightest), or
-/// over the desktop colour when there is no wallpaper strip.
-pub fn panel_auto_opacity(chrome: &Chrome, strip: Option<(f32, f32)>) -> f32 {
-    let lum = |c: &Color| camellia_wallpapers::luminance(c.r, c.g, c.b);
-    let strip = strip.unwrap_or_else(|| {
-        let d = lum(&chrome.desktop_bg);
-        (d, d)
-    });
-    camellia_wallpapers::needed_alpha(
-        lum(&chrome.header_on),
-        lum(&chrome.header_bg),
-        strip,
-        camellia_wallpapers::PANEL_MIN_CONTRAST,
-    )
 }
 
 /// Why a builder could not be found or used.
@@ -803,14 +810,11 @@ pub struct Themes {
     /// C16: each mode's calculated wallpaper hint (dark, light), set from
     /// the configuration by the provider; derived, so never persisted.
     wallpaper_hints: (Option<Color>, Option<Color>),
-    /// C20: each mode's wallpaper strip under the panel (dark, light), the
-    /// luminance range C14 measured; derived, never persisted.
-    panel_strips: (Option<(f32, f32)>, Option<(f32, f32)>),
 }
 
 impl Themes {
     pub fn new(state: State) -> Self {
-        Self { state, generation: 1, wallpaper_hints: (None, None), panel_strips: (None, None) }
+        Self { state, generation: 1, wallpaper_hints: (None, None) }
     }
 
     pub fn state(&self) -> &State {
@@ -981,21 +985,6 @@ impl Themes {
         true
     }
 
-    /// C20: the wallpapers' panel strips changed; `true`, and a new
-    /// generation, if they did.
-    pub fn set_panel_strips(
-        &mut self,
-        dark: Option<(f32, f32)>,
-        light: Option<(f32, f32)>,
-    ) -> bool {
-        if self.panel_strips == (dark, light) {
-            return false;
-        }
-        self.panel_strips = (dark, light);
-        self.bump();
-        true
-    }
-
     /// C16: one mode's hint settings.
     pub fn set_hint(&mut self, prefer_dark: bool, hint: Hint) {
         self.state.ext.mode_mut(prefer_dark).hint = hint;
@@ -1026,10 +1015,7 @@ impl Themes {
 
     pub fn chrome(&self) -> Chrome {
         let (_, theme) = self.active();
-        let mut chrome = chrome_from(&theme, &self.state.ext);
-        let strip = if chrome.is_dark { self.panel_strips.0 } else { self.panel_strips.1 };
-        chrome.panel_auto_opacity = panel_auto_opacity(&chrome, strip);
-        chrome
+        chrome_from(&theme, &self.state.ext)
     }
 
     fn bump(&mut self) {
@@ -1064,9 +1050,30 @@ impl Themes {
         Ok(())
     }
 
+    /// A mode the user chose, which stays.
     pub fn set_mode(&mut self, prefer_dark: bool) {
+        self.state.auto = false;
         self.state.prefer_dark = prefer_dark;
         self.bump();
+    }
+
+    /// G9: the mode follows `schedule`, or the last one; `auto_mode` keeps it.
+    pub fn set_auto(&mut self, schedule: Option<Schedule>) {
+        self.state.auto = true;
+        if let Some(schedule) = schedule {
+            self.state.schedule = schedule;
+        }
+        self.bump();
+    }
+
+    /// G9: the automatic mode's answer now. Whether it changed.
+    pub fn set_auto_dark(&mut self, dark: bool) -> bool {
+        let changed = self.state.prefer_dark != dark;
+        if changed {
+            self.state.prefer_dark = dark;
+            self.bump();
+        }
+        changed
     }
 
     /// C13: one mode's shadow.
@@ -1446,6 +1453,7 @@ mod tests {
             monospace: None,
             starred: vec!["Noto Sans".into(), "Roboto".into()],
             hinting: !DEFAULT_HINTING,
+            stem_darkening: !DEFAULT_STEM_DARKENING,
         };
         t.set_fonts(fonts.clone());
         assert!(t.generation() > before);
@@ -1456,8 +1464,10 @@ mod tests {
     #[test]
     fn an_extension_from_before_k4c_loads_with_no_fonts() {
         let text = ron::to_string(&Extension::default()).unwrap();
-        let field =
-            format!(",fonts:(interface:None,monospace:None,starred:[],hinting:{DEFAULT_HINTING})");
+        let field = format!(
+            ",fonts:(interface:None,monospace:None,starred:[],hinting:{DEFAULT_HINTING},\
+             stem_darkening:{DEFAULT_STEM_DARKENING})"
+        );
         let field = field.as_str();
         assert!(text.contains(field), "{text}");
         let old = text.replace(field, "");

@@ -29,7 +29,7 @@ From left to right:
   it opens the applet's calendar popup and right-clicking cycles its formats.
   While the applet is starting, or if it is not running, the slot is empty.
 Right to left the bar ends with the bell, then the battery, network,
-volume and keyboard layout; an installed app's applet that no setting
+volume, display and keyboard layout; an installed app's applet that no setting
 places comes before the keyboard layout (F8). Slots are sized to their
 icons with 4 px between them, about 16 px between icons, macOS-style.
 
@@ -46,12 +46,15 @@ icons with 4 px between them, about 16 px between icons, macOS-style.
   level and time left. The power button, while the session is active,
   opens this menu's Shut Down confirmation (`src/power_button.rs`).
 - **Notifications** -- `camellia_notifications_applet`, the bell.
+- **Display** -- `camellia_display_applet` (F10): light, dark or
+  auto; tile windows; keep the screen on until logout.
 - **System Monitor** -- `camellia_monitor_applet` (M1), off until turned on
   in Settings > Dock & Panel: CPU and memory sparklines; a click opens the
   last minute's graphs, the figures and the memory pressure level.
 
-The bar's background is painted by the window manager from the theme; the
-panel draws only its contents, and restyles live when the theme changes.
+The bar has no background of its own: the wallpaper layer (`camellia_bg`)
+shades the wallpaper under it (C25). The panel draws only its contents, and
+restyles live when the theme changes.
 
 ## How it is launched
 
@@ -71,12 +74,12 @@ its local time and preferences, the volume applet setui's Audio and the
 device enumerator, the network applet the interfaces, reachability and
 wlancfg's client provider, the power applet battery_manager, the bell the
 notification store, the monitor applet the kernel's statistics and the
-memory pressure level, each the drawing set.
+memory pressure level, the display applet `DesktopControl` and `ModeManager`, each the drawing set.
 Pointer samples forwarded to an applet carry the wheel (F5). Which applets show, in which zone (start, center, end) and
 order, is the logged-in account's `panel.applets`:
 
 ```sh
-settings-ctl config set '(panel: (applets: (start: [], center: ["clock"], end: ["audio", "network", "power", "notifications"])))'
+settings-ctl config set '(panel: (applets: (start: [], center: ["clock"], end: ["display", "audio", "network", "power", "notifications"])))'
 ```
 
 A name the panel does not declare is ignored and logged; a setting cannot

@@ -1,0 +1,25 @@
+// Copyright 2026 The Camellia Contributors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+//
+// What the Store and the launcher show (documentation/p1_app_metadata.md;
+// schema: camellia_apps::metadata::AppMetadata).
+(
+    id: "{{id}}",
+    name: "{{name}}",
+    summary: "{{summary}}",
+    version: "{{version}}",
+    component: "meta/{{crate}}.cm",
+    icon: (file: "data/icon.svg", fallback: "applications-other"),
+    description: "{{summary}}.",
+    release_notes: "First release.",
+    developer: (name: "Camellia Desktop contributors", website: "https://camelliadesktop.org"),
+    links: (homepage: "{{repository}}", source: "{{repository}}"),
+    categories: ["Utility"],
+    keywords: [],
+    license: "{{license}}",
+    content_rating: (oars: "1.1", ratings: {}),
+    languages: [{{languages}}],
+{{permissions}}    privacy: (collects: [], network: false),
+    requires: (system: "0.1.0"),
+{{applet}})

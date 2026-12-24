@@ -8,6 +8,7 @@ use crate::Element;
 use crate::prelude::*;
 use crate::widget::icon::{self, Handle};
 use crate::widget::{button, row, tooltip};
+use iced_core::font::Weight;
 use iced_core::text::LineHeight;
 use iced_core::widget::Id;
 use iced_core::{Alignment, Length, Padding};
@@ -47,7 +48,7 @@ impl<'a, Message> Button<'a, Message> {
             icon_size: 16,
             line_height: 20,
             font_size: 14,
-            font_weight: crate::font::regular_weight(),
+            font_weight: Weight::Normal,
             class: ButtonClass::Link,
             variant: link,
         }

@@ -1,0 +1,37 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//src/camellia/templates/cosmic_app.gni")
+
+cosmic_app("camellia_calculator") {
+  version = "0.1.0"
+  license = "BSD-3-Clause"
+  repository_url = "https://camelliadesktop.org"
+  sources = [
+    "src/app.rs",
+    "src/config.rs",
+    "src/entry.rs",
+    "src/i18n.rs",
+    "src/main.rs",
+    "src/sums.rs",
+  ]
+  catalogue = [
+    "i18n/de/camellia_calculator.ftl",
+    "i18n/el/camellia_calculator.ftl",
+    "i18n/en/camellia_calculator.ftl",
+    "i18n/es/camellia_calculator.ftl",
+    "i18n/fr/camellia_calculator.ftl",
+    "i18n/it/camellia_calculator.ftl",
+    "i18n/nl/camellia_calculator.ftl",
+    "i18n/pl/camellia_calculator.ftl",
+    "i18n/pt/camellia_calculator.ftl",
+    "i18n/ro/camellia_calculator.ftl",
+    "i18n/sv/camellia_calculator.ftl",
+  ]
+  deps = [
+    "//src/camellia/camellia_l10n",
+    "//third_party/rust_crates:fend-core",
+  ]
+  has_unit_tests = true
+}

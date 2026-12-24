@@ -25,6 +25,7 @@ mod intl;
 mod machine_keys;
 mod setui;
 mod store;
+mod sun;
 mod theme;
 // C10: the theme spec sheet and lint.
 #[cfg(test)]
@@ -38,6 +39,7 @@ use futures::{StreamExt, TryStreamExt};
 
 mod account;
 mod associations;
+mod auto_mode;
 mod convert;
 mod files;
 mod packaged;
@@ -83,6 +85,9 @@ struct State {
     /// G8a: wakes the setui reconciler (`setui.rs`) after anything that can
     /// change the `intl` section in force.
     intl_wake: setui::Wake,
+    /// G9: wakes [`auto_mode::follow`] after anything that can change what
+    /// the automatic mode is, or whether it is on.
+    mode_wake: setui::Wake,
 }
 
 impl State {
@@ -194,6 +199,26 @@ impl State {
         }
     }
 
+    /// The theme in force was edited: save it and tell every watcher.
+    fn theme_edited(&mut self) {
+        self.theme_generation += 1;
+        let scope = match self.account {
+            Some(_) => self.user_scope(),
+            None => {
+                self.machine_theme_generation += 1;
+                self.publish_machine_theme();
+                persist::Scope::Machine
+            }
+        };
+        log::info!(
+            "G3: theme is now {} (generation {}, {scope:?})",
+            self.themes().active().0,
+            self.theme_generation
+        );
+        let _ = self.persist_tx.unbounded_send(persist::Doc::new(persist::Kind::Theme, scope));
+        self.publish_theme();
+    }
+
     fn publish_theme(&mut self) {
         for responder in self.theme_watchers.changed(self.theme_generation) {
             match self.theme_snapshot() {
@@ -217,7 +242,7 @@ impl State {
     }
 }
 
-/// C16/C20: set a theme state's wallpaper hints and panel strips from a
+/// C16: set a theme state's wallpaper hints from a
 /// configuration document. Whether anything moved.
 fn apply_hints(themes: &mut theme::Themes, config: &str) -> bool {
     let (dark, light) = theme::wallpaper_hints(config);
@@ -225,12 +250,7 @@ fn apply_hints(themes: &mut theme::Themes, config: &str) -> bool {
     if hints {
         log::info!("C16: wallpaper hints are now {dark:?} / {light:?}");
     }
-    let (dark, light) = theme::wallpaper_strips(config);
-    let strips = themes.set_panel_strips(dark, light);
-    if strips {
-        log::info!("C20: panel strips are now {dark:?} / {light:?}");
-    }
-    hints || strips
+    hints
 }
 
 fn theme_snapshot_of(
@@ -259,6 +279,8 @@ fn theme_snapshot_of(
         customized: Some(themes.customized()),
         dark_name: Some(themes.state().dark.clone()),
         light_name: Some(themes.state().light.clone()),
+        auto_mode: Some(themes.state().auto),
+        schedule: Some(to_fidl_schedule(&themes.state().schedule)),
         fonts: Some(to_fidl_fonts(themes.fonts())),
         hint: Some({
             let (h, calculated) = themes.hint(prefer_dark);
@@ -281,6 +303,7 @@ enum Incoming {
     /// U6: `Theme` from the machine's layer only, for the greeter.
     MachineTheme(fsettings::ThemeRequestStream),
     ThemeManager(fsettings::ThemeManagerRequestStream),
+    ModeManager(fsettings::ModeManagerRequestStream),
     Library(fsettings::LibraryRequestStream),
     LibraryManager(fsettings::LibraryManagerRequestStream),
     /// S4: the user's default app per file type.
@@ -431,6 +454,37 @@ async fn serve_theme(
     }
 }
 
+/// F10: `ModeManager`, the mode alone.
+async fn serve_mode_manager(
+    state: Rc<RefCell<State>>,
+    mut stream: fsettings::ModeManagerRequestStream,
+) {
+    while let Ok(Some(request)) = stream.try_next().await {
+        let mut s = state.borrow_mut();
+        match request {
+            fsettings::ModeManagerRequest::SetMode { prefer_dark, responder } => {
+                s.edit_themes().set_mode(prefer_dark);
+                let _ = responder.send();
+                s.theme_edited();
+                setui::wake(&s.mode_wake);
+            }
+            fsettings::ModeManagerRequest::SetAutoMode { schedule, responder } => {
+                let schedule = schedule.map(|s| from_fidl_schedule(&s));
+                let valid = schedule.is_none_or(|s| s.light < 24 * 60 && s.dark < 24 * 60);
+                if valid {
+                    s.edit_themes().set_auto(schedule);
+                    s.settle_auto();
+                }
+                let _ = responder.send(valid.then_some(()).ok_or(fsettings::SetError::Invalid));
+                if valid {
+                    s.theme_edited();
+                    setui::wake(&s.mode_wake);
+                }
+            }
+        }
+    }
+}
+
 async fn serve_theme_manager(
     state: Rc<RefCell<State>>,
     mut stream: fsettings::ThemeManagerRequestStream,
@@ -466,11 +520,6 @@ async fn serve_theme_manager(
                 let ok = r.is_ok();
                 let _ = responder.send(r);
                 ok
-            }
-            R::SetMode { prefer_dark, responder } => {
-                s.edit_themes().set_mode(prefer_dark);
-                let _ = responder.send();
-                true
             }
             R::Import { name, ron, responder } => {
                 let r = read_buffer(&ron).map_err(|_| fsettings::ImportError::Invalid).and_then(
@@ -540,22 +589,7 @@ async fn serve_theme_manager(
             }
         };
         if changed {
-            s.theme_generation += 1;
-            let scope = match s.account {
-                Some(_) => s.user_scope(),
-                None => {
-                    s.machine_theme_generation += 1;
-                    s.publish_machine_theme();
-                    persist::Scope::Machine
-                }
-            };
-            log::info!(
-                "G3: theme is now {} (generation {}, {scope:?})",
-                s.themes().active().0,
-                s.theme_generation
-            );
-            let _ = s.persist_tx.unbounded_send(persist::Doc::new(persist::Kind::Theme, scope));
-            s.publish_theme();
+            s.theme_edited();
         }
     }
 }
@@ -607,7 +641,11 @@ async fn serve_manager(
                             fsettings::SetError::Invalid
                         }
                     })?;
-                    check_intl(&s.store.effective(), &candidate.effective())?;
+                    let before = s.store.effective();
+                    check_intl(&before, &candidate.effective())?;
+                    // G9: the automatic mode reads nothing here but the zone.
+                    let moved =
+                        intl::section(&before).ok() != intl::section(&candidate.effective()).ok();
                     s.store = candidate;
                     log::info!(
                         "G3: overrides updated ({wrote:?}, generation {})",
@@ -617,6 +655,9 @@ async fn serve_manager(
                     s.publish();
                     s.refresh_hints();
                     setui::wake(&s.intl_wake);
+                    if moved {
+                        setui::wake(&s.mode_wake);
+                    }
                     Ok(())
                 });
                 let _ = responder.send(result);
@@ -633,6 +674,7 @@ async fn serve_manager(
                     s.publish();
                     s.refresh_hints();
                     setui::wake(&s.intl_wake);
+                    setui::wake(&s.mode_wake);
                 }
                 let _ = responder.send();
             }
@@ -709,12 +751,11 @@ async fn main() -> Result<(), Error> {
     }
     let (persist_tx, persist_rx) = futures::channel::mpsc::unbounded();
     let (intl_wake, intl_wakes) = setui::wake_channel();
+    let (mode_wake, mode_wakes) = setui::wake_channel();
     // C16: each mode's wallpaper hint, from the configuration just loaded.
     let mut themes = themes;
     let (dark_hint, light_hint) = theme::wallpaper_hints(&store.effective());
     themes.set_wallpaper_hints(dark_hint, light_hint);
-    let (dark_strip, light_strip) = theme::wallpaper_strips(&store.effective());
-    themes.set_panel_strips(dark_strip, light_strip);
     let state = Rc::new(RefCell::new(State {
         store,
         config_watchers: Watchers::default(),
@@ -730,7 +771,10 @@ async fn main() -> Result<(), Error> {
         library_watchers: Watchers::default(),
         persist_tx,
         intl_wake,
+        mode_wake,
     }));
+    // G9: before anyone is served the mode of the last shutdown.
+    state.borrow_mut().apply_auto();
     let scope = fuchsia_async::Scope::new_with_name("camellia_settings");
     // G7: the one writer. It borrows the state only when a batch window ends,
     // by which time no request handler holds it (none awaits under a borrow).
@@ -749,6 +793,7 @@ async fn main() -> Result<(), Error> {
         .add_fidl_service(Incoming::Manager)
         .add_fidl_service(Incoming::Theme)
         .add_fidl_service(Incoming::ThemeManager)
+        .add_fidl_service(Incoming::ModeManager)
         .add_fidl_service(Incoming::Library)
         .add_fidl_service(Incoming::LibraryManager)
         .add_fidl_service(Incoming::AssociationsManager)
@@ -756,6 +801,7 @@ async fn main() -> Result<(), Error> {
     scope.spawn_local(account::follow_account(state.clone()));
     // G8a: the one writer of setui's Intl; its first wake is its connection.
     scope.spawn_local(setui::reconcile(state.clone(), intl_wakes));
+    scope.spawn_local(auto_mode::follow(state.clone(), mode_wakes));
     fs.take_and_serve_directory_handle().context("serve directory")?;
     // P1: compose the library from the store's packaged apps, beside the
     // services (joined, not detached).
@@ -769,6 +815,7 @@ async fn main() -> Result<(), Error> {
                 Incoming::Theme(stream) => serve_theme(state, stream, false).await,
                 Incoming::MachineTheme(stream) => serve_theme(state, stream, true).await,
                 Incoming::ThemeManager(stream) => serve_theme_manager(state, stream).await,
+                Incoming::ModeManager(stream) => serve_mode_manager(state, stream).await,
                 Incoming::Library(stream) => serve_library(state, stream).await,
                 Incoming::LibraryManager(stream) => serve_library_manager(state, stream).await,
                 Incoming::AssociationsManager(stream) => {
@@ -786,6 +833,28 @@ async fn main() -> Result<(), Error> {
 #[cfg(test)]
 mod privileged_keys {
     use super::{DEFAULTS, MACHINE_KEYS, store};
+
+    /// C25: a layer saved when `panel.opacity` could be a word loads as the
+    /// default, and one with a number keeps it.
+    #[test]
+    fn a_saved_auto_panel_opacity_is_dropped_as_it_loads() {
+        let new = || store::Store::new(DEFAULTS).with_machine_keys(MACHINE_KEYS);
+        let auto = r#"(panel: (opacity: "auto"), mod_key: "META")"#;
+        let mut s = new();
+        s.load_user(Some(auto)).unwrap();
+        assert!(!s.user_overrides().contains("auto"), "{}", s.user_overrides());
+        assert!(s.user_overrides().contains("META"), "the rest is kept");
+        assert_eq!(s.effective(), {
+            let mut plain = new();
+            plain.load_user(Some(r#"(mod_key: "META")"#)).unwrap();
+            plain.effective()
+        });
+        let s = new().with_overrides(auto).unwrap();
+        assert!(!s.overrides().contains("auto"), "{}", s.overrides());
+        let mut s = new();
+        s.load_user(Some("(panel: (opacity: 0.25))")).unwrap();
+        assert!(s.user_overrides().contains("0.25"));
+    }
 
     #[test]
     fn an_account_cannot_choose_what_the_window_manager_launches() {

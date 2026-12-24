@@ -28,7 +28,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 
 use crate::MessageInternal;
-use crate::snapshot::{LayoutRow, WindowRow, WorkspacesRow};
+use crate::snapshot::{DesktopRow, LayoutRow, WindowRow, WorkspacesRow};
 use camellia_hanging_get::{HangingGet, WatchOutcome};
 
 /// Identifies one client connection, so per-connection hanging-get state can
@@ -62,6 +62,8 @@ pub struct Observers {
     >,
     /// A12: keyboard-layout watchers (the panel's indicator).
     layout: HashMap<ConnectionId, HangingGet<LayoutRow, fwin::WindowManagerWatchLayoutResponder>>,
+    /// F10: tiling and keep-the-screen-on watchers (the display applet).
+    desktop: HashMap<ConnectionId, HangingGet<DesktopRow, fwin::DesktopControlWatchResponder>>,
     /// Focus watchers, keyed by connection; the value carries the koid the
     /// client asked about so a change can be evaluated per window.
     focus: HashMap<ConnectionId, (u64, HangingGet<bool, fwin::WindowSelfWatchFocusedResponder>)>,
@@ -105,6 +107,7 @@ impl Observers {
         self.windows.is_empty()
             && self.workspaces.is_empty()
             && self.layout.is_empty()
+            && self.desktop.is_empty()
             && self.focus.is_empty()
             && self.state.is_empty()
             && self.scale.is_empty()
@@ -160,6 +163,7 @@ impl Observers {
         self.windows.remove(&conn);
         self.workspaces.remove(&conn);
         self.layout.remove(&conn);
+        self.desktop.remove(&conn);
         self.focus.remove(&conn);
         self.state.remove(&conn);
         self.scale.remove(&conn);
@@ -247,6 +251,33 @@ impl Observers {
         for slot in self.workspaces.values_mut() {
             if let Some((responder, value)) = slot.on_change(current) {
                 send_workspaces(responder, &value);
+            }
+        }
+    }
+
+    /// F10: park or answer a desktop watcher, `watch_workspaces`'s shape.
+    pub fn watch_desktop(
+        &mut self,
+        conn: ConnectionId,
+        responder: fwin::DesktopControlWatchResponder,
+        current: &DesktopRow,
+    ) {
+        let slot = self.desktop.entry(conn).or_insert_with(HangingGet::new);
+        match slot.watch(responder, current) {
+            WatchOutcome::Respond(responder, value) => send_desktop(responder, &value),
+            WatchOutcome::Parked => {}
+            WatchOutcome::AlreadyPending(responder) => {
+                warn!("DesktopControl.Watch called twice concurrently; closing it");
+                drop(responder);
+                self.desktop.remove(&conn);
+            }
+        }
+    }
+
+    pub fn publish_desktop(&mut self, current: &DesktopRow) {
+        for slot in self.desktop.values_mut() {
+            if let Some((responder, value)) = slot.on_change(current) {
+                send_desktop(responder, &value);
             }
         }
     }
@@ -422,6 +453,12 @@ fn send_workspaces(responder: fwin::WindowManagerWatchWorkspacesResponder, row: 
     };
     if let Err(e) = responder.send(&info) {
         warn!("WatchWorkspaces response failed: {e:?}");
+    }
+}
+
+fn send_desktop(responder: fwin::DesktopControlWatchResponder, row: &DesktopRow) {
+    if let Err(e) = responder.send(row.tiling, row.keep_screen_on) {
+        warn!("DesktopControl.Watch response failed: {e:?}");
     }
 }
 
@@ -675,8 +712,8 @@ pub fn run_app_activator_service(
     crate::scope::services().spawn_local(async move {
         while let Ok(Some(request)) = request_stream.try_next().await {
             let message = match request {
-                fwin::AppActivatorRequest::ActivateApp { app_id, responder } => {
-                    MessageInternal::AppActivate { app_id, responder }
+                fwin::AppActivatorRequest::ActivateApp { app_id, instance, responder } => {
+                    MessageInternal::AppActivate { app_id, instance, responder }
                 }
                 fwin::AppActivatorRequest::CloseApp { app_id, responder } => {
                     MessageInternal::AppClose { app_id, responder }
@@ -687,6 +724,37 @@ pub fn run_app_activator_service(
                 break;
             }
         }
+    });
+}
+
+/// F10: serve one `DesktopControl` connection (the display applet's).
+pub fn run_desktop_control_service(
+    mut request_stream: fwin::DesktopControlRequestStream,
+    internal_sender: UnboundedSender<MessageInternal>,
+) {
+    let conn = next_connection_id();
+    crate::scope::services().spawn_local(async move {
+        while let Ok(Some(request)) = request_stream.try_next().await {
+            let message = match request {
+                fwin::DesktopControlRequest::Watch { responder } => {
+                    MessageInternal::DesktopWatch { conn, responder }
+                }
+                fwin::DesktopControlRequest::SetTiling { on, responder } => {
+                    let _ = responder.send();
+                    MessageInternal::DesktopSetTiling { on }
+                }
+                fwin::DesktopControlRequest::SetKeepScreenOn { on, responder } => {
+                    let _ = responder.send();
+                    MessageInternal::DesktopSetKeepScreenOn { conn, on }
+                }
+            };
+            if let Err(e) = internal_sender.unbounded_send(message) {
+                error!("Failed to forward camellia.window/DesktopControl request: {e:?}");
+                break;
+            }
+        }
+        let _ =
+            internal_sender.unbounded_send(MessageInternal::WindowObserverDisconnected { conn });
     });
 }
 
@@ -792,6 +860,10 @@ pub fn run_window_self_service(
                     let view_ref_koid = koid!(view_ref);
                     MessageInternal::WindowSetTitle { view_ref_koid, title }
                 }
+                fwin::WindowSelfRequest::NewWindow { view_ref, place, .. } => {
+                    let view_ref_koid = koid!(view_ref);
+                    MessageInternal::WindowNewWindow { view_ref_koid, place }
+                }
                 fwin::WindowSelfRequest::SetCursor { view_ref, cursor, .. } => {
                     let view_ref_koid = koid!(view_ref);
                     MessageInternal::WindowSetCursor { view_ref_koid, cursor: app_cursor(cursor) }
@@ -877,6 +949,10 @@ pub fn run_window_self_service(
                 fwin::WindowSelfRequest::CancelClose { view_ref, .. } => {
                     let view_ref_koid = koid!(view_ref);
                     MessageInternal::WindowCancelClose { view_ref_koid }
+                }
+                fwin::WindowSelfRequest::WatchPing { view_ref, responder } => {
+                    let view_ref_koid = koid!(view_ref);
+                    MessageInternal::WindowWatchPing { conn, view_ref_koid, responder }
                 }
                 fwin::WindowSelfRequest::DismissSelf { view_ref, responder } => {
                     let view_ref_koid = koid!(view_ref);

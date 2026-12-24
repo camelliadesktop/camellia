@@ -4,3 +4,10 @@
 
 search = Αναζήτηση εφαρμογών
 no-matches = Δεν βρέθηκαν εφαρμογές
+all = Όλες
+productivity = Παραγωγικότητα
+media = Πολυμέσα
+internet = Διαδίκτυο
+system = Σύστημα
+utilities = Βοηθήματα
+empty = Καμία εφαρμογή

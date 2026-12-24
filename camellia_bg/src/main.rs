@@ -19,6 +19,8 @@
 //! - **How to show it** is `zoom` / `fit` / `stretch` (`camellia_wallpapers::
 //!   placement`). `fit`'s bars are not painted -- the image is allocated at its
 //!   fitted size and translated -- so they are the desktop colour by omission.
+//! - **Under the panel** its light parts are toned down (C25, `shade.rs`), by
+//!   `panel.opacity`, so the bar needs no background of its own.
 //! - **When**: a viewport size or a configuration change rebuilds the picture;
 //!   decode and scale run on a worker thread, the loop only allocates, copies
 //!   and presents. At rest the component presents nothing, holds one mapped
@@ -30,9 +32,10 @@
 //! Design: [documentation/g5_k3_wallpaper.md](../../documentation/g5_k3_wallpaper.md).
 
 mod picture;
+mod shade;
 
 use anyhow::{Context, Error};
-use camellia_wallpapers::{BackgroundConfig, Entry, Scaling, WALLPAPERS_DIR};
+use camellia_wallpapers::{BackgroundConfig, Entry, PanelShade, Scaling, WALLPAPERS_DIR};
 use fidl_camellia_settings as fsettings;
 use fidl_fuchsia_math::{SizeU, Vec_};
 use fidl_fuchsia_ui_app::{ViewProviderRequest, ViewProviderRequestStream};
@@ -82,6 +85,8 @@ struct Inspect {
     shown: fuchsia_inspect::StringProperty,
     scaling: fuchsia_inspect::StringProperty,
     view: fuchsia_inspect::StringProperty,
+    /// C25: the panel shade's strength in the picture shown.
+    shade_percent: fuchsia_inspect::UintProperty,
     decode_ms: fuchsia_inspect::UintProperty,
     resize_ms: fuchsia_inspect::UintProperty,
     upload_ms: fuchsia_inspect::UintProperty,
@@ -98,6 +103,7 @@ impl Inspect {
             shown: n.create_string("shown", ""),
             scaling: n.create_string("scaling", ""),
             view: n.create_string("view", ""),
+            shade_percent: n.create_uint("shade_percent", 0),
             decode_ms: n.create_uint("decode_ms", 0),
             resize_ms: n.create_uint("resize_ms", 0),
             upload_ms: n.create_uint("upload_ms", 0),
@@ -180,13 +186,15 @@ async fn main() -> Result<(), Error> {
     let mut credits: u32 = 1;
     let mut size: Option<SizeU> = None;
     let mut config = BackgroundConfig::default();
+    // C25: the shade behind the panel, if there is one along the top.
+    let mut shade: Option<PanelShade> = None;
     // G5b: which mode's wallpaper to show. Unknown until the first theme
     // snapshot, and nothing is drawn until then, so a light session never
     // flashes the dark wallpaper.
     let mut is_dark: Option<bool> = None;
-    // The (wallpaper, scaling) last built, so a config or theme change that
+    // What was last built, so a config or theme change that
     // does not change what is shown costs nothing.
-    let mut built: Option<(String, String)> = None;
+    let mut built: Option<Look> = None;
     let mut current: Option<Picture> = None;
     let mut next_content_id = FIRST_CONTENT_ID;
     // The request the worker is answering; anything older is stale.
@@ -223,6 +231,12 @@ async fn main() -> Result<(), Error> {
                 if let Some(err) = err {
                     warn!("camellia_bg: configuration does not parse ({err}); no wallpaper");
                 }
+                let new_shade = camellia_wallpapers::parse_panel_shade(&text);
+                if new_shade != shade {
+                    info!("camellia_bg: panel shade = {new_shade:?}");
+                    shade = new_shade;
+                    rebuild = true;
+                }
                 if bg != config {
                     info!("camellia_bg: background = {bg:?}");
                     config = bg;
@@ -247,6 +261,7 @@ async fn main() -> Result<(), Error> {
                         warn!("camellia_bg: {e}; showing nothing");
                         stats.failures_total.add(1);
                         stats.shown.set("");
+                        stats.shade_percent.set(0);
                         // Whatever was on screen no longer matches the
                         // configuration; take it down rather than lie.
                         if let Some(old) = current.take() {
@@ -290,9 +305,15 @@ async fn main() -> Result<(), Error> {
                                 stats.decode_ms.set(frame.decode_ms);
                                 stats.resize_ms.set(frame.resize_ms);
                                 stats.upload_ms.set(picture.upload_ms);
-                                stats
-                                    .shown
-                                    .set(built.as_ref().map(|(w, _)| w.as_str()).unwrap_or(""));
+                                stats.shown.set(
+                                    built.as_ref().map(|l| l.wallpaper.as_str()).unwrap_or(""),
+                                );
+                                stats.shade_percent.set(
+                                    built
+                                        .as_ref()
+                                        .and_then(|l| l.shade)
+                                        .map_or(0, |s| (s.strength * 100.0).round() as u64),
+                                );
                                 current = Some(picture);
                                 present_pending = true;
                             }
@@ -307,20 +328,24 @@ async fn main() -> Result<(), Error> {
         }
 
         // G5b: what the active mode wants. A size change always rebuilds;
-        // otherwise only a change in the chosen name or the scaling does.
-        let wanted = is_dark.map(|dark| {
-            (config.wallpaper_for(dark).to_string(), config.scaling().name().to_string())
+        // otherwise only a change in what is shown does.
+        let wanted = is_dark.map(|dark| Look {
+            wallpaper: config.wallpaper_for(dark).to_string(),
+            scaling: config.scaling(),
+            shade,
+            dark,
         });
         let rebuild = rebuild && wanted.is_some() && (resized || wanted != built);
         if rebuild {
             built = wanted.clone();
         }
         if rebuild {
-            if let (Some(view), Some((wallpaper, _))) = (size, wanted) {
+            if let (Some(view), Some(look)) = (size, wanted) {
+                let wallpaper = look.wallpaper.clone();
                 generation += 1;
                 stats.rebuilds_total.add(1);
                 stats.wallpaper.set(&wallpaper);
-                stats.scaling.set(config.scaling().name());
+                stats.scaling.set(look.scaling.name());
                 match camellia_wallpapers::find(&index, &wallpaper) {
                     None => {
                         if !wallpaper.trim().is_empty() {
@@ -331,6 +356,7 @@ async fn main() -> Result<(), Error> {
                         }
                         // A decode in flight is cancelled by the generation bump.
                         stats.shown.set("");
+                        stats.shade_percent.set(0);
                         if let Some(old) = current.take() {
                             flatland.set_content(
                                 &PICTURE_TRANSFORM_ID,
@@ -342,7 +368,7 @@ async fn main() -> Result<(), Error> {
                         }
                     }
                     Some(entry) => {
-                        spawn_decode(entry, config.scaling(), view, generation, tx.clone());
+                        spawn_decode(entry, look, view, generation, tx.clone());
                     }
                 }
             }
@@ -386,10 +412,18 @@ fn load_index() -> Vec<Entry> {
     }
 }
 
+/// What the layer shows. A change in any of it is a new picture.
+#[derive(Clone, PartialEq)]
+struct Look {
+    wallpaper: String,
+    scaling: Scaling,
+    shade: Option<PanelShade>,
+    dark: bool,
+}
+
 struct DecodeJob {
     path: String,
-    name: String,
-    scaling: Scaling,
+    look: Look,
     view: SizeU,
     generation: u64,
     tx: mpsc::UnboundedSender<Event>,
@@ -400,7 +434,7 @@ struct DecodeJob {
 /// bounds memory/CPU during rapid resizes or theme toggles without panicking.
 fn spawn_decode(
     entry: &Entry,
-    scaling: Scaling,
+    look: Look,
     view: SizeU,
     generation: u64,
     tx: mpsc::UnboundedSender<Event>,
@@ -429,11 +463,26 @@ fn spawn_decode(
                     };
                     info!(
                         "camellia_bg: decoding {} ({}) for {}x{} {:?}",
-                        job.name, job.path, job.view.width, job.view.height, job.scaling
+                        job.look.wallpaper,
+                        job.path,
+                        job.view.width,
+                        job.view.height,
+                        job.look.scaling
                     );
-                    let result =
-                        picture::decode(&job.path, job.scaling, job.view.width, job.view.height)
-                            .map_err(|e| format!("{}: {e:#}", job.name));
+                    let result = picture::decode(
+                        &job.path,
+                        job.look.scaling,
+                        job.view.width,
+                        job.view.height,
+                    )
+                    .map(|mut frame| {
+                        if let Some(shade) = job.look.shade {
+                            let d = frame.placement.dest;
+                            shade::apply(&mut frame.bgra, d.w, d.y, shade, job.look.dark);
+                        }
+                        frame
+                    })
+                    .map_err(|e| format!("{}: {e:#}", job.look.wallpaper));
                     let _ = job
                         .tx
                         .unbounded_send(Event::Decoded { generation: job.generation, result });
@@ -446,14 +495,7 @@ fn spawn_decode(
     });
     let (lock, cvar) = &**slot;
     if let Ok(mut guard) = lock.lock() {
-        *guard = Some(DecodeJob {
-            path: entry.path(WALLPAPERS_DIR),
-            name: entry.name.clone(),
-            scaling,
-            view,
-            generation,
-            tx,
-        });
+        *guard = Some(DecodeJob { path: entry.path(WALLPAPERS_DIR), look, view, generation, tx });
         cvar.notify_one();
     }
 }

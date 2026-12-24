@@ -16,8 +16,10 @@ nothing.
 
 import os
 import sys
+import tempfile
 import tomllib
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -805,6 +807,28 @@ class MatrixTest(unittest.TestCase):
                 )
                 if "corner" in crop:
                     self.assertIn(crop["corner"], g.CORNERS)
+
+
+class UnsettledFrame(unittest.TestCase):
+    """A scene that never settles leaves its last frame to look at."""
+
+    def test_the_last_frame_is_kept(self):
+        import golden_test
+
+        width, height = golden_test.EXPECTED_SIZE
+        error = golden_test.device.DeviceError("never stabilised")
+        error.frame = bytes(width * height * 4)
+        with tempfile.TemporaryDirectory() as out, mock.patch.object(
+            golden_test, "FAILURES", out
+        ), mock.patch.object(
+            golden_test.device, "screenshot_stable", side_effect=error
+        ):
+            with self.assertRaises(golden_test.device.DeviceError):
+                golden_test.capture("/scratch/scene")
+            kept = golden_test.pngio.read(
+                os.path.join(out, "scene.unsettled.png")
+            )
+        self.assertEqual(kept[:2], (width, height))
 
 
 if __name__ == "__main__":

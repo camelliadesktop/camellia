@@ -275,7 +275,9 @@ The NUC's Intel display driver is to be checked for `OFF` support (H0a).
 5. `volume_keys` (F5) lost its first key once in a full run. The scenario
    waited for the OSD's Inspect tree, not its key listener, which
    registers a moment later. The OSD now publishes `listening` and the
-   scenario waits for it.
+   scenario waits for it. The losses that remained were the test tool's:
+   `wm-ctl` closed its media-buttons device 2-4 ms after the press, before
+   it was read. It now waits, as it did for its keyboard and mouse.
 
 ### 9.3 Tests
 

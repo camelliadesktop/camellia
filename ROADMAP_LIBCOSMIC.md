@@ -155,7 +155,7 @@ hardware driver appears. The order is set by what decides W6's worth:
 
 ## Epic N — Internationalisation
 
-N0-N5, G8 and A12b are done (ROADMAP.md, Epic N). The desktop, every
+N0-N6, G8 and A12b are done (ROADMAP.md, Epic N). The desktop, every
 libcosmic app and Camellia's own text follow each account's languages, with
 no i18n change in a ported app; dates, times and numbers follow the first
 language. Design: [`documentation/g8_n0_intl_design.md`](documentation/g8_n0_intl_design.md);
@@ -164,7 +164,8 @@ adding a language or a string: [`camellia_l10n/README.md`](camellia_l10n/README.
 **Open:**
 
 - **Translation review.** Camellia's own text is in English and ten more
-  languages. The operator has reviewed them as far as they could; German,
+  languages. The operator has reviewed them as far as they could, but not yet
+  the launcher's category names (E4b), which are drafts. German,
   Spanish, French, Italian, Dutch, Polish, Portuguese, Romanian and Swedish
   still want a native speaker. Corrections and new languages are contributions to the
   `.ftl` files, with no code change.

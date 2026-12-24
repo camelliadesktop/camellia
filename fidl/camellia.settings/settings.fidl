@@ -209,11 +209,6 @@ type Chrome = table {
     /// C11: the gap between header controls, the theme's `space_xxs`, in
     /// design units.
     18: control_spacing uint32;
-    /// C20: the panel backdrop's calculated opacity, 0..1 -- the header
-    /// colour's alpha behind the panel at which its text reads at 4.5:1 over
-    /// the active mode's wallpaper strip (or the desktop colour). What
-    /// `panel.opacity: "auto"` means; the Settings slider shows it on Auto.
-    19: panel_auto_opacity float32;
 };
 
 /// K4c: one font choice. `family` is a family name as the font server lists
@@ -239,6 +234,20 @@ type Fonts = table {
     /// False is smooth, unhinted text as on macOS. The provider always sends
     /// its value; a client that sees it absent keeps its own default.
     4: hinting bool;
+    /// K11: thicken small text a little and correct the blending of light
+    /// text, as macOS does. Has no effect on hinted text. The provider always
+    /// sends its value; a client that sees it absent keeps its own default.
+    5: stem_darkening bool;
+};
+
+/// G9: when the automatic mode is light.
+type ModeSchedule = struct {
+    /// Between the two times below; otherwise from sunrise to sunset in the
+    /// time zone's city.
+    own_times bool;
+    /// When it turns light, and dark: local, in minutes after midnight.
+    light uint16;
+    dark uint16;
 };
 
 /// The active theme, fully derived.
@@ -267,6 +276,10 @@ type ThemeSnapshot = resource table {
     9: fonts Fonts;
     /// C16: the active mode's wallpaper hint.
     10: hint Hint;
+    /// G9: the mode follows `schedule`; otherwise the user chose it.
+    11: auto_mode bool;
+    /// G9: when the automatic mode is light, whether or not it is on.
+    12: schedule ModeSchedule;
 };
 
 /// C16: a mode's wallpaper hint -- a faint cast of the wallpaper's colour on
@@ -313,6 +326,21 @@ type CustomizeError = flexible enum {
     INVALID = 1;
 };
 
+/// F10: the mode alone, for whoever may change it but not edit themes: the
+/// Settings application and the panel's display applet.
+@discoverable
+closed protocol ModeManager {
+    /// The mode the user chose; it stays.
+    strict SetMode(struct {
+        prefer_dark bool;
+    }) -> ();
+    /// G9: let the mode follow `schedule`, or the last one if it is absent.
+    /// `SetMode` ends it. `INVALID` for a time that is not in a day.
+    strict SetAutoMode(struct {
+        schedule box<ModeSchedule>;
+    }) -> () error SetError;
+};
+
 /// Privileged. Routed only to the settings application.
 @discoverable
 closed protocol ThemeManager {
@@ -325,9 +353,6 @@ closed protocol ThemeManager {
     strict SelectLight(struct {
         name string:128;
     }) -> () error SelectError;
-    strict SetMode(struct {
-        prefer_dark bool;
-    }) -> ();
     /// Import a `ThemeBuilder` RON document under `name`, validated by
     /// building it. Persisted beside the bundled set.
     strict Import(resource struct {

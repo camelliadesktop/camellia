@@ -188,6 +188,8 @@ pub(crate) enum Injected {
     Window(WindowId, WindowEvent),
     Device(winit_core::event::DeviceEvent),
     ProxyWake,
+    /// Camellia G4c: see [`run_on_loop`].
+    Call(Box<dyn FnOnce() + Send>),
 }
 
 /// The single-producer/single-consumer bridge between the async runtime and
@@ -222,6 +224,13 @@ pub(crate) fn take_receiver() -> Option<Receiver<Injected>> {
 
 pub(crate) fn send_injected(ev: Injected) {
     channel().send(ev);
+}
+
+/// Run `f` on the event loop's thread, after everything already queued
+/// (Camellia G4c): how the runtime learns that the application still takes
+/// its events, which its own threads cannot tell it.
+pub fn run_on_loop(f: Box<dyn FnOnce() + Send>) {
+    send_injected(Injected::Call(f));
 }
 
 /// Compute the [`WindowId`] for a view from its `ViewRef` koid. The runtime

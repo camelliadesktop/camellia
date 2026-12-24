@@ -1,6 +1,6 @@
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/Cargo.toml src/camellia/third_party_patches/forks/cosmic_files/Cargo.toml
---- src/camellia/third_party_patches/submodules/cosmic_files/Cargo.toml	2026-11-03 13:10:20.487478452 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_files/Cargo.toml	2026-11-06 16:31:11.458754216 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/Cargo.toml	2026-11-30 22:19:34.985900389 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/Cargo.toml	2026-11-30 22:19:17.895184226 +0200
 @@ -24,7 +24,6 @@
  mime_guess = "2"
  notify-debouncer-full = "0.7"
@@ -81,9 +81,152 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +# Camellia: the codecs the tree builds (no AV1 encoder, EXR, QOI).
 +image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
  log = "0.4"
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/i18n/de/cosmic_files.ftl src/camellia/third_party_patches/forks/cosmic_files/i18n/de/cosmic_files.ftl
+--- src/camellia/third_party_patches/submodules/cosmic_files/i18n/de/cosmic_files.ftl	2026-11-30 22:19:34.987900383 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/i18n/de/cosmic_files.ftl	2026-12-24 16:00:15.293962817 +0200
+@@ -6,6 +6,9 @@
+ home = Benutzerordner
+ networks = Netzwerke
+ notification-in-progress = Dateivorgänge werden ausgeführt
++close-while-busy = Beim Anhalten bleibt bereits Erledigtes erhalten und eine halb kopierte Datei wird entfernt. Ein Archiv, das gerade erstellt oder entpackt wird, kann unvollständig bleiben.
++keep-open = Geöffnet lassen
++stop-and-close = Anhalten und schließen
+ trash = Papierkorb
+ recents = Zuletzt verwendet
+ undo = Rückgängig
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/i18n/el/cosmic_files.ftl src/camellia/third_party_patches/forks/cosmic_files/i18n/el/cosmic_files.ftl
+--- src/camellia/third_party_patches/submodules/cosmic_files/i18n/el/cosmic_files.ftl	2026-11-30 22:19:34.987900383 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/i18n/el/cosmic_files.ftl	2026-12-24 16:00:15.293817010 +0200
+@@ -300,6 +300,9 @@
+ empty-trash-title = Άδειασμα απορριμμάτων;
+ type-to-search = Πληκτρολόγηση για αναζήτηση
+ notification-in-progress = Βρίσκονται σε εξέλιξη διεργασίες αρχείων
++close-while-busy = Αν γίνει διακοπή, ό,τι έχει ήδη ολοκληρωθεί παραμένει και ένα μισοαντιγραμμένο αρχείο αφαιρείται. Ένα συμπιεσμένο αρχείο που δημιουργείται ή αποσυμπιέζεται μπορεί να μείνει ημιτελές.
++keep-open = Να μείνει ανοιχτό
++stop-and-close = Διακοπή και κλείσιμο
+ name-no-slashes = Το όνομα δεν μπορεί να περιέχει καθέτους
+ replace-title = Το «{ $filename }» υπάρχει ήδη σε αυτήν την τοποθεσία
+ name-invalid = Το όνομα δεν μπορεί να είναι «{ $filename }»
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/i18n/en/cosmic_files.ftl src/camellia/third_party_patches/forks/cosmic_files/i18n/en/cosmic_files.ftl
+--- src/camellia/third_party_patches/submodules/cosmic_files/i18n/en/cosmic_files.ftl	2026-11-30 22:19:34.987900383 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/i18n/en/cosmic_files.ftl	2026-12-24 16:00:15.293364348 +0200
+@@ -8,6 +8,9 @@
+ home = Home
+ networks = Networks
+ notification-in-progress = File operations are in progress
++close-while-busy = Stopping keeps what is already done and removes a half-copied file. An archive being created or extracted may be left incomplete.
++keep-open = Keep open
++stop-and-close = Stop and close
+ trash = Trash
+ recents = Recents
+ undo = Undo
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/i18n/es/cosmic_files.ftl src/camellia/third_party_patches/forks/cosmic_files/i18n/es/cosmic_files.ftl
+--- src/camellia/third_party_patches/submodules/cosmic_files/i18n/es/cosmic_files.ftl	2026-11-30 22:19:34.987900383 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/i18n/es/cosmic_files.ftl	2026-12-24 16:00:15.294072809 +0200
+@@ -8,6 +8,9 @@
+ home = Inicio
+ networks = Redes
+ notification-in-progress = Las operaciones de archivo están en progreso.
++close-while-busy = Al detener, se conserva lo que ya está hecho y se elimina el archivo copiado a medias. Un archivo comprimido que se esté creando o extrayendo puede quedar incompleto.
++keep-open = Mantener abierto
++stop-and-close = Detener y cerrar
+ trash = Papelera
+ recents = Reciente
+ undo = Deshacer
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/i18n/fr/cosmic_files.ftl src/camellia/third_party_patches/forks/cosmic_files/i18n/fr/cosmic_files.ftl
+--- src/camellia/third_party_patches/submodules/cosmic_files/i18n/fr/cosmic_files.ftl	2026-11-30 22:19:34.988900380 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/i18n/fr/cosmic_files.ftl	2026-12-24 16:00:15.294172966 +0200
+@@ -6,6 +6,9 @@
+ home = Dossier personnel
+ networks = Réseaux
+ notification-in-progress = Des opérations sur des fichiers sont en cours
++close-while-busy = L’arrêt conserve ce qui est déjà fait et supprime un fichier copié à moitié. Une archive en cours de création ou d’extraction peut rester incomplète.
++keep-open = Garder ouvert
++stop-and-close = Arrêter et fermer
+ trash = Corbeille
+ recents = Récents
+ undo = Annuler
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/i18n/it/cosmic_files.ftl src/camellia/third_party_patches/forks/cosmic_files/i18n/it/cosmic_files.ftl
+--- src/camellia/third_party_patches/submodules/cosmic_files/i18n/it/cosmic_files.ftl	2026-11-30 22:19:34.988900380 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/i18n/it/cosmic_files.ftl	2026-12-24 16:00:15.294252616 +0200
+@@ -8,6 +8,9 @@
+ home = Home
+ networks = Reti
+ notification-in-progress = Operazioni sui file in corso
++close-while-busy = Interrompendo, ciò che è già stato fatto rimane e un file copiato a metà viene rimosso. Un archivio in fase di creazione o estrazione può restare incompleto.
++keep-open = Tieni aperto
++stop-and-close = Interrompi e chiudi
+ trash = Cestino
+ recents = Recenti
+ undo = Annulla
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/i18n/nl/cosmic_files.ftl src/camellia/third_party_patches/forks/cosmic_files/i18n/nl/cosmic_files.ftl
+--- src/camellia/third_party_patches/submodules/cosmic_files/i18n/nl/cosmic_files.ftl	2026-11-30 22:19:34.989900376 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/i18n/nl/cosmic_files.ftl	2026-12-24 16:00:15.294330554 +0200
+@@ -6,6 +6,9 @@
+ home = Persoonlijke map
+ networks = Netwerken
+ notification-in-progress = Bestandsbewerkingen worden uitgevoerd
++close-while-busy = Bij stoppen blijft behouden wat al klaar is en wordt een half gekopieerd bestand verwijderd. Een archief dat wordt gemaakt of uitgepakt, kan onvolledig achterblijven.
++keep-open = Openhouden
++stop-and-close = Stoppen en sluiten
+ trash = Prullenbak
+ recents = Recente bestanden
+ undo = Ongedaan maken
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/i18n/pl/cosmic_files.ftl src/camellia/third_party_patches/forks/cosmic_files/i18n/pl/cosmic_files.ftl
+--- src/camellia/third_party_patches/submodules/cosmic_files/i18n/pl/cosmic_files.ftl	2026-11-30 22:19:34.989900376 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/i18n/pl/cosmic_files.ftl	2026-12-24 16:00:15.294422211 +0200
+@@ -8,6 +8,9 @@
+ home = Katalog domowy
+ networks = Sieci
+ notification-in-progress = Operacje na plikach w toku
++close-while-busy = Po zatrzymaniu to, co już zrobiono, pozostanie, a plik skopiowany w połowie zostanie usunięty. Tworzone lub rozpakowywane archiwum może pozostać niekompletne.
++keep-open = Pozostaw otwarte
++stop-and-close = Zatrzymaj i zamknij
+ trash = Kosz
+ recents = Poprzednie
+ undo = Cofnij
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/i18n/pt/cosmic_files.ftl src/camellia/third_party_patches/forks/cosmic_files/i18n/pt/cosmic_files.ftl
+--- src/camellia/third_party_patches/submodules/cosmic_files/i18n/pt/cosmic_files.ftl	2026-11-30 22:19:34.989900376 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/i18n/pt/cosmic_files.ftl	2026-12-24 16:00:15.294500901 +0200
+@@ -7,6 +7,9 @@
+ filesystem = Sistema de ficheiros
+ home = Pasta Pessoal
+ notification-in-progress = Operações em curso
++close-while-busy = Ao parar, o que já está feito mantém-se e um ficheiro copiado a meio é removido. Um arquivo que esteja a ser criado ou extraído pode ficar incompleto.
++keep-open = Manter aberto
++stop-and-close = Parar e fechar
+ trash = Lixo
+ undo = Anular
+ # List view
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/i18n/ro/cosmic_files.ftl src/camellia/third_party_patches/forks/cosmic_files/i18n/ro/cosmic_files.ftl
+--- src/camellia/third_party_patches/submodules/cosmic_files/i18n/ro/cosmic_files.ftl	2026-11-30 22:19:34.990900373 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/i18n/ro/cosmic_files.ftl	2026-12-24 16:00:15.294582146 +0200
+@@ -6,6 +6,9 @@
+ home = Acasă
+ networks = Rețele
+ notification-in-progress = Operațiuni de fișiere în desfășurare.
++close-while-busy = La oprire, ce s-a făcut deja se păstrează, iar un fișier copiat pe jumătate este eliminat. O arhivă în curs de creare sau extragere poate rămâne incompletă.
++keep-open = Păstrează deschis
++stop-and-close = Oprește și închide
+ trash = Coș de gunoi
+ recents = Recente
+ undo = Anulează
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/i18n/sv/cosmic_files.ftl src/camellia/third_party_patches/forks/cosmic_files/i18n/sv/cosmic_files.ftl
+--- src/camellia/third_party_patches/submodules/cosmic_files/i18n/sv/cosmic_files.ftl	2026-11-30 22:19:34.990900373 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/i18n/sv/cosmic_files.ftl	2026-12-24 16:00:15.294667374 +0200
+@@ -8,6 +8,9 @@
+ home = Hem
+ networks = Nätverk
+ notification-in-progress = Filåtgärder pågår
++close-while-busy = Om du stoppar behålls det som redan är klart och en halvkopierad fil tas bort. Ett arkiv som skapas eller packas upp kan bli ofullständigt.
++keep-open = Håll öppet
++stop-and-close = Stoppa och stäng
+ trash = Papperskorg
+ recents = Senaste
+ undo = Ångra
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/app.rs src/camellia/third_party_patches/forks/cosmic_files/src/app.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/app.rs	2026-11-03 13:10:20.488534836 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/app.rs	2026-11-08 15:37:10.491799524 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/app.rs	2026-11-30 22:19:34.994900360 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/app.rs	2026-12-24 16:51:12.675997864 +0200
 @@ -41,6 +41,8 @@
  use notify_debouncer_full::{DebouncedEvent, Debouncer, RecommendedCache, new_debouncer};
  use rustc_hash::{FxHashMap, FxHashSet};
@@ -93,7 +236,91 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  use std::any::TypeId;
  use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
  use std::future::Future;
-@@ -862,6 +864,23 @@
+@@ -95,6 +97,10 @@
+ static CONFIRM_CONTEXT_ACTION_BUTTON_ID: LazyLock<widget::Id> =
+     LazyLock::new(|| widget::Id::new("confirm-context-action-button"));
+ 
++// Camellia
++static KEEP_OPEN_BUTTON_ID: LazyLock<widget::Id> =
++    LazyLock::new(|| widget::Id::new("keep-open-button"));
++
+ static EMPTY_TRASH_BUTTON_ID: LazyLock<widget::Id> =
+     LazyLock::new(|| widget::Id::new("empty-trash-button"));
+ 
+@@ -522,6 +528,8 @@
+ 
+ #[derive(Clone, Debug)]
+ pub enum DialogPage {
++    /// Camellia: the window was asked to close while operations are running
++    CloseWhileBusy,
+     Compress {
+         paths: Box<[PathBuf]>,
+         to: PathBuf,
+@@ -745,6 +753,8 @@
+     pending_operation_id: u64,
+     pending_operations: BTreeMap<u64, (Operation, Controller)>,
+     progress_operations: BTreeSet<u64>,
++    /// Camellia: close the window once no operation is pending
++    close_when_idle: bool,
+     complete_operations: BTreeMap<u64, Operation>,
+     failed_operations: BTreeMap<u64, (Operation, Controller, String)>,
+     scrollable_id: widget::Id,
+@@ -779,6 +789,54 @@
+         !matches!(self.clipboard_cache, ClipboardCache::Empty)
+     }
+ 
++    /// Camellia: a close while operations are pending. The desktop ends an app with its last
++    /// window, which would cut a copy off, so the window stays: until a moment's work is done
++    /// or a cancelled one has cleaned up, or, for work that shows its progress, until the user
++    /// has chosen.
++    fn close_while_busy(&mut self) -> Task<Message> {
++        self.close_when_idle = !self
++            .pending_operations
++            .values()
++            .any(|(op, controller)| {
++                op.show_progress_notification() && !controller.is_cancelled()
++            });
++        if self.close_when_idle
++            || matches!(self.dialog_pages.front(), Some(DialogPage::CloseWhileBusy))
++        {
++            return Task::none();
++        }
++        // The gallery would cover the dialog
++        let entity = self.tab_model.active();
++        if let Some(tab) = self.tab_model.data_mut::<Tab>(entity) {
++            tab.gallery = false;
++        }
++        Task::batch([
++            self.dialog_pages.push_front(DialogPage::CloseWhileBusy),
++            focus(KEEP_OPEN_BUTTON_ID.clone()),
++        ])
++    }
++
++    /// Camellia: once nothing is pending, takes the question away and does the close that
++    /// waited, unless an operation failed and its dialog has yet to be read.
++    fn close_if_idle(&mut self) -> Task<Message> {
++        if !self.pending_operations.is_empty() {
++            return Task::none();
++        }
++        self.dialog_pages
++            .pages
++            .retain(|page| !matches!(page, DialogPage::CloseWhileBusy));
++        let failed = self.dialog_pages.pages.iter().any(|page| {
++            matches!(
++                page,
++                DialogPage::FailedOperations(_) | DialogPage::ExtractPassword { .. }
++            )
++        });
++        if std::mem::take(&mut self.close_when_idle) && !failed {
++            return self.update(Message::WindowClose);
++        }
++        Task::none()
++    }
++
+     fn push_dialog(&mut self, page: DialogPage, focus_id: Option<widget::Id>) -> Task<Message> {
+         let t = self.dialog_pages.push_back(page);
+         if let Some(focus_id) = focus_id {
+@@ -862,6 +920,23 @@
                  }
              }
  
@@ -117,7 +344,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
              // Fall back to using open crate
              for path in paths {
                  match open::that_detached(&path) {
-@@ -1262,6 +1281,12 @@
+@@ -1262,6 +1337,12 @@
      }
  
      fn operation(&mut self, operation: Operation) -> Task<Message> {
@@ -130,7 +357,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
          let id = self.pending_operation_id;
          let controller = Controller::default();
          let compio_tx = self.compio_tx.clone();
-@@ -1482,6 +1507,12 @@
+@@ -1482,6 +1563,12 @@
                  }
  
                  // Return if there is a previous selection not matching
@@ -143,7 +370,15 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
                  return Task::none();
              }
          }
-@@ -2818,6 +2849,15 @@
+@@ -2433,6 +2520,7 @@
+             pending_operation_id: 0,
+             pending_operations: BTreeMap::new(),
+             progress_operations: BTreeSet::new(),
++            close_when_idle: false,
+             complete_operations: BTreeMap::new(),
+             failed_operations: BTreeMap::new(),
+             scrollable_id: widget::Id::new("File Scrollable"),
+@@ -2818,6 +2906,15 @@
  
      /// Handle application events here.
      fn update(&mut self, message: Self::Message) -> Task<Self::Message> {
@@ -159,7 +394,43 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
          // Helper for updating config values efficiently
          macro_rules! config_set {
              ($name: ident, $value: expr) => {
-@@ -3694,7 +3734,23 @@
+@@ -3114,6 +3211,17 @@
+                 if let Some((dialog_page, task)) = self.dialog_pages.pop_front() {
+                     let mut tasks = vec![task];
+                     match dialog_page {
++                        DialogPage::CloseWhileBusy => {
++                            // An operation removes its half-copied file as it stops, so the
++                            // window closes only once all have. One that waits for an answer
++                            // about replacing a file gets "cancel" from its dropped dialog.
++                            self.close_when_idle = true;
++                            self.dialog_pages
++                                .pages
++                                .retain(|page| !matches!(page, DialogPage::Replace { .. }));
++                            tasks.push(self.update(Message::PendingCancelAll));
++                            tasks.push(self.close_if_idle());
++                        }
+                         DialogPage::Compress {
+                             paths,
+                             to,
+@@ -3285,6 +3393,7 @@
+                     return Task::batch(tasks);
+                 }
+             }
++            Message::DialogPush(DialogPage::Replace { .. }, _) if self.close_when_idle => {}
+             Message::DialogPush(dialog_page, focused_id) => {
+                 return self.push_dialog(dialog_page, focused_id);
+             }
+@@ -3424,7 +3533,8 @@
+             Message::MaybeExit => {
+                 if self.core.main_window_id().is_none() && self.pending_operations.is_empty() {
+                     // Exit if window is closed and there are no pending operations
+-                    process::exit(0);
++                    // Camellia: through the event loop, which waits for the window's fade
++                    return cosmic::iced::exit();
+                 }
+             }
+             Message::LaunchUrl(url) => match open::that_detached(&url) {
+@@ -3694,7 +3804,23 @@
                                                              );
                                                          }
                                                      }
@@ -184,73 +455,117 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
                                                  }
                                              }
                                          }
-@@ -3779,6 +3835,18 @@
+@@ -3779,6 +3905,13 @@
                          .map(|path| self.open_tab(Location::Path(path), false, None)),
                  );
              }
-+            // Camellia: a new tab per folder (see `WindowNew`).
++            // Camellia: the app host starts the second instance (see `WindowNew`).
 +            #[cfg(target_os = "fuchsia")]
-+            Message::OpenInNewWindow(entity_opt) => {
-+                let paths: Vec<PathBuf> =
-+                    self.selected_paths(entity_opt).filter(|p| p.is_dir()).collect();
-+                let tasks: Vec<_> = paths
-+                    .into_iter()
-+                    .map(|path| self.open_tab(Location::Path(path), true, None))
-+                    .collect();
-+                return Task::batch(tasks);
-+            }
++            Message::OpenInNewWindow(entity_opt) => self
++                .selected_paths(entity_opt)
++                .filter(|p| p.is_dir())
++                .for_each(|path| crate::fuchsia::new_window(&Location::Path(path))),
 +            #[cfg(not(target_os = "fuchsia"))]
              Message::OpenInNewWindow(entity_opt) => match env::current_exe() {
                  Ok(exe) => self
                      .selected_paths(entity_opt)
-@@ -4575,6 +4643,12 @@
+@@ -4130,18 +4263,21 @@
+                 }
+             }
+             Message::PendingComplete(id, op_sel) => {
+-                return self.handle_completed_operations(vec![(id, op_sel)]);
++                let task = self.handle_completed_operations(vec![(id, op_sel)]);
++                return Task::batch([task, self.close_if_idle()]);
+             }
+             Message::PendingDismiss => {
+                 self.progress_operations.clear();
+             }
+             Message::PendingError(id, err) => {
+-                return self.handle_operation_errors(vec![(id, err)]);
++                let task = self.handle_operation_errors(vec![(id, err)]);
++                return Task::batch([task, self.close_if_idle()]);
+             }
+             Message::PendingResults(completed, errors) => {
+                 return Task::batch(vec![
+                     self.handle_completed_operations(completed),
+                     self.handle_operation_errors(errors),
++                    self.close_if_idle(),
+                 ]);
+             }
+             Message::PendingPause(id, pause) => {
+@@ -4575,6 +4711,11 @@
                          tab::Command::OpenInNewTab(path) => {
                              commands.push(self.open_tab(Location::Path(path), false, None));
                          }
-+                        // Camellia: a new tab, opened (see `WindowNew`).
-+                        #[cfg(target_os = "fuchsia")]
++                        #[cfg(target_os = "fuchsia")] // Camellia: see `WindowNew`
 +                        tab::Command::OpenInNewWindow(path) => {
-+                            commands.push(self.open_tab(Location::Path(path), true, None));
++                            crate::fuchsia::new_window(&Location::Path(path));
 +                        }
 +                        #[cfg(not(target_os = "fuchsia"))]
                          tab::Command::OpenInNewWindow(path) => match env::current_exe() {
                              Ok(exe) => match process::Command::new(&exe).arg(path).spawn() {
                                  Ok(_child) => {}
-@@ -4814,6 +4888,18 @@
+@@ -4800,6 +4941,9 @@
+                 return self.operation(Operation::Restore { items });
+             }
+             Message::WindowClose => {
++                if !self.pending_operations.is_empty() {
++                    return self.close_while_busy();
++                }
+                 if let Some(window_id) = self.core.main_window_id() {
+                     self.core.set_main_window_id(None);
+                     return Task::batch([
+@@ -4814,6 +4958,16 @@
              Message::WindowMaximize(id, maximized) => {
                  return window::maximize(id, maximized);
              }
-+            // Camellia: there is no second process on Fuchsia (upstream starts
-+            // one), so a new window is a new tab at the current location, until
-+            // the app host can start a second instance.
++            // Camellia: the app host starts the second instance (upstream runs
++            // its own executable), at the active tab's location.
 +            #[cfg(target_os = "fuchsia")]
 +            Message::WindowNew => {
 +                let entity = self.tab_model.active();
-+                let location = self.tab_model.data::<Tab>(entity).map(|tab| tab.location.clone());
-+                if let Some(location) = location {
-+                    return self.open_tab(location, true, None);
++                if let Some(tab) = self.tab_model.data::<Tab>(entity) {
++                    crate::fuchsia::new_window(&tab.location);
 +                }
 +            }
 +            #[cfg(not(target_os = "fuchsia"))]
              Message::WindowNew => match env::current_exe() {
                  Ok(exe) => {
                      // initialize command to spawn another instance of this application
-@@ -5110,6 +5196,14 @@
+@@ -5110,6 +5264,13 @@
                  }
  
                  // Open the selected path in a new cosmic-files window.
-+                // Camellia: the sidebar's place in a new tab (see `WindowNew`).
-+                #[cfg(target_os = "fuchsia")]
++                #[cfg(target_os = "fuchsia")] // Camellia: see `WindowNew`
 +                NavMenuAction::OpenInNewWindow(entity) => {
-+                    if let Some(location) = self.nav_model.data::<Location>(entity).cloned() {
-+                        return self.open_tab(location, true, None);
++                    if let Some(location) = self.nav_model.data::<Location>(entity) {
++                        crate::fuchsia::new_window(location);
 +                    }
 +                }
 +                #[cfg(not(target_os = "fuchsia"))]
                  NavMenuAction::OpenInNewWindow(entity) => 'open_in_new_window: {
                      if let Some(location) = self.nav_model.data::<Location>(entity) {
                          match env::current_exe() {
-@@ -6598,6 +6692,8 @@
+@@ -5602,6 +5763,18 @@
+ 
+                 dialog
+             }
++            DialogPage::CloseWhileBusy => widget::dialog()
++                .title(fl!("notification-in-progress"))
++                .body(fl!("close-while-busy"))
++                .primary_action(
++                    widget::button::suggested(fl!("keep-open"))
++                        .on_press(Message::DialogCancel)
++                        .id(KEEP_OPEN_BUTTON_ID.clone()),
++                )
++                .secondary_action(
++                    widget::button::destructive(fl!("stop-and-close"))
++                        .on_press(Message::DialogComplete),
++                ),
+             DialogPage::EmptyTrash => widget::dialog()
+                 .title(fl!("empty-trash-title"))
+                 .body(fl!("empty-trash-warning"))
+@@ -6598,6 +6771,8 @@
                      cosmic::Action::App(app) => app,
                      cosmic::Action::Cosmic(cosmic) => Message::Cosmic(cosmic),
                      cosmic::Action::Surface(action) => Message::Surface(action),
@@ -259,7 +574,28 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
                      cosmic::Action::None => Message::None,
                  });
              }
-@@ -6780,6 +6876,12 @@
+@@ -6613,6 +6788,20 @@
+         .into()
+     }
+ 
++    /// Camellia: a new instance opens where the one that asked for it was.
++    #[cfg(target_os = "fuchsia")]
++    fn dbus_activation(&mut self, msg: cosmic::dbus_activation::Message) -> Task<Self::Message> {
++        let cosmic::dbus_activation::Details::Open { url } = msg.msg else {
++            return Task::none();
++        };
++        match url.first().and_then(crate::fuchsia::place) {
++            Some(location) => {
++                self.update(Message::TabMessage(None, tab::Message::Location(location)))
++            }
++            None => Task::none(),
++        }
++    }
++
+     fn system_theme_update(
+         &mut self,
+         _keys: &[&'static str],
+@@ -6780,6 +6969,12 @@
                      },
                  )
              }),
@@ -272,7 +608,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
              #[cfg(feature = "desktop")]
              Subscription::run(|| {
                  stream::channel(
-@@ -6796,6 +6898,7 @@
+@@ -6796,6 +6991,7 @@
                      },
                  )
              }),
@@ -280,7 +616,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
              Subscription::run_with(TypeId::of::<TrashWatcherSubscription>(), |_| {
                  stream::channel(
                      1,
-@@ -7064,7 +7167,7 @@
+@@ -7064,7 +7260,7 @@
  // Utilities to build a temporary file hierarchy for tests.
  //
  // Ideally, tests would use the cap-std crate which limits path traversal.
@@ -290,8 +626,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      use std::cmp::Ordering;
      use std::fs::File;
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/config.rs src/camellia/third_party_patches/forks/cosmic_files/src/config.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/config.rs	2026-11-03 13:10:20.489013220 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/config.rs	2026-11-06 16:31:37.951126534 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/config.rs	2026-11-30 22:19:34.994900360 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/config.rs	2026-11-30 22:19:17.900977887 +0200
 @@ -326,7 +326,9 @@
          Self {
              folders_first: false,
@@ -313,8 +649,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      use super::*;
  
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/dialog/client.rs src/camellia/third_party_patches/forks/cosmic_files/src/dialog/client.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/dialog/client.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/dialog/client.rs	2026-11-06 16:42:24.914626171 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/dialog/client.rs	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/dialog/client.rs	2026-11-30 22:19:17.900977887 +0200
 @@ -0,0 +1,288 @@
 +// Copyright 2026 The Camellia Contributors. All rights reserved.
 +// SPDX-License-Identifier: GPL-3.0-only
@@ -605,8 +941,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    }
 +}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/dialog.rs src/camellia/third_party_patches/forks/cosmic_files/src/dialog.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/dialog.rs	2026-11-03 13:10:20.489013220 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/dialog.rs	2026-11-07 17:20:04.815942278 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/dialog.rs	2026-11-30 22:19:34.995900357 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/dialog.rs	2026-11-30 22:19:17.900977887 +0200
 @@ -205,6 +205,10 @@
      app_id: String,
      kind: DialogKind,
@@ -776,9 +1112,9 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
                                      path,
                                      Self::APP_ID.to_string(),
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/fuchsia.rs src/camellia/third_party_patches/forks/cosmic_files/src/fuchsia.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/fuchsia.rs	2026-11-08 10:49:23.667292679 +0000
-@@ -0,0 +1,679 @@
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/fuchsia.rs	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/fuchsia.rs	2026-12-24 10:05:05.207518026 +0200
+@@ -0,0 +1,715 @@
 +// Copyright 2026 The Camellia Contributors. All rights reserved.
 +// SPDX-License-Identifier: GPL-3.0-only
 +
@@ -797,7 +1133,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +
 +use crate::app::{App, Flags, Mode};
 +use crate::config::{Config, Favorite, State};
-+use crate::tab::Location;
++use crate::tab::{Location, SearchLocation};
 +
 +/// No `xdg-open` on Fuchsia. Opening a file with an app is Open With
 +/// (`camellia.files.OpenWith`), which S4 wires into the menu.
@@ -908,8 +1244,15 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +        let text = "XDG_MUSIC_DIR=\"$HOME/Music\"\n\
 +                    XDG_PICTURES_DIR=\"$HOME/Pictures\"\n\
 +                    XDG_VIDEOS_DIR=\"$HOME/Videos\"\n";
-+        if let Err(err) = std::fs::write(&user_dirs, text) {
-+            log::warn!("failed to write {}: {err}", user_dirs.display());
++        // Another instance (New Window) may be reading it: replaced whole,
++        // and only if it differs.
++        if std::fs::read_to_string(&user_dirs).ok().as_deref() != Some(text) {
++            let new = user_dirs.with_extension(format!("{}.new", std::process::id()));
++            let written =
++                std::fs::write(&new, text).and_then(|()| std::fs::rename(&new, &user_dirs));
++            if let Err(err) = written {
++                log::warn!("failed to write {}: {err}", user_dirs.display());
++            }
 +        }
 +    }
 +    seed_recents();
@@ -962,11 +1305,12 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    LazyLock::new(|| tokio::sync::watch::Sender::new(Arc::default()));
 +
 +/// The calls `camellia_files` installs: `open_with(app id, paths relative to
-+/// files/)`, `set_default(mime, app id)`. Both answer later; failures are
-+/// logged there.
++/// files/)`, `set_default(mime, app id)`, `new_window(place)`. They answer
++/// later or not at all; failures are logged there.
 +pub struct Hooks {
 +    pub open_with: Box<dyn Fn(String, Vec<String>) + Send + Sync>,
 +    pub set_default: Box<dyn Fn(String, String) + Send + Sync>,
++    pub new_window: Box<dyn Fn(String) + Send + Sync>,
 +}
 +
 +static HOOKS: OnceLock<Hooks> = OnceLock::new();
@@ -974,6 +1318,34 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +/// Called by `camellia_files` before `run()`.
 +pub fn set_hooks(hooks: Hooks) {
 +    let _ = HOOKS.set(hooks);
++}
++
++/// New Window: another instance of Files at `location` (upstream starts a
++/// process with these as arguments). A search opens where it was made.
++pub(crate) fn new_window(location: &Location) {
++    let place = match location {
++        Location::Desktop(path, ..)
++        | Location::Path(path)
++        | Location::Search(SearchLocation::Path(path), ..) => {
++            url::Url::from_file_path(path).map(String::from).unwrap_or_default()
++        }
++        Location::Recents | Location::Search(SearchLocation::Recents, ..) => "recents:".into(),
++        Location::Trash | Location::Search(SearchLocation::Trash, ..) => "trash:".into(),
++        Location::Network(..) => String::new(),
++    };
++    match HOOKS.get() {
++        Some(hooks) => (hooks.new_window)(place),
++        None => log::warn!("no New Window"),
++    }
++}
++
++/// The location `new_window` wrote, in the new instance.
++pub(crate) fn place(url: &url::Url) -> Option<Location> {
++    match url.scheme() {
++        "recents" => Some(Location::Recents),
++        "trash" => Some(Location::Trash),
++        _ => url.to_file_path().ok().filter(|p| p.is_dir()).map(Location::Path),
++    }
 +}
 +
 +/// Called by `camellia_files` with every library snapshot (the first before
@@ -1459,8 +1831,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    }
 +}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/lib.rs src/camellia/third_party_patches/forks/cosmic_files/src/lib.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/lib.rs	2026-11-03 13:10:20.489013220 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/lib.rs	2026-11-07 17:07:42.350303837 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/lib.rs	2026-11-30 22:19:34.995900357 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/lib.rs	2026-11-30 22:19:17.900977887 +0200
 @@ -13,6 +13,8 @@
  use crate::tab::Location;
  
@@ -1489,8 +1861,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
              Ok(fork::Fork::Child) => (),
              Ok(fork::Fork::Parent(_child_pid)) => process::exit(0),
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/menu.rs src/camellia/third_party_patches/forks/cosmic_files/src/menu.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/menu.rs	2026-11-03 13:10:20.489013220 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/menu.rs	2026-11-05 19:02:56.700677366 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/menu.rs	2026-11-30 22:19:34.995900357 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/menu.rs	2026-11-30 22:19:17.900977887 +0200
 @@ -19,6 +19,13 @@
      self, HeadingOptions, ItemMetadata, Location, LocationMenuAction, SearchLocation, Tab,
  };
@@ -1534,8 +1906,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  }
  
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/mime_app/fuchsia.rs src/camellia/third_party_patches/forks/cosmic_files/src/mime_app/fuchsia.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/mime_app/fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/mime_app/fuchsia.rs	2026-11-06 22:31:34.647685575 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/mime_app/fuchsia.rs	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/mime_app/fuchsia.rs	2026-11-30 22:19:17.900977887 +0200
 @@ -0,0 +1,77 @@
 +// Copyright 2026 The Camellia Contributors. All rights reserved.
 +// SPDX-License-Identifier: GPL-3.0-only
@@ -1615,8 +1987,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    }
 +}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/mime_app.rs src/camellia/third_party_patches/forks/cosmic_files/src/mime_app.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/mime_app.rs	2026-11-03 13:10:20.489013220 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/mime_app.rs	2026-11-06 22:21:55.412419429 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/mime_app.rs	2026-11-30 22:19:34.995900357 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/mime_app.rs	2026-11-30 22:19:17.900977887 +0200
 @@ -15,6 +15,11 @@
  use std::time::{self, Instant};
  use std::{fs, io, process};
@@ -1684,8 +2056,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      use super::exec_to_command;
  
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/mime_icon.rs src/camellia/third_party_patches/forks/cosmic_files/src/mime_icon.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/mime_icon.rs	2026-11-03 13:10:19.840527406 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/mime_icon.rs	2026-11-06 22:21:55.410949240 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/mime_icon.rs	2026-11-30 22:19:34.995900357 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/mime_icon.rs	2026-11-30 22:19:17.900977887 +0200
 @@ -18,17 +18,17 @@
  #[derive(Default)]
  pub struct MimeIconCache {
@@ -1755,9 +2127,21 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      let mime_icon_cache = MIME_ICON_CACHE.lock().unwrap();
  
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/operation/mod.rs src/camellia/third_party_patches/forks/cosmic_files/src/operation/mod.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/operation/mod.rs	2026-11-03 13:10:20.489534847 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/operation/mod.rs	2026-11-07 17:07:42.350818518 +0000
-@@ -858,6 +858,14 @@
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/operation/mod.rs	2026-11-30 22:19:34.996908996 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/operation/mod.rs	2026-12-24 16:12:25.080937065 +0200
+@@ -440,7 +440,10 @@
+     }
+ 
+     pub fn from_err<T: ToString>(err: T, controller: &Controller) -> Self {
+-        controller.set_state(ControllerState::Failed);
++        // Camellia: an operation the user cancelled has not failed
++        if !controller.is_cancelled() {
++            controller.set_state(ControllerState::Failed);
++        }
+ 
+         Self {
+             kind: OperationErrorType::Generic(err.to_string()),
+@@ -858,6 +861,14 @@
  
                      controller.set_progress((i as f32) / (total as f32));
  
@@ -1772,7 +2156,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
                      let _items_opt = compio::runtime::spawn_blocking(|| trash::delete(path))
                          .await
                          .map_err(wrap_compio_spawn_error)?;
-@@ -890,6 +898,10 @@
+@@ -890,6 +901,10 @@
  
                              controller.set_progress(i as f32 / count as f32);
  
@@ -1783,7 +2167,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
                              trash::os_limited::purge_all([item])
                                  .map_err(|e| OperationError::from_err(e, &controller))?;
                          }
-@@ -902,13 +914,22 @@
+@@ -902,13 +917,22 @@
                  Ok(OperationSelection::default())
              }
              Self::EmptyTrash => {
@@ -1813,7 +2197,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
                      )
                  ))]
                  {
-@@ -1156,7 +1177,16 @@
+@@ -1156,7 +1180,16 @@
  
                      paths.push(item.original_path());
  
@@ -1830,7 +2214,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
                      if item
                          .id
                          .to_str()
-@@ -1270,7 +1300,7 @@
+@@ -1270,7 +1303,7 @@
      }
  }
  
@@ -1840,8 +2224,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      use std::fs::{self, File};
      use std::io;
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/spawn_detached.rs src/camellia/third_party_patches/forks/cosmic_files/src/spawn_detached.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/spawn_detached.rs	2026-11-03 13:10:19.841321553 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/spawn_detached.rs	2026-11-06 22:21:55.412790468 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/spawn_detached.rs	2026-11-30 22:19:34.996908996 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/spawn_detached.rs	2026-11-30 22:19:17.902015700 +0200
 @@ -2,6 +2,10 @@
  
  // This code is from the open crate and retains its MIT license.
@@ -1854,8 +2238,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
          .stdin(process::Stdio::null())
          .stdout(process::Stdio::null())
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/tab.rs src/camellia/third_party_patches/forks/cosmic_files/src/tab.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/tab.rs	2026-11-03 13:10:20.490263334 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/tab.rs	2026-11-07 10:41:38.821471319 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/tab.rs	2026-11-30 22:19:34.997900351 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/tab.rs	2026-11-30 22:19:17.902015700 +0200
 @@ -29,6 +29,8 @@
  use rustc_hash::FxHashMap;
  use serde::{Deserialize, Serialize};
@@ -1957,8 +2341,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      use std::path::PathBuf;
      use std::{fs, io};
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/trash_fuchsia.rs src/camellia/third_party_patches/forks/cosmic_files/src/trash_fuchsia.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/trash_fuchsia.rs	1970-01-01 01:00:00.000000000 +0100
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/trash_fuchsia.rs	2026-11-07 17:07:11.713311258 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/trash_fuchsia.rs	1970-01-01 02:00:00.000000000 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/trash_fuchsia.rs	2026-11-30 22:19:17.902954631 +0200
 @@ -0,0 +1,250 @@
 +// Camellia (S6a, //src/camellia/documentation/s6_trash_recents_dnd.md
 +// section 4.1): the Trash on Fuchsia. The files service keeps it, outside
@@ -2211,8 +2595,8 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +    }
 +}
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/cosmic_files/src/trash.rs src/camellia/third_party_patches/forks/cosmic_files/src/trash.rs
---- src/camellia/third_party_patches/submodules/cosmic_files/src/trash.rs	2026-11-03 13:10:20.490379227 +0000
-+++ src/camellia/third_party_patches/forks/cosmic_files/src/trash.rs	2026-11-07 17:07:42.350485146 +0000
+--- src/camellia/third_party_patches/submodules/cosmic_files/src/trash.rs	2026-11-30 22:19:34.997900351 +0200
++++ src/camellia/third_party_patches/forks/cosmic_files/src/trash.rs	2026-11-30 22:19:17.902015700 +0200
 @@ -90,6 +90,8 @@
  /// - Read `~/.local/share/Trash/info/folder.trashinfo` to get the original path
  /// - Compute: `<original_path>/sub/file.txt`

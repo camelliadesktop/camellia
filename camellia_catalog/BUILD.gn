@@ -15,6 +15,11 @@ import("//build/python/python_binary.gni")
 # name, and its directory (app.ron and icon.svg).
 _apps = [
   {
+    label = "//src/camellia/camellia_calculator:camellia_calculator"
+    package = "camellia_calculator"
+    dir = "//src/camellia/camellia_calculator"
+  },
+  {
     label = "//src/camellia/camellia_edit:camellia_edit"
     package = "camellia_edit"
     dir = "//src/camellia/camellia_edit"
@@ -55,6 +60,13 @@ _apps = [
     label = "//src/camellia/camellia_sample:camellia_sample"
     package = "camellia_sample"
     dir = "//src/camellia/camellia_sample"
+  },
+
+  # T-APP (repository-only): what tools/new_app.py makes, app and applet.
+  {
+    label = "//src/camellia/camellia_template_example:camellia_template_example"
+    package = "camellia_template_example"
+    dir = "//src/camellia/camellia_template_example"
   },
 
   # F8 (test only, repository-only): a third-party applet that crashes on

@@ -55,6 +55,12 @@ Fuchsia differences, all in the fork's patch:
 - **Trash** is the files service's (`camellia.files.Trash`, S6a): kept on
   the user's volume outside `files/`, viewed read-only at `/trash`.
 - **Recents** is Files' own list, by location, in its `/data` (S6b).
-- **New Window** and **Open in New Window** open a new tab: there is no second
-  process on Fuchsia, and the app host starts one instance per app
-  (LIBCOSMIC_APPS_PLAN.md, "A second instance").
+- **New Window** and **Open in New Window** start a second instance through the
+  app host, not the executable (`documentation/new_window.md`).
+- **Closing during a copy** (or other work with a progress bar) asks first:
+  the desktop ends an app with its last window, which left a cut-off file
+  under its real name. Keep open, or Stop and close, which waits until the
+  half-copied file is removed. An archive being created or extracted is left
+  as it is, as with the progress bar's own stop button. A logout is declined
+  the same way; Force Quit does not ask.
+- A cancelled copy is cancelled, not "Failed operations" (upstream's bug).

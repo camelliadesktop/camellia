@@ -4,3 +4,10 @@
 
 search = Căutare aplicații
 no-matches = Nicio aplicație găsită
+all = Toate
+productivity = Productivitate
+media = Multimedia
+internet = Internet
+system = Sistem
+utilities = Utilitare
+empty = Nicio aplicație

@@ -21,13 +21,18 @@ apply = Apply
 revert = Revert
 remove = Remove
 auto = Auto
-auto-value = Auto ({ $value })
 follow-theme = Follow theme
 
 # Appearance.
 style = Style
 light = Light
 dark = Dark
+mode-schedule = Change at
+mode-schedule-sun = Sunrise and sunset
+mode-schedule-own = Times you choose
+mode-schedule-sun-description = In the city of your time zone.
+light-from = Light from
+dark-from = Dark from
 dark-theme = Dark theme
 light-theme = Light theme
 colours = Colours
@@ -129,8 +134,8 @@ edge-margin = Edge margin
 background-opacity = Background opacity
 background-opacity-description = 0 is fully transparent; 1 is solid.
 top-bar = Top bar
-top-bar-opacity = Top bar opacity
-top-bar-opacity-description = Auto keeps top bar text readable over your wallpaper.
+top-bar-shade = Top bar shade
+top-bar-shade-description = How strongly the wallpaper is softened behind the top bar. 0% is off; 100% makes its text easiest to read.
 menu-spacing = Menu spacing
 menu-spacing-description = Gap between the top bar and open menus.
 panel-applets = Panel applets
@@ -138,6 +143,7 @@ applets-note = Notifications always stays last. App applets added or removed tak
 applet-clock = Clock
 applet-volume = Volume
 applet-network = Network
+applet-display = Display
 applet-battery = Battery
 applet-notifications = Notifications
 applet-monitor = System Monitor
@@ -162,8 +168,10 @@ screen-off-after = Turn display off after
 screen-off-after-description = Turn off the screen when idle. Any key or movement wakes it. Set to 0 to disable.
 
 # Fonts.
-font-sample = The quick brown fox jumps over the lazy dog.
-fonts-in-use = Interface: { $interface } ({ $interfaceWeight })  ·  Monospace: { $monospace } ({ $monospaceWeight })
+# Not translated: each language's own sentence, from Pango's table
+# (pango-language-sample-table.h), which font pickers on Linux show.
+font-sample = The wizard quickly jinxed the gnomes before they vaporized.
+fonts-in-use = Interface: { $interface }  ·  Monospace: { $monospace }
 typography = Typography
 default-font = Default
 default-named-font = Default ({ $font })
@@ -171,27 +179,16 @@ interface-font = Interface font
 interface-font-description = Used for window titles, menus, and apps. Default is IBM Plex Sans.
 monospace-font = Monospace font
 monospace-font-description = Used in terminals, code editors, and fixed-width text.
-weight = Weight
-interface-weight-description = Weight for interface text.
-monospace-weight-description = Weight for fixed-width text.
 hinting = Crisp text hinting
 hinting-description = On aligns letters to the pixel grid (sharper, Windows style). Off keeps smooth, natural letter shapes (macOS style).
+stem-darkening = Stem darkening
+stem-darkening-description = Makes text a little heavier, and light text on dark clearer (macOS style). Needs smooth text.
 installed-fonts = Installed fonts
 fonts-unavailable = Font library is unavailable.
 all-fonts = All fonts
 more-fonts = More fonts
 favourites = Favorites
 reset-fonts = Reset fonts
-weight-thin = Thin
-weight-extra-light = Extra Light
-weight-light = Light
-weight-regular = Regular
-weight-text = Text
-weight-medium = Medium
-weight-semibold = Semibold
-weight-bold = Bold
-weight-extra-bold = Extra Bold
-weight-black = Black
 
 # Input.
 pointer = Pointer

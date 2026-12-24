@@ -30,6 +30,11 @@
             startup: "lazy",
         },
         {
+            name: "display",
+            url: "fuchsia-pkg://fuchsia.com/camellia_display_applet#meta/camellia_display_applet.cm",
+            startup: "lazy",
+        },
+        {
             name: "network",
             url: "fuchsia-pkg://fuchsia.com/camellia_network_applet#meta/camellia_network_applet.cm",
             startup: "lazy",
@@ -182,6 +187,7 @@
             to: [
                 "#audio",
                 "#clock",
+                "#display",
                 "#monitor",
                 "#network",
                 "#notifications",
@@ -197,6 +203,7 @@
             to: [
                 "#audio",
                 "#clock",
+                "#display",
                 "#monitor",
                 "#network",
                 "#notifications",
@@ -210,6 +217,7 @@
             to: [
                 "#audio",
                 "#clock",
+                "#display",
                 "#monitor",
                 "#network",
                 "#notifications",
@@ -223,6 +231,7 @@
             to: [
                 "#audio",
                 "#clock",
+                "#display",
                 "#monitor",
                 "#network",
                 "#notifications",
@@ -250,6 +259,18 @@
             ],
             from: "parent",
             to: [ "#audio" ],
+            availability: "optional",
+        },
+
+        // F10: the mode, and the desktop's two switches, for the display
+        // applet alone.
+        {
+            protocol: [
+                "camellia.settings.ModeManager",
+                "camellia.window.DesktopControl",
+            ],
+            from: "parent",
+            to: [ "#display" ],
             availability: "optional",
         },
 

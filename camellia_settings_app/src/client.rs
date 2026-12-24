@@ -51,6 +51,9 @@ pub struct ThemeState {
     pub dark_name: String,
     pub light_name: String,
     pub is_dark: bool,
+    /// G9: the mode follows `schedule`.
+    pub auto_mode: bool,
+    pub schedule: fsettings::ModeSchedule,
     pub customized: bool,
     /// The effective builder's RON.
     pub builder: String,
@@ -86,6 +89,10 @@ fn config_manager() -> Result<fsettings::ConfigManagerProxy, String> {
         *cell = Some(p.clone());
         Ok(p)
     })
+}
+
+fn mode_manager() -> Result<fsettings::ModeManagerProxy, String> {
+    connect_to_protocol::<fsettings::ModeManagerMarker>().map_err(|e| format!("ModeManager: {e:?}"))
 }
 
 fn theme_manager() -> Result<fsettings::ThemeManagerProxy, String> {
@@ -225,6 +232,12 @@ pub fn start() {
                             dark_name: snap.dark_name.unwrap_or_default(),
                             light_name: snap.light_name.unwrap_or_default(),
                             is_dark: chrome.is_dark.unwrap_or(true),
+                            auto_mode: snap.auto_mode.unwrap_or(false),
+                            schedule: snap.schedule.unwrap_or(fsettings::ModeSchedule {
+                                own_times: false,
+                                light: 7 * 60,
+                                dark: 19 * 60,
+                            }),
                             customized: snap.customized.unwrap_or(false),
                             builder,
                             chrome,
@@ -716,6 +729,8 @@ pub enum ThemeCall {
     SetMode {
         prefer_dark: bool,
     },
+    /// G9: `None` keeps the last schedule.
+    SetAutoMode(Option<fsettings::ModeSchedule>),
     Customize {
         prefer_dark: bool,
         fragment: String,
@@ -757,7 +772,14 @@ pub fn theme<M: Send + 'static>(callv: ThemeCall, map: fn(Outcome) -> M) -> cosm
                     ThemeCall::SelectLight(name) => {
                         m.select_light(&name).await.map_err(t)?.map_err(|e| format!("{e:?}"))
                     }
-                    ThemeCall::SetMode { prefer_dark } => m.set_mode(prefer_dark).await.map_err(t),
+                    ThemeCall::SetMode { prefer_dark } => {
+                        mode_manager()?.set_mode(prefer_dark).await.map_err(t)
+                    }
+                    ThemeCall::SetAutoMode(schedule) => mode_manager()?
+                        .set_auto_mode(schedule.as_ref())
+                        .await
+                        .map_err(t)?
+                        .map_err(|e| format!("{e:?}")),
                     ThemeCall::Customize { prefer_dark, fragment } => m
                         .customize(prefer_dark, buffer(&fragment)?)
                         .await

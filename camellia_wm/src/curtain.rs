@@ -132,6 +132,12 @@ pub(crate) fn is_up(state: Option<SessionState>, accounts_absent: bool) -> bool 
     }
 }
 
+/// F10: whether the user's switch holds back the idle lock and the screen-off.
+/// Not once the session is locked: the screen may then go off as usual.
+pub(crate) fn held_awake(state: Option<SessionState>, keep_screen_on: bool) -> bool {
+    keep_screen_on && state == Some(SessionState::Active)
+}
+
 /// Whether the idle lock is due: an active session, a timeout, that much
 /// time since the last input, and not already asked.
 pub(crate) fn idle_due(
@@ -229,6 +235,9 @@ impl crate::CamelliaWm {
     }
 
     pub(crate) fn idle_tick(&mut self) -> Result<(), anyhow::Error> {
+        if held_awake(self.session.session_state, self.session.keep_screen_on.is_some()) {
+            return Ok(());
+        }
         let idle_for = Duration::from_nanos(
             (zx::MonotonicInstant::get() - self.session.last_input).into_nanos().max(0) as u64,
         );
@@ -257,6 +266,17 @@ mod tests {
         assert!(!is_up(Some(SessionState::Active), false));
         // A state report wins over "no daemon".
         assert!(is_up(Some(SessionState::Locked), true));
+    }
+
+    /// F10: "Keep the screen on" holds for an active session only; a locked
+    /// one's screen still goes off.
+    #[test]
+    fn the_screen_is_kept_on_only_for_an_active_session() {
+        assert!(held_awake(Some(SessionState::Active), true));
+        assert!(!held_awake(Some(SessionState::Active), false));
+        for state in [None, Some(SessionState::Locked), Some(SessionState::LoggedOut)] {
+            assert!(!held_awake(state, true), "{state:?}");
+        }
     }
 
     /// S6d: no drag behind the curtain.

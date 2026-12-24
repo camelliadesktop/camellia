@@ -51,6 +51,7 @@ impl EventLoop {
             Injected::Window(id, event) => app.window_event(window_target, id, event),
             Injected::Device(event) => app.device_event(window_target, None, event),
             Injected::ProxyWake => app.proxy_wake_up(window_target),
+            Injected::Call(f) => f(),
         }
     }
 

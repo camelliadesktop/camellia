@@ -398,6 +398,7 @@
                 // WM to `#shell` (read) and `#privileged` (write).
                 "camellia.settings.Library",
                 "camellia.settings.LibraryManager",
+                "camellia.settings.ModeManager",
                 "camellia.settings.ThemeManager",
             ],
             from: "#camellia_settings",
@@ -494,6 +495,7 @@
                 "camellia.settings.ConfigManager",
                 "camellia.settings.Library",
                 "camellia.settings.LibraryManager",
+                "camellia.settings.ModeManager",
                 "camellia.settings.Theme",
                 "camellia.settings.ThemeManager",
             ],
@@ -688,11 +690,13 @@
         },
 
         // N1: the time-zone files, for every app that links a client
-        // runtime (g8_n0_intl_design.md §6.3).
+        // runtime (g8_n0_intl_design.md §6.3), and for the settings service's
+        // automatic mode (G9).
         {
             directory: "tzdata-zoneinfo",
             from: "#camellia_zoneinfo",
             to: [
+                "#camellia_settings",
                 "#camellia_wm",
                 "#user",
             ],

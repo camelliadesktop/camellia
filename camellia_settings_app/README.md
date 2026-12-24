@@ -13,8 +13,9 @@ A navigation bar on the left, sections of rows on the right. Every change is
 applied as it is made unless the row says otherwise.
 
 **Appearance**
-- Mode and theme: Light / Dark preview cards, per-mode dark and light theme
-  selectors (both shown whichever mode is active).
+- Mode and theme: Light / Dark / Auto preview cards, per-mode dark and light
+  theme selectors (both shown whichever mode is active). Auto (G9) follows
+  sunrise and sunset in the time zone's city, or times you choose.
 - Colours: accent swatches from the theme's palette, and colour pickers for a
   custom accent, application and container backgrounds, interface text tint,
   and window hint (each with **Auto** to return to the theme's derivation).
@@ -31,7 +32,8 @@ applied as it is made unless the row says otherwise.
   animations (on/off and speed).
 
 **Dock & Panel** -- dock position cards (bottom / left / right), auto-hide,
-size and appearance, plus panel height, gap, and applet ordering.
+size and appearance, plus panel height, gap, top bar shade (C25), and the
+panel's applets: which show, and in what order.
 
 **Display** -- desktop scale presets and how non-scaling clients are shown.
 
@@ -63,23 +65,23 @@ permissions.
 
 - Configuration changes are `ConfigManager.Set` fragments naming one key
   (or, for the keyboard page, the whole `keybindings` map). Theme changes go
-  through `ThemeManager`: selection, mode, per-mode builder customisations,
-  shadow, desktop colour, menu gap.
+  through `ThemeManager`: selection, per-mode builder customisations, shadow,
+  desktop colour, menu gap; the mode goes through `ModeManager`.
 - The pages watch `Config` and `Theme`, so a change made elsewhere (for
   instance with `settings-ctl`) shows immediately.
 - FIDL runs on the runtime's `fuchsia_async` worker; the app hands it a job
   and receives the answer over a channel (`client.rs`).
 - Privilege is routing: the window manager launches this app into its own
-  `privileged` collection, the only place `ConfigManager` and `ThemeManager`
+  `settings` collection, the only place `ConfigManager` and `ThemeManager`
   are offered. No application launched any other way can reach them.
 
 ## Source
 
 - `src/main.rs` -- the application: state, messages, the navigation model,
   the colour pickers and the context drawer.
-- `src/pages.rs` + `src/*_page.rs` -- the nine settings pages (appearance,
-  wallpaper & desktop, dock & panel, display, fonts, input, keyboard, accounts,
-  apps) and shared row helpers (`page_common.rs`).
+- `src/pages.rs` + `src/*_page.rs` -- the settings pages and shared row helpers
+  (`page_common.rs`); `intl.rs`, `accounts.rs` and `apps.rs` are the pages that
+  keep state of their own.
 - `src/schema.rs` -- every configuration key the pages expose: type, range,
   unit, page and section. A unit test checks it against the provider's
   `defaults.ron` in both directions, so a new key cannot go missing from the

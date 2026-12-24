@@ -22,9 +22,8 @@ editor as on Linux.
   shown under its name) and the shared Music, Pictures and Videos
   (read-only).
 - **Off on Fuchsia:** git (no `git` program; the git pane stays empty),
-  save as root (`pkexec`), New window (it starts a second copy of the
-  executable; waits on a second instance, LIBCOSMIC_APPS_PLAN.md), links
-  (`open`).
+  save as root (`pkexec`), links (`open`). **New window** starts another
+  instance through the app host (`documentation/new_window.md`).
 - **Cut, copy and paste** go through `camellia.clipboard` (B36), within the
   editor and with every other app. A file dropped on its window or dock icon
   opens in a tab (S6d, S6e); Open Recent keeps only files it can reopen

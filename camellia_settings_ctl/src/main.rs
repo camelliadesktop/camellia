@@ -30,6 +30,7 @@ usage:
   settings-ctl theme select-dark <name>
   settings-ctl theme select-light <name>
   settings-ctl theme mode dark|light
+  settings-ctl theme mode auto [sun|<HH:MM light> <HH:MM dark>]      G9 (default: the last schedule)
   settings-ctl theme gap <px>
   settings-ctl theme desktop <#rrggbb>|theme [dark|light]      (default: the active mode)
   settings-ctl theme shadow <margin> <offset_y> <focused> <unfocused> [dark|light]
@@ -41,6 +42,7 @@ usage:
   settings-ctl theme fonts interface|mono <family>|default [weight]
   settings-ctl theme fonts star [<family>...]
   settings-ctl theme fonts hinting on|off
+  settings-ctl theme fonts darkening on|off
   settings-ctl fonts list
   settings-ctl fonts install <path>     e.g. /data/Lobster-Regular.ttf (install-font.sh pushes it there)
   settings-ctl fonts remove <file name>
@@ -134,8 +136,28 @@ async fn main() -> Result<(), Error> {
             m.select_light(name).await?.map_err(|e| anyhow::anyhow!("{e:?}"))?;
             println!("light theme: {name}");
         }
+        ["theme", "mode", "auto", when @ ..] => {
+            let schedule = match when {
+                [] => None,
+                // The own times are kept for when they are wanted again.
+                ["sun"] => {
+                    let theme = connect_to_protocol::<fsettings::ThemeMarker>()?.watch().await?;
+                    let kept = theme.schedule.context("the theme has no schedule")?;
+                    Some(fsettings::ModeSchedule { own_times: false, ..kept })
+                }
+                [light, dark] => Some(fsettings::ModeSchedule {
+                    own_times: true,
+                    light: minutes(light)?,
+                    dark: minutes(dark)?,
+                }),
+                _ => bail!("{USAGE}"),
+            };
+            let m = connect_to_protocol::<fsettings::ModeManagerMarker>()?;
+            m.set_auto_mode(schedule.as_ref()).await?.map_err(|e| anyhow::anyhow!("{e:?}"))?;
+            println!("mode: auto");
+        }
         ["theme", "mode", mode] => {
-            let m = connect_to_protocol::<fsettings::ThemeManagerMarker>()?;
+            let m = connect_to_protocol::<fsettings::ModeManagerMarker>()?;
             let dark = match *mode {
                 "dark" => true,
                 "light" => false,
@@ -276,6 +298,12 @@ async fn main() -> Result<(), Error> {
             connect_to_protocol::<fsettings::ThemeManagerMarker>()?.set_fonts(&fonts).await?;
             println!("hinting: {value}");
         }
+        ["theme", "fonts", "darkening", value @ ("on" | "off")] => {
+            let mut fonts = current_fonts().await?;
+            fonts.stem_darkening = Some(*value == "on");
+            connect_to_protocol::<fsettings::ThemeManagerMarker>()?.set_fonts(&fonts).await?;
+            println!("stem darkening: {value}");
+        }
         ["theme", "fonts", "star", families @ ..] => {
             let mut fonts = current_fonts().await?;
             fonts.starred = Some(families.iter().map(|f| f.to_string()).collect());
@@ -411,4 +439,14 @@ async fn mode_or_active(mode: Option<&str>) -> Result<bool, anyhow::Error> {
             Ok(snap.chrome.and_then(|c| c.is_dark).unwrap_or(true))
         }
     }
+}
+
+/// "19:30" as minutes after midnight.
+fn minutes(time: &str) -> Result<u16, Error> {
+    let (h, m) = time.split_once(':').context("a time is HH:MM")?;
+    let (h, m): (u16, u16) = (h.parse()?, m.parse()?);
+    if h > 23 || m > 59 {
+        bail!("{time} is not a time of day");
+    }
+    Ok(h * 60 + m)
 }

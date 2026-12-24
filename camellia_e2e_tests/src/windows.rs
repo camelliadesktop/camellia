@@ -4,18 +4,19 @@
 
 //! T4/T5 end-to-end cases for windows, input, focus, scaling, and lifecycle.
 
-use anyhow::{Error, anyhow};
+use anyhow::{Error, anyhow, bail};
 use fidl::endpoints::create_proxy;
 use fidl_camellia_test_puppet as fpuppet;
 use fidl_fuchsia_element as felement;
 use fidl_fuchsia_input as input;
+use fuchsia_async as fasync;
 use futures::StreamExt;
 
 use crate::helpers::{
     csd_content_origin, int_at, puppet_tree, side_by_side, str_at, wait_focused, wait_title,
     windows, with_timeout,
 };
-use crate::realm::Desktop;
+use crate::realm::{Desktop, TIMEOUT};
 
 /// The WM starts, presents its root view and publishes its tree.
 #[fuchsia::test]
@@ -226,6 +227,21 @@ async fn pointer_hits_at_scale() -> Result<(), Error> {
 
     let w = d.window(a).await?;
     let (cx, cy) = csd_content_origin(&w);
+    // A window has the focus before its first picture is on screen; until
+    // then Scenic has nothing to hit, and a pointer that then rests sends no
+    // second event. So move until the client sees one.
+    let deadline = fasync::MonotonicInstant::after(TIMEOUT.into());
+    loop {
+        d.move_to(cx + 30, cy + 30).await?;
+        let tree = puppet_tree(&d, "a").await?;
+        if int_at(&tree, &["puppet", "pointer_x"]).is_some_and(|x| x >= 0) {
+            break;
+        }
+        if fasync::MonotonicInstant::now() >= deadline {
+            bail!("the pointer never reached puppet a: {tree:#?}");
+        }
+        fasync::Timer::new(fasync::MonotonicDuration::from_millis(100)).await;
+    }
     let mut seen = Vec::new();
     for (dx, dy) in [(60, 60), (210, 210)] {
         d.move_to(cx + dx, cy + dy).await?;

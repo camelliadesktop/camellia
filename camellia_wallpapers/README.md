@@ -61,9 +61,11 @@ for v in d l; do
 done
 ```
 
-Each entry's `panel_strip` (C14, the luminance range under the panel) is
-measured by `fx test camellia_bg_tests`, which fails with the measured
-values for any entry that is new or changed; paste them into `index.ron`.
+`parse_panel_shade` (C25) reads the strength of the shade behind the panel from
+the configuration, for `camellia_bg`.
+
+Each entry's `hint` (C16, the wallpaper's colour) is measured by `fx test camellia_bg_tests`, which fails with the measured
+value for any entry that is new or changed; paste it into `index.ron`.
 
 `third_party_patches/gen_camellia_wallpapers.sh` re-fetches (and converts)
 the third-party files and regenerates **every** thumbnail. Adding or renaming a wallpaper also

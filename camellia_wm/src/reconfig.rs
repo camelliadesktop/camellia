@@ -22,9 +22,6 @@ impl CamelliaWm {
             .map_err(|e| anyhow::anyhow!("{e}"))
             .context("the configuration document does not parse")?;
         self.base_config = parsed;
-        // C14. A section that does not parse is no wallpaper, which the
-        // floor treats as the desktop colour.
-        self.backdrop.background = camellia_wallpapers::parse_background(text).0;
         self.reapply_config()
     }
 
@@ -80,13 +77,6 @@ impl CamelliaWm {
             self.config.theme.shadow_margin,
             self.config.theme.shadow_opacity_focused,
         );
-        self.backdrop.panel_floor = crate::config::panel_floor(
-            &self.config,
-            &self.backdrop.background,
-            self.visuals.theme_chrome.as_ref().and_then(|c| c.is_dark).unwrap_or(true),
-        );
-        let (alpha, auto) = self.panel_opacity();
-        self.inspect.record_panel_backdrop(alpha, auto && alpha > 0.0);
         // C17.
         if let Err(e) = self.reapply_popup_opacity() {
             warn!("C17: popup opacity not applied: {e:#}");
@@ -319,14 +309,12 @@ impl CamelliaWm {
             .and_then(|f| f.interface.as_ref())
             .map(|c| c.family.as_str());
         self.visuals.chrome_fonts.set_ui_family(ui_family);
-        // K5: smooth or hinted glyph outlines, from the same settings.
-        let hinting = self
-            .visuals
-            .theme_fonts
-            .as_ref()
-            .and_then(|f| f.hinting)
-            .unwrap_or(crate::chrome_fonts::DEFAULT_HINTING);
-        self.visuals.chrome_fonts.set_hinting(hinting);
+        // K5, K11: how glyphs are drawn, from the same settings.
+        let fonts = self.visuals.theme_fonts.as_ref();
+        let hinting = fonts.and_then(|f| f.hinting).unwrap_or(camellia_fonts::DEFAULT_HINTING);
+        let darkening =
+            fonts.and_then(|f| f.stem_darkening).unwrap_or(camellia_fonts::DEFAULT_STEM_DARKENING);
+        self.visuals.chrome_fonts.set_rendering(hinting, darkening);
         self.visuals.chrome_fonts.on_style_changed();
         // ...and every titlebar has to be redrawn in the new style. See
         // `chrome_restyle_pending`.
@@ -381,6 +369,31 @@ impl CamelliaWm {
                 });
             }
             Err(e) => warn!("A12: could not serialise the keyboard layout: {e}"),
+        }
+    }
+
+    pub(crate) fn desktop_row(&self) -> crate::snapshot::DesktopRow {
+        crate::snapshot::DesktopRow {
+            tiling: self.motion.tiling_mode,
+            keep_screen_on: self.session.keep_screen_on.is_some(),
+        }
+    }
+
+    /// F10: tell every `DesktopControl.Watch` watcher.
+    pub(crate) fn publish_desktop(&mut self) {
+        let row = self.desktop_row();
+        self.lifecycle.observers.publish_desktop(&row);
+    }
+
+    /// F10: hold back the idle lock and the screen-off for as long as the
+    /// connection `by` lives, or stop.
+    pub(crate) fn set_keep_screen_on(&mut self, by: Option<crate::window_service::ConnectionId>) {
+        if self.session.keep_screen_on != by {
+            info!("F10: keep the screen on: {}", by.is_some());
+            self.session.keep_screen_on = by;
+            // The time so far was not idling towards anything.
+            self.note_input();
+            self.publish_desktop();
         }
     }
 

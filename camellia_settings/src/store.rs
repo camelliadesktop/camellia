@@ -114,6 +114,18 @@ fn put_path(value: &mut Value, path: &[&str], taken: Value) {
     *value = from_fields(fields);
 }
 
+/// C25: `panel.opacity` was once a number or `"auto"`; a layer saved with the
+/// word goes back to the default, a number, so every reader sees the same.
+fn drop_retired(layer: &mut Value) {
+    const PATH: [&str; 2] = ["panel", "opacity"];
+    let word = as_fields(layer)
+        .and_then(|f| as_fields(f.get(PATH[0])?)?.remove(PATH[1]))
+        .is_some_and(|v| matches!(v, Value::String(_)));
+    if word {
+        take_path(layer, &PATH);
+    }
+}
+
 fn is_empty(value: &Value) -> bool {
     as_fields(value).is_some_and(|f| f.is_empty())
 }
@@ -202,7 +214,8 @@ impl Store {
             Some(t) => parse_fragment(t),
         };
         match parsed {
-            Ok(value) => {
+            Ok(mut value) => {
+                drop_retired(&mut value);
                 self.user = Some(self.split(value).1);
                 Ok(())
             }
@@ -293,7 +306,8 @@ impl Store {
     /// longer parses is dropped with the error returned, so a corrupt store
     /// degrades to the defaults rather than to no configuration.
     pub fn with_overrides(mut self, overrides_ron: &str) -> Result<Self, FragmentError> {
-        let value = parse_fragment(overrides_ron)?;
+        let mut value = parse_fragment(overrides_ron)?;
+        drop_retired(&mut value);
         self.overrides = value;
         Ok(self)
     }

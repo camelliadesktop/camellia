@@ -56,6 +56,12 @@ nothing else in Camellia spells a month or a decimal point.
 Spanish addresses the reader as *tú* ("Escribe para ver más"), as GNOME and
 COSMIC do, never *usted*.
 
+## The font sample
+
+`font-sample` (Settings > Fonts) is not a translation: each language has its own
+sentence, from Pango's `pango-language-sample-table.h`, the one Linux font
+pickers show. A new language takes its sentence from there.
+
 ## Checking
 
 `python3 src/camellia/tools/check_catalogues.py` (part of `run_all.py`'s host

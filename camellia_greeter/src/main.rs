@@ -914,8 +914,9 @@ async fn main() -> Result<(), anyhow::Error> {
     winit_fuchsia_runtime::bootstrap_as(winit_fuchsia_runtime::shell::SurfaceRole::ShellSurface)
         .await?;
     let (width, height) = winit_fuchsia_runtime::initial_logical_size().unwrap_or((1280.0, 800.0));
-    let settings =
-        Settings::default().size(cosmic::iced::Size::new(width.max(1.0), height.max(1.0)));
+    let settings = Settings::default()
+        .resizable(Some(0.0))
+        .size(cosmic::iced::Size::new(width.max(1.0), height.max(1.0)));
     cosmic::app::run::<Greeter>(settings, ())?;
     Ok(())
 }

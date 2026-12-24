@@ -8,3 +8,8 @@ src/camellia/documentation/w0_w3a_wgpu_backend.md). Local change: the
 [dev-dependencies] and [[bench]] sections are removed (winit, pollster and
 criterion would be resolved and vendored for nothing); benches/, examples/
 and samples/ are not copied.
+Camellia (K11, src/shader.wgsl, src/text_render.rs): a glyph with cosmic-text's
+`STEM_DARKENING` flag, on an sRGB-blended (`ColorMode::Web`) target, is drawn
+as a third content type whose coverage is corrected for light text: the formula
+of cosmic-text's `light_text_coverage`, which must stay the same
+(src/camellia/documentation/k11_stem_darkening.md).

@@ -1,0 +1,110 @@
+# Copyright 2026 The Camellia Contributors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# T-APP: a libcosmic application made by tools/new_app.py: its binary, component
+# and Camellia package, and its applet's (documentation/t_app_templates.md).
+#
+#   cosmic_app("weather") {
+#     version = "0.1.0"
+#     license = "BSD-3-Clause"
+#     repository_url = "https://example.org/weather"
+#     sources = [ "src/main.rs" ]           # src/main.rs is the root
+#     catalogue = [ "i18n/en/weather.ftl" ] # every language's file
+#     has_applet = true                     # optional: applet/main.rs
+#     deps = [ ... ]                        # optional: more crates
+#     has_unit_tests = true                 # optional: <name>_tests
+#   }
+#
+# The target's name is the package's, the binary's, the catalogue's and the
+# folder's.
+
+import("//build/components.gni")
+import("//build/rust/rustc_binary.gni")
+import("//src/camellia/camellia_apps/camellia_app_package.gni")
+
+template("cosmic_app") {
+  _name = target_name
+  _has_unit_tests = defined(invoker.has_unit_tests) && invoker.has_unit_tests
+  _inputs = invoker.catalogue + [
+              "icon.svg",
+              "Cargo.toml",
+              "i18n.toml",
+            ]
+  _rustenv = [
+    "CARGO_MANIFEST_DIR=" + rebase_path(".", root_build_dir),
+    "CARGO_PKG_NAME=$_name",
+    "CARGO_PKG_VERSION=" + invoker.version,
+    "CARGO_PKG_LICENSE=" + invoker.license,
+    "CARGO_PKG_REPOSITORY=" + invoker.repository_url,
+  ]
+
+  rustc_binary("${_name}_bin") {
+    output_name = _name
+    edition = "2024"
+    source_root = "src/main.rs"
+    sources = invoker.sources
+    inputs = _inputs
+    rustenv = _rustenv
+    with_unit_tests = _has_unit_tests
+    deps = [
+      "//src/camellia/winit_fuchsia_runtime",
+      "//src/lib/fuchsia",
+      "//third_party/rust_crates:anyhow",
+      "//third_party/rust_crates:i18n-embed",
+      "//third_party/rust_crates:i18n-embed-fl",
+      "//third_party/rust_crates:libcosmic",
+      "//third_party/rust_crates:log",
+      "//third_party/rust_crates:rust-embed",
+    ]
+    if (defined(invoker.deps)) {
+      deps += invoker.deps
+    }
+  }
+
+  fuchsia_component("${_name}_component") {
+    component_name = _name
+    manifest = "meta/$_name.cml"
+    deps = [ ":${_name}_bin" ]
+  }
+  _components = [ ":${_name}_component" ]
+
+  if (defined(invoker.has_applet) && invoker.has_applet) {
+    rustc_binary("${_name}_applet_bin") {
+      output_name = "${_name}_applet"
+      edition = "2024"
+      source_root = "applet/main.rs"
+      sources = [ source_root ]
+      inputs = _inputs
+      rustenv = _rustenv
+      deps = [
+        "//src/camellia/camellia_l10n",
+        "//src/camellia/winit_fuchsia_runtime",
+        "//src/lib/fuchsia",
+        "//third_party/rust_crates:anyhow",
+        "//third_party/rust_crates:libcosmic",
+        "//third_party/rust_crates:log",
+      ]
+    }
+
+    fuchsia_component("${_name}_applet_component") {
+      component_name = "${_name}_applet"
+      manifest = "meta/${_name}_applet.cml"
+      deps = [ ":${_name}_applet_bin" ]
+    }
+    _components += [ ":${_name}_applet_component" ]
+  }
+
+  if (_has_unit_tests) {
+    fuchsia_unittest_package("${_name}_tests") {
+      deps = [ ":${_name}_bin_test" ]
+    }
+  }
+
+  camellia_app_package(_name) {
+    app_metadata = "app.ron"
+    app_icon = "icon.svg"
+    package_name = _name
+    deps = _components
+  }
+}

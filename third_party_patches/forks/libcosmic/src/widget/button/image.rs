@@ -5,6 +5,7 @@ use super::Builder;
 use crate::Element;
 use crate::widget::image::Handle;
 use crate::widget::{self};
+use iced_core::font::Weight;
 use iced_core::widget::Id;
 use iced_core::{Length, Padding};
 use std::borrow::Cow;
@@ -46,7 +47,7 @@ impl<'a, Message> Button<'a, Message> {
             icon_size: 16,
             line_height: 20,
             font_size: 14,
-            font_weight: crate::font::regular_weight(),
+            font_weight: Weight::Normal,
             class: crate::theme::style::Button::Image,
             variant,
         }

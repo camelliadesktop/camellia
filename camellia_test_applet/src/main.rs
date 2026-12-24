@@ -156,7 +156,7 @@ async fn main() -> Result<(), anyhow::Error> {
     winit_fuchsia_runtime::bootstrap_as(winit_fuchsia_runtime::shell::SurfaceRole::ShellSurface)
         .await?;
     cosmic::app::run::<TestApplet>(
-        Settings::default().size(cosmic::iced::Size::new(WIDTH, HEIGHT)),
+        Settings::default().resizable(Some(0.0)).size(cosmic::iced::Size::new(WIDTH, HEIGHT)),
         (),
     )?;
     Ok(())

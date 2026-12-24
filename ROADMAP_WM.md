@@ -53,6 +53,19 @@ test (a T3 scenario or a T4 e2e case) and keeps `testing/run_all.py` green.
 - **G1 "reads correctly"** and the **G5 wallpaper chooser**: judgement /
   needs Settings widget rects.
 
+## Known issues
+
+- **A window manager crash in one rare moment can hang the desktop** until a
+  reboot. *When:* it crashes within about 40 ms of launching a part of the shell
+  (panel, dock, launcher), before that part has connected to it; most likely
+  while the desktop starts. *Why:* the new part's first connection waits for
+  the window manager to start again, and the old one, still stopping, waits for
+  that connection to finish. *Not affected:* a crash of a running desktop (back
+  in about 2 s, `wm_restart`) and the end or restart of a session
+  (`session_restart`); both are fixed and tested. *Decision:* not worth fixing;
+  the wait is inside Fuchsia's component framework
+  (`documentation/h7_wm_restart.md` §9).
+
 ## Epic A — Foundations
 
 - **A16 — `camellia_play`'s nested view receives pointer input** *(deferred:
@@ -64,29 +77,28 @@ test (a T3 scenario or a T4 e2e case) and keeps `testing/run_all.py` green.
 
 ## Epic C — Chrome: the default theme
 
-Phases A and B and the defaults rounds are done (ROADMAP.md). **Non-goal:
+C0-C25 are done but C15 (ROADMAP.md). **Non-goal:
 runtime blur** (Flatland has none; H3 is a design after W6).
 
 - **Parked: C15a / C15 — wallpaper-through surfaces** (phase C). Not needed
-  (operator decision, after C16's A/B: the hue-only hint is adequate).
-  The design (one shared pre-blurred wallpaper image cropped under every
-  window; libcosmic's frosted surfaces) is in git:
-  `git show 41ba9ea:ROADMAP_WM.md`, Epic C.
+  (operator decision: C16's hue-only hint is adequate).
+  The idea: one shared pre-blurred wallpaper image cropped under every
+  window, with libcosmic's frosted surfaces over it.
 - **Unscheduled:** an accent that follows the wallpaper (macOS
   "multicolor"), after C16; a high-contrast variant of each default theme.
 
 ## Epic E — Shell surfaces
 
-E0-E6 are complete (ROADMAP.md). Unscheduled follow-ons, none planned:
+E0-E6 and E4b are complete (ROADMAP.md). Unscheduled follow-ons, none planned:
 
 - writable dock favourites (one `LibraryManager` verb);
-- fuzzy launcher ranking and package-metadata discovery;
-- the WM as a notification sender ("window not responding");
+- the launcher (E4b): matching that forgives typing errors, and recent apps;
+- a notification that a window is not responding (G4c shows a cursor);
 - Do Not Disturb as a settings key.
 
 ## Epic F — Applets
 
-F0-F9 are complete (ROADMAP.md), F4b in part. Each applet is an ordinary
+F0-F10 are complete (ROADMAP.md) but F4b, built in part. Each applet is an ordinary
 libcosmic app: a static child of the panel with its own offers and a
 catalogue entry (F0), or an installed app's (F8). Copy
 `camellia_clock_applet`.
@@ -104,6 +116,8 @@ catalogue entry (F0), or an installed app's (F8). Copy
 
 **Follow-ups, verified on the NUC (H0a):**
 
+- Night light in the display applet (F10): whether Scenic's colour matrix reaches
+  the screen (`documentation/f10_display_applet.md` §3).
 - what the NUC's keyboard sends for mute and keyboard-page volume (F5 §2.5);
 - **the ACPI power button**: x64 Fuchsia has had no driver for it since
   December 2023 (`dev-pwrbtn` removed, commit `63c2b21a594`), so the NUC's
@@ -123,7 +137,8 @@ catalogue entry (F0), or an installed app's (F8). Copy
 - moving an applet to another group of the bar, in Settings (F9 orders
   within a group only);
 - an output picker, once the platform has an API (F5);
-- an inhibit, so a fullscreen video holds the screen on (F3);
+- an inhibit an app can ask for, so a fullscreen video holds the screen on
+  (F3; the display applet has the user's own switch, F10);
 - a greeter message after a refused restart (F7 §9);
 - the F3 and F5 FEMU QA by hand (F3 §9.4, F5 §9.4);
 - in the fork's iced `mouse_area`, `on_enter` is still published twice
@@ -132,19 +147,6 @@ catalogue entry (F0), or an installed app's (F8). Copy
 ## Epic G — Platform polish
 
 - **G2 — Multi-display**: per-display work areas, struts, placement.
-- **G4c — A window that stops responding** (follow-on to G4b, done:
-  documentation/g4b_app_cursor_shapes.md; its own design doc first). **Why:** the WM cannot tell a hung app from an idle one: input
-  is injected without acknowledgement and an app's frames are its own
-  Flatland session. **Scope:** a ping on `WindowSelf` (a hanging get the
-  window answers with a pong), sent only when the user gives the window
-  input or asks it to close, never on a timer; no pong within a few seconds
-  shows the `wait` spinner over that window's content, and possibly a "not
-  responding: Wait / Force quit" dialog on close. Only windows that subscribe
-  are judged (Chromium and carnelian never are). The pong must be answered
-  from the iced event loop, not the runtime's FIDL worker thread, or a
-  frozen UI still answers. **Acceptance:** a puppet window that blocks its
-  UI thread gets the spinner after the timeout and loses it when it recovers;
-  an idle desktop sends no pings.
 - **Unscheduled:**
   - **Typing Chinese, Japanese and Korean**: an input method (candidate
     window, composition), interposed through the WM; the text already
@@ -152,25 +154,20 @@ catalogue entry (F0), or an installed app's (F8). Copy
   - **a first-boot setup step** for the language and time zone (an admin sets
     both in Settings today): with P0d, for real devices.
 
-G8 (language, region and time zone) and A12b (the keyboard indicator) are
-done; what is left of internationalisation is ROADMAP_LIBCOSMIC.md, Epic N.
+G1 and G3-G9 are done (ROADMAP.md); what is left of internationalisation is
+ROADMAP_LIBCOSMIC.md, Epic N.
 
 ## Epic K — Assets: conventions
 
-K1-K10 are done (ROADMAP.md); K11 is planned.
+K1-K11 are done (ROADMAP.md).
 
-- Text is **IBM Plex Sans**, code **JetBrains Mono**, unhinted. Any font or
+- Text is **IBM Plex Sans**, code **JetBrains Mono**, unhinted, with
+  stem darkening (K11). Any font or
   rasterization change moves every text measurement: land it alone and
   re-bless only the text crops.
 - A new family is a file in `camellia_font_server/fonts/` + a catalog line
   (+ a `groups` entry). An interface font needs every weight with italics, or
   one variable file per style; never mix a family's static and variable files.
-- **K11 — Stem darkening, then Regular (operator decision).** Thicken glyph
-  outlines slightly at small sizes, as macOS does, then return the interface
-  weight from Medium to Regular. K5 left it out by choice. swash's
-  `Render::embolden` and cosmic-text's `swash_image` are the one place
-  titles, CPU-drawn and GPU-drawn apps share. The operator chooses the strength
-  on screen; the goldens are re-blessed once, at the end.
 - **Follow-ups, unscheduled:** persist the font server's index (cold boot is
   ~1 s with ~250 files; measure on the NUC first); expose a variable font's
   named instances in the picker; cosmic-text drives only `wght` (no `opsz`).
@@ -310,9 +307,9 @@ Accounts, the logout audit.
 ### Epic S — Storage and files
 
 S0-S6, S6d and S6e are done (ROADMAP.md): the file model, the files service, Open With,
-the Files app in the user layer, the system file chooser (S3 = B35; the
-Text Editor), file associations, the Trash, Recents, and drag-and-drop
-within an app and across apps. S5 (the Files app) was pulled forward as S3.2.
+the Files app in the user layer, the system file chooser, the Text Editor,
+file associations, the Trash, Recents, and drag-and-drop within an app and
+across apps.
 
 - **Drops on the panel and the desktop** (unscheduled; S6e did the dock):
   only once something on them stands for an app or a folder.
@@ -417,17 +414,14 @@ collected in `documentation/br_backlog.md`.
 
 ## Recommended sequencing
 
-1. **H0a now** (Intel NUC 11 bring-up; the H0d appliance is done as an alpha),
-   then **H0** on the NUC; **H6** locks in the baseline. H0's Scenic and 4K
+1. **H0a now** (Intel NUC 11 bring-up), then **H0** on the NUC; **H6** locks in the baseline. H0's Scenic and 4K
    numbers decide W6 (ROADMAP_LIBCOSMIC.md: optional VIM3 leg W6v, a one-week
    spike W6a, then the Intel driver W6).
 2. **Shell fleet:** complete but F4b, which follows H0a.
-3. **Text:** K11 (stem darkening, then Regular), on the emulator, in
-   parallel with the NUC work; the full golden suite runs before it starts.
-4. **Platform services:** P0d and P0c (release config, publishing) before
+3. **Platform services:** P0d and P0c (release config, publishing) before
    real devices; P8 when there is a second channel; U3 after the initial
    release.
-5. **Scale and hardening:** G2, H1/H2/H4; H9 only after H0 (then B24); A16
+4. **Scale and hardening:** G2, H1/H2/H4; H9 only after H0 (then B24); A16
    when needed; H3 after W6.
-6. **The browser:** BR4, then BR7's stages, when the browser is next
+5. **The browser:** BR4, then BR7's stages, when the browser is next
    taken up.

@@ -243,6 +243,11 @@ process, not only the engine, may create executable memory.
     └── inspect.rs                               root/browser, for the scenarios
 ```
 
+## Languages
+
+Eleven, in `i18n/` ([camellia_l10n](../camellia_l10n/README.md)); the name and
+summary the launcher and the Store show are in `app.ron`.
+
 ## Tests
 
 - `fx test camellia_browser_tests` (address resolution, connection badge,

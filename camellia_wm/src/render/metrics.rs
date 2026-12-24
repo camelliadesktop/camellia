@@ -187,6 +187,8 @@ pub struct WmMetrics {
     /// S3.3: presses on a window with a dialog open, which went to the
     /// dialog's focus instead of the window.
     pub modal_presses_total: u64,
+    /// G4c: windows asked whether they are there.
+    pub pings_total: u64,
     /// S6d: drags that ended in a drop, and that ended without one.
     pub drags_dropped_total: u64,
     pub drags_cancelled_total: u64,

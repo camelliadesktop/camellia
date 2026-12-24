@@ -247,9 +247,18 @@ privileged applications). By then an ending session has ended; if the daemon
 only crashed, the surfaces held back are launched after the delay. On the same
 restarts: 0 launches in 10 teardowns, 22 held.
 
-**Left**: a window manager that dies within some 40 ms of launching a surface,
-before that surface has connected, can still meet §2.3: a crash, or a stop by
-hand.
+**Left, and accepted (operator decision)**: a window manager that dies, or is
+stopped by hand, within some 40 ms of launching a surface.
+
+| Moment | What happens |
+|---|---|
+| The surface has connected | `wm_link` latches: it opens nothing more, and the restart works |
+| The session is ending | nothing is launched for 10 s, so there is no such surface |
+| The surface has not connected yet | it has seen no window manager go, so it connects: §2.3's deadlock, until a reboot |
+
+The last is most likely while the desktop starts, when every surface is
+launched at once. The wait is in the component framework, so there is no small
+fix in Camellia.
 
 Tests: `nothing_is_launched_for_a_while_after_the_accounts_daemon_goes`; the
 `session_restart` scenario, which also reads the log for a launch in the

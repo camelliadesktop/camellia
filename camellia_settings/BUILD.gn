@@ -18,6 +18,7 @@ rustc_binary("bin") {
 
     # S4: the library schema, to check a default names a listed app.
     "//src/camellia/camellia_apps:schema",
+    "//src/camellia/camellia_fonts",
     "//src/camellia/camellia_hanging_get",
     "//src/camellia/camellia_relaunch",
     "//src/camellia/camellia_session_client",
@@ -32,12 +33,16 @@ rustc_binary("bin") {
     "//src/lib/fuchsia",
     "//src/lib/fuchsia-async",
     "//src/lib/fuchsia-component",
+    "//src/lib/fuchsia-runtime",
     "//third_party/rust_crates:anyhow",
     "//third_party/rust_crates:cosmic-theme",
     "//third_party/rust_crates:futures",
 
     # G8a: language tags, likely regions and the IANA zone list.
     "//third_party/rust_crates:icu",
+
+    # G9: local time, for the automatic mode.
+    "//third_party/rust_crates:jiff",
     "//third_party/rust_crates:log",
     "//third_party/rust_crates:ron",
     "//third_party/rust_crates:serde",
@@ -46,6 +51,7 @@ rustc_binary("bin") {
   sources = [
     "src/account.rs",
     "src/associations.rs",
+    "src/auto_mode.rs",
     "src/convert.rs",
     "src/files.rs",
     "src/intl.rs",
@@ -56,6 +62,7 @@ rustc_binary("bin") {
     "src/persist.rs",
     "src/setui.rs",
     "src/store.rs",
+    "src/sun.rs",
     "src/theme.rs",
   ]
 
@@ -63,6 +70,7 @@ rustc_binary("bin") {
     # C10: the lint checks the spec sheet it generates against this doc.
     "../documentation/c10_theme_spec_and_lint.md",
     "data/defaults.ron",
+    "data/zone_places.tsv",
     "../camellia_files/app.ron",
     "data/apps.ron",
     "data/themes/camellia-dark.ron",

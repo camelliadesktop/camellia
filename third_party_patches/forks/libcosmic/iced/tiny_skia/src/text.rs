@@ -289,6 +289,15 @@ impl GlyphCache {
                 cosmic_text::SwashContent::Mask => {
                     let mut i = 0;
 
+                    // Camellia K11: light text is blended a little heavier.
+                    let table = cosmic_text::light_text_coverage(
+                        cache_key.flags,
+                        cosmic_text::Color::rgb(r, g, b),
+                    );
+                    let coverage = |c: u8| {
+                        table.map_or(c, |table| table[usize::from(c)])
+                    };
+
                     // TODO: Blend alpha
 
                     for _y in 0..image.placement.height {
@@ -298,7 +307,7 @@ impl GlyphCache {
                                     b,
                                     g,
                                     r,
-                                    image.data[i],
+                                    coverage(image.data[i]),
                                 )
                                 .premultiply(),
                             );

@@ -4,3 +4,10 @@
 
 search = Procurar aplicações
 no-matches = Nenhuma aplicação encontrada
+all = Todas
+productivity = Produtividade
+media = Multimédia
+internet = Internet
+system = Sistema
+utilities = Utilitários
+empty = Sem aplicações

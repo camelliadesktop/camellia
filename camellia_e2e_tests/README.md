@@ -104,6 +104,17 @@ async fn my_case() -> Result<(), Error> {
 | `a_popup_press_stays_in_the_popup` | E5 section 3: a press on a popup closed mid-press leaks nothing to the window under it |
 | `a_retitle_reaches_the_wm` | C1b: a client title, CJK and emoji included, reaches the WM exactly |
 | `client_state_requests_are_honoured` | C6c: maximize, restore, minimize requested by the client |
+| `an_app_that_exits_releases_its_element` | an app that ends without closing its window can be started again |
+| `an_app_starts_in_the_profiles_language_and_zone`, `an_app_starts_without_a_profile` | N1: the language and time zone an app starts with, and starting without them |
+| `an_app_sets_the_cursor_over_its_content`, `an_app_hides_the_cursor_over_its_content_only` | G4b: an app's cursor shows over its content and nowhere else |
+| `typing_hides_the_cursor_until_the_mouse_moves` | G4b |
+| `a_window_resizes_from_its_wider_edges` | G4b: the resize band outside the edges and along the top |
+| `the_spinner_animates_only_while_shown`, `a_spinner_ends_with_its_window` | presents stop when the spinner goes |
+| `a_hung_app_gets_the_spinner_until_it_recovers` | G4c: an app that stops responding |
+| `a_dialog_*`, `closing_a_dialog_unblocks_its_window` | S3.3: a dialog is centred, focused, modal, sized in the app's units, and minimizes with its window |
+| `the_chooser_*`, `a_save_onto_an_existing_name_asks_to_replace`, `a_maximized_dialog_keeps_the_picker` | S3.4, S3.5: opening and saving through the file chooser |
+| `a_second_request_for_one_window_is_busy`, `two_apps_each_get_their_own_dialog` | one chooser per window, and one per app at once |
+| `closing_the_window_cancels_its_dialog`, `stopping_the_picker_fails_every_open_dialog` | a chooser that ends early answers the app |
 | `pointer_hits_at_scale` | G1: at scale 1.5, 150 device px of motion is 100 logical px in the client |
 
 The package also runs `camellia_settings/src/store.rs`'s own unit tests,

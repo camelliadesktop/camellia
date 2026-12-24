@@ -366,6 +366,11 @@ impl Puppet {
                 }
                 Task::none()
             }
+            fpuppet::Command::Hang(ms) => {
+                log::info!("G4c: hanging for {ms} ms");
+                std::thread::sleep(std::time::Duration::from_millis(ms.into()));
+                Task::none()
+            }
             fpuppet::Command::Exit(_) => {
                 log::info!("T5a: exiting without closing a window");
                 std::process::exit(0)

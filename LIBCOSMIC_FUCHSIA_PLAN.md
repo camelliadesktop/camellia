@@ -142,6 +142,9 @@ The CPU path:
 - **Window state:** the window manager decides. The runtime forwards
   requests (`RequestState`) and reports the answers (`WatchState`); an
   un-minimize is forwarded only for a minimized window.
+- **Quitting:** an app that closes its last window stays until the window
+  manager has faded it (2 s at most), if it leaves through the event loop
+  (`iced::exit`). `process::exit` skips that, and the window vanishes.
 - **Clipboard and drag-and-drop:** the clipboard platform calls
   `camellia.clipboard` from the focused window with a short deadline. A
   drag inside one window is handled in the app; a drag across apps goes

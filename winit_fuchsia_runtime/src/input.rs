@@ -762,6 +762,38 @@ fn spawn_close_pump(koid: u64, scope: &fuchsia_async::ScopeHandle) {
     });
 }
 
+/// G4c (g4c_unresponsive_window.md): answers the window manager's "are you
+/// there?" from the event loop, where the application's `update` and `view`
+/// run -- this worker would say yes for a frozen one. The answer is the next
+/// `WatchPing`.
+fn spawn_ping_pump(koid: u64, scope: &fuchsia_async::ScopeHandle) {
+    scope.spawn_local(async move {
+        let proxy = match crate::wm_link::connect::<fidl_camellia_window::WindowSelfMarker>() {
+            Ok(proxy) => proxy,
+            Err(e) => {
+                log::warn!("G4c: failed to connect to WindowSelf for WatchPing: {e:?}");
+                return;
+            }
+        };
+        loop {
+            let Some(view_ref) = crate::views::for_call(koid, "WatchPing") else { return };
+            if let Err(e) = proxy.watch_ping(view_ref).await {
+                if !e.is_closed() {
+                    log::warn!("G4c: WatchPing: {e:?}");
+                }
+                return;
+            }
+            let (there, answer) = futures::channel::oneshot::channel();
+            winit_fuchsia::run_on_loop(Box::new(move || {
+                let _ = there.send(());
+            }));
+            if answer.await.is_err() {
+                return;
+            }
+        }
+    });
+}
+
 /// The windows the window manager last reported minimized, by koid: an
 /// "un-minimize" means something only for them (see `unminimize_request`).
 static MINIMIZED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<u64>>> =
@@ -1262,6 +1294,7 @@ pub fn spawn_input_pumps(
     spawn_focus_pump(koid, keys.clone(), scope);
     spawn_state_pump(koid, scope);
     spawn_close_pump(koid, scope);
+    spawn_ping_pump(koid, scope);
     if let Ok(kb_view_ref) = fuchsia_scenic::duplicate_view_ref(&window.view_ref) {
         if let Err(e) = spawn_keyboard_listener(kb_view_ref, koid, keys, scope) {
             log::warn!("Failed to spawn keyboard listener: {:?}", e);
@@ -1273,7 +1306,8 @@ pub fn spawn_input_pumps(
 ///
 /// A panel is clicked and can host a menu, so it wants both input streams. It
 /// has no focus, no window state and no close negotiation, so
-/// `spawn_focus_pump`, `spawn_state_pump` and `spawn_close_pump` are omitted —
+/// `spawn_focus_pump`, `spawn_state_pump`, `spawn_close_pump` and
+/// `spawn_ping_pump` are omitted —
 /// they would ask the window manager about a koid it has no window for, and
 /// the focus pump's retry budget turns that into 200 rejected round trips.
 pub fn spawn_shell_input_pumps(

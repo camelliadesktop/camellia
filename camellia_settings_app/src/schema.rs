@@ -104,7 +104,8 @@ pub enum Kind {
         max: u32,
         step: u32,
     },
-    /// A float with an inclusive range and a step.
+    /// A float with an inclusive range and a step. With the unit `%` it is a
+    /// share, 0 to 1, shown as a percentage.
     F32 {
         min: f32,
         max: f32,
@@ -112,17 +113,7 @@ pub enum Kind {
     },
     /// One of a fixed set of strings.
     Enum(&'static [&'static str]),
-    /// C20: a float like `F32`, or `"auto"` -- a value the system calculates,
-    /// shown on the slider until the user pins one.
-    AutoF32 {
-        min: f32,
-        max: f32,
-        step: f32,
-    },
 }
-
-/// C20: the word an `AutoF32` row stores for "calculated".
-pub const AUTO: &str = "auto";
 
 /// One configurable key.
 #[derive(Clone, Copy, Debug)]
@@ -217,7 +208,7 @@ pub const ROWS: &[Row] = &[
         "popup-opacity",
         "popup-opacity-description",
         Kind::F32 { min: 0.5, max: 1.0, step: 0.01 },
-        "",
+        "%",
         Wallpaper,
         "Desktop"
     ),
@@ -337,16 +328,16 @@ pub const ROWS: &[Row] = &[
         "background-opacity",
         "background-opacity-description",
         Kind::F32 { min: 0.0, max: 1.0, step: 0.05 },
-        "",
+        "%",
         DockPanel,
         "Dock"
     ),
     row!(
         "panel.opacity",
-        "top-bar-opacity",
-        "top-bar-opacity-description",
-        Kind::AutoF32 { min: 0.0, max: 1.0, step: 0.05 },
-        "",
+        "top-bar-shade",
+        "top-bar-shade-description",
+        Kind::F32 { min: 0.0, max: 1.0, step: 0.05 },
+        "%",
         DockPanel,
         "Panel"
     ),
@@ -756,15 +747,6 @@ mod tests {
                     let v = get_f64(&doc, row.path).unwrap();
                     assert!(v >= min as f64 && v <= max as f64, "{} = {v}", row.path);
                 }
-                Kind::AutoF32 { min, max, .. } => match get_f64(&doc, row.path) {
-                    Some(v) => assert!(v >= min as f64 && v <= max as f64, "{} = {v}", row.path),
-                    None => assert_eq!(
-                        get_string(&doc, row.path).as_deref(),
-                        Some(AUTO),
-                        "{}",
-                        row.path
-                    ),
-                },
                 Kind::Enum(options) => {
                     let s = get_string(&doc, row.path).unwrap();
                     assert!(options.contains(&s.as_str()), "{} = {s} not in {options:?}", row.path);

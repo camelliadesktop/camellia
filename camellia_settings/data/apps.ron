@@ -40,6 +40,7 @@
             },
             icon: "preferences-system",
             url: "camellia:settings",
+            categories: ["Settings"],
             keywords: ["preferences", "theme", "keyboard", "wallpaper"],
         ),
         (
@@ -61,6 +62,7 @@
             },
             icon: "system-software-install",
             url: "camellia:store",
+            categories: ["System", "PackageManager"],
             keywords: ["apps", "install", "update", "software"],
         ),
         (
@@ -82,6 +84,7 @@
             },
             icon: "utilities-system-monitor",
             url: "camellia:monitor",
+            categories: ["System", "Monitor"],
             keywords: ["task manager", "processes", "cpu", "memory", "disk", "network", "quit"],
         ),
     ],
@@ -95,6 +98,7 @@
         "org.camelliadesktop.CosmicGallery",
         "org.camelliadesktop.Files",
         "org.camelliadesktop.Edit",
+        "org.camelliadesktop.Calculator",
         "org.camelliadesktop.CosmicHello",
         "org.camelliadesktop.CosmicMultiWindow",
         "org.camelliadesktop.Play",

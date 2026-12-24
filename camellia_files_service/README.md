@@ -14,7 +14,8 @@ someone is logged in.
 - **Serves the folders other components are routed:**
   - `app_data` and `app_documents`, the backing of each app's two storage
     capabilities: a hidden `/data`, and a visible `/documents` shown in Files
-    under Application Data. Each app's folder is named by its app id.
+    under Application Data. Each app's folder is named by its app id, so every
+    instance of an app (New Window) has the same one.
   - `user_root` itself, for the Files app alone.
   - the read-only media folders, which an app gets only by a permission.
 - **Open With** (`camellia.files.OpenWith`, privileged: Files and

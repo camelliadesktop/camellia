@@ -61,6 +61,16 @@ open protocol Launcher {
         app_id string:255;
         documents vector<camellia.files.Document>:64;
     }) -> () error OpenError;
+
+    /// New Window: starts another instance of the app beside those running,
+    /// with the app's storage and grants, and hands it `place`
+    /// (`camellia.files.DocumentHandler.OpenPlace`) unless it is empty.
+    /// `FAILED` at nine instances. See
+    /// //src/camellia/documentation/new_window.md.
+    flexible LaunchAnother(struct {
+        app_id string:255;
+        place string:4096;
+    }) -> () error LaunchError;
 };
 
 /// SEC3: installed apps' panel applets (F8), served by the app host. The

@@ -11,12 +11,16 @@
 //! re-injection and the keyboard when it was last clicked (`Ctrl+L` / `F6`
 //! give it back to the address bar).
 
+camellia_l10n::catalogue!();
+
 mod address;
 mod engine;
 mod inspect;
 
 use anyhow::Result;
+use camellia_app_text::permission_title;
 use camellia_browser_config::Config;
+use camellia_l10n::fl;
 use cosmic::app::{Core, Settings, Task};
 use cosmic::iced::{Alignment, Color, Length, Rectangle, Size, Subscription};
 use cosmic::widget::{Id, button, column, container, icon, row, text, text_input};
@@ -234,8 +238,8 @@ impl Browser {
                     if let Some(error_page) = nav.error_page {
                         self.error_page = error_page;
                         if error_page {
-                            self.notice = Some(LOAD_FAILED.to_string());
-                        } else if self.notice.as_deref() == Some(LOAD_FAILED) {
+                            self.notice = Some(fl!("load-failed"));
+                        } else if self.notice.as_deref() == Some(fl!("load-failed").as_str()) {
                             self.notice = None;
                         }
                     }
@@ -244,17 +248,19 @@ impl Browser {
                 }
                 engine::Event::NotAllowed => {
                     self.loading = false;
-                    self.notice = Some(format!(
-                        "Web pages are turned off for {APP_NAME}. Allow \u{201c}Show web pages \
-                         and run their code\u{201d} in Settings > Apps, then restart it."
+                    self.notice = Some(fl!(
+                        "pages-not-allowed",
+                        app = APP_NAME,
+                        permission = permission_title("web.content", "Show web pages")
                     ));
                 }
                 // BR8: no engine without the network (see the event).
                 engine::Event::NetworkNotAllowed => {
                     self.loading = false;
-                    self.notice = Some(format!(
-                        "Internet access is turned off for {APP_NAME}. Allow \u{201c}Connect to \
-                         the internet\u{201d} in Settings > Apps, then restart it."
+                    self.notice = Some(fl!(
+                        "network-not-allowed",
+                        app = APP_NAME,
+                        permission = permission_title("network", "Connect to the internet")
                     ));
                 }
                 // BR6 (#7): said in the browser menu, beside the item: a
@@ -322,7 +328,8 @@ impl Browser {
                         self.quitting = true;
                     }
                     Err(e) => {
-                        self.notice = Some(format!("Could not clear browsing data: {e}"));
+                        log::warn!("could not mark the browsing data to be cleared: {e}");
+                        self.notice = Some(fl!("cannot-clear"));
                     }
                 }
             }
@@ -619,7 +626,8 @@ impl Application for Browser {
     fn footer(&self) -> Option<Element<'_, Message>> {
         let sharp = self.core.window.sharp_corners;
         let radius = window_corner_radius(cosmic::theme::active().cosmic());
-        let status = if self.loading && self.notice.is_none() { "Loading\u{2026}" } else { "" };
+        let status =
+            if self.loading && self.notice.is_none() { fl!("loading") } else { String::new() };
         let spacing = cosmic::theme::spacing();
         Some(
             container(text::caption(status))
@@ -674,7 +682,7 @@ impl Application for Browser {
         } else {
             self.address.clone()
         };
-        let input = text_input("Search or enter address", shown)
+        let input = text_input(fl!("address-hint"), shown)
             .id(address_id())
             .on_input(Message::AddressChanged)
             .on_submit(|_| Message::Submit)
@@ -692,7 +700,7 @@ impl Application for Browser {
                     .spacing(spacing.space_xxxs)
                     .align_y(Alignment::Center)
                     .push(icon::from_name("security-low-symbolic").size(16).icon())
-                    .push(text::caption("Not secure"))
+                    .push(text::caption(fl!("not-secure")))
                     .into(),
             ),
             _ => input,
@@ -715,25 +723,28 @@ impl Application for Browser {
             return vec![menu.into()];
         }
         let mut items = column::with_capacity(2).push(
-            button::text("Clear browsing data and quit")
-                .on_press(Message::ClearBrowsingData)
-                .class(cosmic::theme::Button::MenuItem)
-                .width(Length::Fill),
+            // The whole row is the item (`button::text` is only its words).
+            cosmic::widget::menu::menu_button(vec![text::body(fl!("clear-and-quit")).into()])
+                .on_press(Message::ClearBrowsingData),
         );
         if self.clear_failed {
             items = items.push(
-                container(text::caption(
-                    "Clearing failed last time; it is tried again at the next start.",
-                ))
-                .padding([spacing.space_xxxs, spacing.space_xs]),
+                container(text::caption(fl!("clear-failed")))
+                    .padding([spacing.space_xxxs, spacing.space_xs]),
             );
         }
         vec![
             menu.popup(
-                container(items)
-                    .padding(spacing.space_xxs)
-                    .width(Length::Fixed(260.0))
-                    .class(cosmic::theme::Container::Dropdown),
+                container(
+                    container(items)
+                        .padding(spacing.space_xxs)
+                        // The width of Files' menus: the label is long in most
+                        // languages.
+                        .width(Length::Fixed(360.0))
+                        .class(cosmic::theme::Container::Dropdown),
+                )
+                // Clear of the window's edge, which it is moved up against.
+                .padding([0, spacing.space_xxs]),
             )
             .into(),
         ]
@@ -783,10 +794,6 @@ fn window_colour(theme: &cosmic::cosmic_theme::Theme) -> [f32; 3] {
     let c = theme.background(false).base;
     [c.red, c.green, c.blue]
 }
-
-/// BR3: shown over the engine's (blank) error page.
-const LOAD_FAILED: &str = "This page could not be loaded. The site may be unreachable, or its \
-                           secure connection could not be verified.";
 
 fn measure_page_area() -> Task<Message> {
     Task::batch([

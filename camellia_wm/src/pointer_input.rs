@@ -731,6 +731,14 @@ impl CamelliaWm {
             }
         }
 
+        // G4c: the client has something to handle.
+        if newly_pressed != 0
+            && let Route::Child(id) = &routing.route
+            && let Some(koid) = self.koid_of_tile(id)
+        {
+            self.ping(koid);
+        }
+
         // G4b: the cursor for what this sample landed on, now that the hover
         // target and the press latch both reflect it.
         self.update_cursor();
@@ -950,7 +958,33 @@ impl CamelliaWm {
                 }
             }
         }
-        Some((id.clone(), self.view_koid_of_target(id).and_then(|koid| self.views.cursor(koid))))
+        let koid = self.view_koid_of_target(id);
+        // G4c: whatever a window asked for, it cannot be used now.
+        if koid.is_some_and(|k| !self.lifecycle.pings.is_responding(k)) {
+            use crate::render::hover::{AppCursor, CursorShape};
+            return Some((id.clone(), Some(AppCursor::Shape(CursorShape::Wait))));
+        }
+        Some((id.clone(), koid.and_then(|koid| self.views.cursor(koid))))
+    }
+
+    /// G4c: ask the window `koid`, which was just sent input, whether it is
+    /// there -- unless its client never takes the question, or one is open.
+    pub(crate) fn ping(&mut self, koid: u64) {
+        let asked_at_ns = zx::MonotonicInstant::get().into_nanos();
+        let Some(question) = self.lifecycle.pings.ask(koid, asked_at_ns) else { return };
+        if question.send().is_err() {
+            return;
+        }
+        self.metrics.pings_total += 1;
+        let sender = self.internal_sender.clone();
+        crate::scope::jobs().spawn_local(async move {
+            let wait = fuchsia_async::MonotonicDuration::from_millis(
+                crate::render::responsive::ANSWER_WITHIN_MS,
+            );
+            fuchsia_async::Timer::new(wait).await;
+            let expired = MessageInternal::PingExpired { view_ref_koid: koid, asked_at_ns };
+            let _ = sender.unbounded_send(expired);
+        });
     }
 
     /// The `ViewRef` koid of any surface the pointer can be over: a window, a

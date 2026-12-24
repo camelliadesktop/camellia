@@ -71,6 +71,9 @@ type Command = flexible union {
     /// runtime forwards as `WindowSelf.SetCursor`. A CSS / Wayland shape
     /// name (`text`, `wait`, `pointer`, ...), `hidden`, or `default`.
     9: set_cursor string:64;
+    /// G4c: block the interface's thread for this many milliseconds: an app
+    /// that has hung, and then recovers.
+    10: hang uint32;
 };
 
 @discoverable

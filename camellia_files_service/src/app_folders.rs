@@ -34,12 +34,16 @@ const DATA: &str = "data";
 
 /// The app id in a CF storage folder name, `<collection>:<app id>:0`. Element
 /// names are app ids (P1a), so the name is checked as one: no separators, no
-/// `.` or `..`, nothing a path could be built from.
+/// `.` or `..`, nothing a path could be built from. Every instance of an app
+/// has its app's folder (New Window).
 pub fn app_id(name: &str) -> Option<&str> {
     let (collection, id) = name.strip_suffix(":0")?.split_once(':')?;
     // P3b: the one validator (camellia_apps).
     let valid = camellia_apps::is_component_name;
-    (valid(collection) && valid(id)).then_some(id)
+    // The app id is what names the folder, so it is what is checked: `...2`
+    // is a component name, and its app is `..`.
+    let app = camellia_apps::app_of(id);
+    (valid(collection) && valid(app)).then_some(app)
 }
 
 /// What a path in a backing directory names.
@@ -327,6 +331,11 @@ mod tests {
             Some("org.camelliadesktop.Files")
         );
         assert_eq!(app_id("elements:a-b_c:0"), Some("a-b_c"));
+        // New Window: a second instance opens its app's folders.
+        assert_eq!(
+            app_id("files_app:org.camelliadesktop.Files.2:0"),
+            Some("org.camelliadesktop.Files")
+        );
     }
 
     #[test]
@@ -340,6 +349,10 @@ mod tests {
             ":x:0",
             "elements:..:0",
             "elements:.:0",
+            // Another instance (New Window) of `.` and of `..`.
+            "elements:..2:0",
+            "elements:...2:0",
+            "elements:..../2:0",
             "elements:a:b:0",
             "elements:a b:0",
             "elements:a\\b:0",

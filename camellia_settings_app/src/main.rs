@@ -170,7 +170,6 @@ pub enum Message {
     // Config rows.
     SetBool(&'static str, bool),
     SetNum(&'static str, f64),
-    SetAuto(&'static str),
     Draft(DraftKey, f32),
     Commit(DraftKey),
     FlushDrafts,
@@ -196,40 +195,18 @@ impl App {
         self.theme.as_ref().map(|t| t.fonts.clone()).unwrap_or_default()
     }
 
-    /// C20: what an `AutoF32` row's `"auto"` currently means -- for the
-    /// panel, the provider's calculated backdrop opacity.
-    pub fn auto_value(&self, path: &str) -> f32 {
-        match path {
-            "panel.opacity" => {
-                self.theme.as_ref().and_then(|t| t.chrome.panel_auto_opacity).unwrap_or(0.0)
-            }
-            _ => 0.0,
-        }
-    }
-
-    /// C24: the family and weight a chooser is in effect at -- the choice, or
-    /// what an unset one means (Camellia's families; the interface at Medium).
-    pub fn effective_font(&self, mono: bool) -> (String, u16) {
+    /// The family a chooser is in effect at: the choice, or Camellia's.
+    pub fn effective_font(&self, mono: bool) -> String {
         let fonts = self.fonts();
         let choice = if mono { fonts.monospace } else { fonts.interface };
-        match choice {
-            Some(c) => (c.family, c.weight),
-            None if mono => (camellia_fonts::DEFAULT_MONOSPACE_FAMILY.to_string(), 400),
-            None => (
-                camellia_fonts::DEFAULT_INTERFACE_FAMILY.to_string(),
-                camellia_fonts::DEFAULT_INTERFACE_WEIGHT,
-            ),
-        }
-    }
-
-    /// C24: the upright weights of the family a chooser is in effect at.
-    pub fn font_weights(&self, mono: bool) -> Vec<u16> {
-        let (family, _) = self.effective_font(mono);
-        self.families
-            .iter()
-            .find(|f| f.name == family)
-            .map(|f| f.weights.clone())
-            .unwrap_or_default()
+        choice.map(|c| c.family).unwrap_or_else(|| {
+            let default = if mono {
+                camellia_fonts::DEFAULT_MONOSPACE_FAMILY
+            } else {
+                camellia_fonts::DEFAULT_INTERFACE_FAMILY
+            };
+            default.to_string()
+        })
     }
 
     /// K4c: the families a font chooser offers, in order: the user's stars,
@@ -439,22 +416,10 @@ impl App {
                     0 => None,
                     i => self.font_options(mono).get(i - 1).map(|f| fsettings::FontChoice {
                         family: f.name.clone(),
-                        weight: fonts::pick_weight(self.effective_font(mono).1, &f.weights),
+                        weight: fonts::regular_weight(&f.weights),
                     }),
                 };
                 let mut fonts = self.fonts();
-                if mono {
-                    fonts.monospace = choice;
-                } else {
-                    fonts.interface = choice;
-                }
-                self.set_fonts(fonts)
-            }
-            FontsMsg::Weight { mono, index } => {
-                let Some(&weight) = self.font_weights(mono).get(index) else { return Task::none() };
-                let family = self.effective_font(mono).0;
-                let mut fonts = self.fonts();
-                let choice = Some(fsettings::FontChoice { family, weight });
                 if mono {
                     fonts.monospace = choice;
                 } else {
@@ -466,6 +431,11 @@ impl App {
             FontsMsg::Hinting(hinting) => {
                 let mut fonts = self.fonts();
                 fonts.hinting = Some(hinting);
+                self.set_fonts(fonts)
+            }
+            FontsMsg::StemDarkening(darkening) => {
+                let mut fonts = self.fonts();
+                fonts.stem_darkening = Some(darkening);
                 self.set_fonts(fonts)
             }
             FontsMsg::Star(name) => {
@@ -539,6 +509,7 @@ impl App {
     fn handle_theme(&mut self, msg: ThemeMsg) -> Task<Message> {
         match msg {
             ThemeMsg::SetMode(prefer_dark) => self.theme_call(ThemeCall::SetMode { prefer_dark }),
+            ThemeMsg::SetAutoMode(schedule) => self.theme_call(ThemeCall::SetAutoMode(schedule)),
             ThemeMsg::SelectTheme { dark, index } => {
                 let names: Vec<&String> =
                     self.themes.iter().filter(|(_, d)| *d == dark).map(|(n, _)| n).collect();
@@ -667,10 +638,6 @@ fn page_reset_fragments(page: Page, admin: bool) -> Vec<String> {
             Kind::F32 { .. } => {
                 schema::get_f64(&defaults, row.path).map(|v| schema::literal_f32(v as f32))
             }
-            Kind::AutoF32 { .. } => match schema::get_f64(&defaults, row.path) {
-                Some(v) => Some(schema::literal_f32(v as f32)),
-                None => schema::get_string(&defaults, row.path).map(|s| schema::literal_string(&s)),
-            },
             Kind::Enum(_) => {
                 schema::get_string(&defaults, row.path).map(|s| schema::literal_string(&s))
             }
@@ -970,18 +937,13 @@ impl Application for App {
                 log::warn!("G6: a settings call failed: {e}");
                 self.status = Some(e);
             }
-            Message::SetAuto(path) => {
-                self.drafts.clear(DraftKey::Config(path));
-                return self
-                    .config_set(schema::fragment(path, &schema::literal_string(schema::AUTO)));
-            }
             Message::SetBool(path, v) => {
                 return self.config_set(schema::fragment(path, &schema::literal_bool(v)));
             }
             Message::SetNum(path, v) => {
                 let row = schema::ROWS.iter().find(|r| r.path == path);
                 let lit = match row.map(|r| r.kind) {
-                    Some(Kind::F32 { .. } | Kind::AutoF32 { .. }) => schema::literal_f32(v as f32),
+                    Some(Kind::F32 { .. }) => schema::literal_f32(v as f32),
                     _ => format!("{}", v.round() as i64),
                 };
                 return self.config_set(schema::fragment(path, &lit));

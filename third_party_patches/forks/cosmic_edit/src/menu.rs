@@ -223,8 +223,6 @@ pub fn menu_bar<'a>(
                     (fl!("file")),
                     vec![
                         MenuItem::Button(fl!("new-file"), None, Action::NewFile),
-                        // Camellia: it starts a second copy of the executable.
-                        #[cfg(not(target_os = "fuchsia"))]
                         MenuItem::Button(fl!("new-window"), None, Action::NewWindow),
                         MenuItem::Divider,
                         MenuItem::Button(fl!("open-file"), None, Action::OpenFileDialog),

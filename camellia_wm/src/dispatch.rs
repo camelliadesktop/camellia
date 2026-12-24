@@ -30,6 +30,7 @@ impl CamelliaWm {
                 responder,
             } => {
                 let component_url = extract_component_url(&view_spec);
+                let element = extract_element_name(&view_spec);
                 let app_id = extract_app_id(&view_spec);
                 let initial_window_state = extract_initial_window_state(&view_spec);
                 // Read before `view_spec.viewport_creation_token` is moved out
@@ -65,6 +66,9 @@ impl CamelliaWm {
                         view_controller,
                     )
                     .await?;
+                if let Some(tile) = self.tiles.get_mut(&new_tile_id) {
+                    tile.element = element;
+                }
 
                 // A6: stash an app-suggested initial window state; applied
                 // when the tile enters the model (unless a saved state wins).
@@ -129,6 +133,7 @@ impl CamelliaWm {
                 if !self.tiles.contains_key(&tile_id) {
                     info!("Tile already removed when client requested dismiss: {tile_id}");
                 } else {
+                    self.inspect.record_closed("vanished");
                     self.remove_tile(&tile_id).context("DismissClient remove_tile")?;
                 }
                 Ok(())
@@ -137,6 +142,7 @@ impl CamelliaWm {
                 if !self.tiles.contains_key(&tile_id) {
                     info!("Tile already removed when client died: {tile_id}");
                 } else {
+                    self.inspect.record_closed("vanished");
                     self.remove_tile(&tile_id).context("ClientDied remove_tile")?;
                 }
                 Ok(())
@@ -573,8 +579,8 @@ impl CamelliaWm {
                 }
                 Ok(())
             }
-            MessageInternal::AppActivate { app_id, responder } => {
-                if self.activate_app(&app_id)? {
+            MessageInternal::AppActivate { app_id, instance, responder } => {
+                if self.activate_app(&app_id, &instance)? {
                     info!("AppActivator: brought {app_id} forward");
                 } else {
                     info!("AppActivator: {app_id} has no window yet");
@@ -640,6 +646,21 @@ impl CamelliaWm {
             MessageInternal::WindowWatchLayout { conn, responder } => {
                 let row = self.layout_row();
                 self.lifecycle.observers.watch_layout(conn, responder, &row);
+                Ok(())
+            }
+            MessageInternal::DesktopWatch { conn, responder } => {
+                let row = self.desktop_row();
+                self.lifecycle.observers.watch_desktop(conn, responder, &row);
+                Ok(())
+            }
+            MessageInternal::DesktopSetTiling { on } => {
+                if self.motion.tiling_mode != on {
+                    self.toggle_tiling_mode()?;
+                }
+                Ok(())
+            }
+            MessageInternal::DesktopSetKeepScreenOn { conn, on } => {
+                self.set_keep_screen_on(on.then_some(conn));
                 Ok(())
             }
             MessageInternal::WindowSetLayout { name, responder } => {
@@ -712,6 +733,10 @@ impl CamelliaWm {
             },
             MessageInternal::WindowObserverDisconnected { conn } => {
                 self.lifecycle.observers.disconnect(conn);
+                self.lifecycle.pings.disconnect(conn);
+                if self.session.keep_screen_on == Some(conn) {
+                    self.set_keep_screen_on(None);
+                }
                 Ok(())
             }
             other => Err(anyhow::anyhow!("{} was routed to handle_shell_verbs", other.kind())),
@@ -750,6 +775,10 @@ impl CamelliaWm {
             }
             MessageInternal::WindowSetTitle { view_ref_koid, title } => {
                 self.handle_set_title(view_ref_koid, &title)
+            }
+            MessageInternal::WindowNewWindow { view_ref_koid, place } => {
+                self.handle_new_window(view_ref_koid, place);
+                Ok(())
             }
             MessageInternal::WindowSetCursor { view_ref_koid, cursor } => {
                 self.handle_set_cursor(view_ref_koid, cursor);
@@ -804,6 +833,22 @@ impl CamelliaWm {
                 // Holding the responder *is* the opt-in.
                 self.lifecycle.observers.watch_close(conn, view_ref_koid, responder);
                 info!("A8: {view_ref_koid} will be consulted before closing");
+                Ok(())
+            }
+            MessageInternal::WindowWatchPing { conn, view_ref_koid, responder } => {
+                if self.lifecycle.pings.watch(conn, view_ref_koid, responder) {
+                    info!("G4c: {view_ref_koid} responds again");
+                    self.update_cursor();
+                }
+                Ok(())
+            }
+            MessageInternal::PingExpired { view_ref_koid, asked_at_ns } => {
+                if self.lifecycle.pings.expire(view_ref_koid, asked_at_ns) {
+                    warn!("G4c: {view_ref_koid} does not respond");
+                    // Typing into it had hidden the pointer.
+                    self.pointer.hidden_by_typing = false;
+                    self.update_cursor();
+                }
                 Ok(())
             }
             MessageInternal::CloseDeadlineExpired { tile_id, asked_at_ns } => {
@@ -1002,6 +1047,7 @@ impl CamelliaWm {
                 self.switch_user_state(account.clone());
                 if previous.is_some_and(|p| p != account) {
                     self.close_privileged_windows();
+                    self.set_keep_screen_on(None);
                     // G8a: once the profile holds the account's languages
                     // (`layout/intl_gate.rs`).
                     info!("U4: the account changed; relaunching the shell");

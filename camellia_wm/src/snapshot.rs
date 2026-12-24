@@ -74,6 +74,13 @@ pub struct WindowRow {
     pub transient_for: Option<u64>,
 }
 
+/// F10: what `DesktopControl.Watch` answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DesktopRow {
+    pub tiling: bool,
+    pub keep_screen_on: bool,
+}
+
 /// A12: the pure mirror of `camellia.window/LayoutInfo`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LayoutRow {

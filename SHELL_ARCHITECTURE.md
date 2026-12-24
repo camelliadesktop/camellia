@@ -511,9 +511,8 @@ has to be rewritten for Fuchsia anyway. So:
   Nvidia GPUs;
 - multiple displays;
 - Wi-Fi;
-- a second instance of one app;
 - a clipboard between web pages and the system (WebEngine has no clipboard API
   in this release).
 
-[ROADMAP_WM.md](ROADMAP_WM.md) and [ROADMAP_LIBCOSMIC.md](ROADMAP_LIBCOSMIC.md)
-track them.
+[ROADMAP_WM.md](ROADMAP_WM.md), [ROADMAP_LIBCOSMIC.md](ROADMAP_LIBCOSMIC.md)
+and [LIBCOSMIC_APPS_PLAN.md](LIBCOSMIC_APPS_PLAN.md) track them.

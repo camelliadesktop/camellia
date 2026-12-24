@@ -75,15 +75,19 @@ modifier held while focus moves does not stay stuck in the window it left.
 window's initial size, its title, that it draws its own header bar,
 focus, window state (maximize / restore glyph, fullscreen for corner
 rounding), header-bar drags (move and resize), close requests and a graceful
-close, a fade-out on exit, additional toplevels (`window::open`), and popups.
+close, a fade-out on exit, additional toplevels (`window::open`), popups, and
+another instance of the application (`shell::new_window`). It answers the window
+manager's "are you there?" (`WatchPing`, G4c) from the application's own event
+loop, so an application that hangs is seen to.
 
 **Theme.** Watches `camellia.settings.Theme` and installs the active
 `cosmic_theme::Theme` as libcosmic's system theme, so every application
 restyles live when the theme changes. The bar-menu gap is read from the same
 snapshot.
 
-**Fonts.** Registers the platform's typefaces (Roboto, CJK, colour emoji)
-with iced's font system at start-up through `camellia_fonts`.
+**Fonts.** Registers Camellia's font collection (`camellia_font_server`) with
+iced's font system at start-up through `camellia_fonts`; the interface and
+monospace families, and stem darkening (K11), follow the settings.
 
 **Shell support** (`shell.rs`, `applet_input.rs`, `popup.rs`): the pieces the
 panel and applets need beyond a window -- launching applications, watching

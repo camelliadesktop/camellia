@@ -8,7 +8,7 @@
 use camellia_l10n::fl;
 use cosmic::Element;
 use cosmic::iced::{Alignment, Length};
-use cosmic::widget::{button, column, dropdown, row, settings, slider, spin_button, text, toggler};
+use cosmic::widget::{button, dropdown, row, settings, slider, spin_button, text, toggler};
 
 use crate::drafts::DraftKey;
 use crate::schema::{self, Kind, Page, Row};
@@ -78,7 +78,7 @@ pub fn control<'a>(app: &'a App, r: &'static Row) -> Element<'a, Message> {
             let v = app.drafts.get(key).unwrap_or_else(|| {
                 doc.and_then(|d| schema::get_f64(d, r.path)).unwrap_or(min as f64) as f32
             });
-            let label = format!("{}{}", camellia_l10n::format::figure(v.into(), 2), r.unit);
+            let label = figure(v, r.unit);
             row::with_capacity(2)
                 .spacing(cosmic::theme::spacing().space_xs)
                 .align_y(Alignment::Center)
@@ -90,36 +90,6 @@ pub fn control<'a>(app: &'a App, r: &'static Row) -> Element<'a, Message> {
                         .width(Length::Fixed(220.0)),
                 )
                 .into()
-        }
-        Kind::AutoF32 { min, max, step } => {
-            let key = DraftKey::Config(r.path);
-            let pinned = doc.and_then(|d| schema::get_f64(d, r.path)).map(|v| v as f32);
-            let draft = app.drafts.get(key);
-            let v = draft.or(pinned).unwrap_or_else(|| app.auto_value(r.path)).clamp(min, max);
-            let label = if draft.is_none() && pinned.is_none() {
-                fl!("auto-value", value = camellia_l10n::format::percent(v))
-            } else {
-                camellia_l10n::format::percent(v)
-            };
-            let slider_row = row::with_capacity(2)
-                .spacing(cosmic::theme::spacing().space_xs)
-                .align_y(Alignment::Center)
-                .push(text::body(label).width(Length::Fixed(120.0)))
-                .push(
-                    slider(min..=max, v, move |x| Message::Draft(key, x))
-                        .on_release(Message::Commit(key))
-                        .step(step)
-                        .width(Length::Fixed(220.0)),
-                );
-            let mut controls = column::with_capacity(2)
-                .spacing(cosmic::theme::spacing().space_xxs)
-                .align_x(Alignment::End)
-                .push(slider_row);
-            if pinned.is_some() {
-                controls =
-                    controls.push(button::standard(fl!("auto")).on_press(Message::SetAuto(r.path)));
-            }
-            controls.into()
         }
         Kind::Enum(options) => {
             let current = doc.and_then(|d| schema::get_string(d, r.path));
@@ -148,6 +118,14 @@ pub fn row_item<'a>(app: &'a App, r: &'static Row) -> Element<'a, Message> {
     }
 }
 
+/// A setting's number as it is read: a `%` one is stored as a fraction.
+fn figure(v: f32, unit: &str) -> String {
+    match unit {
+        "%" => camellia_l10n::format::percent(v),
+        unit => format!("{}{unit}", camellia_l10n::format::figure(v.into(), 2)),
+    }
+}
+
 pub fn read_only_value(app: &App, r: &'static Row) -> String {
     let doc = app.config.as_ref();
     match r.kind {
@@ -166,9 +144,9 @@ pub fn read_only_value(app: &App, r: &'static Row) -> String {
             .and_then(|d| schema::get_f64(d, r.path))
             .map(|v| format!("{}{}", v as u32, r.unit))
             .unwrap_or_default(),
-        Kind::F32 { .. } | Kind::AutoF32 { .. } => doc
+        Kind::F32 { .. } => doc
             .and_then(|d| schema::get_f64(d, r.path))
-            .map(|v| format!("{}{}", camellia_l10n::format::figure(v.into(), 2), r.unit))
+            .map(|v| figure(v as f32, r.unit))
             .unwrap_or_default(),
     }
 }

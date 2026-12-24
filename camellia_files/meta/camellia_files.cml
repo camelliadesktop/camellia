@@ -7,6 +7,8 @@
 // read/write (s3_file_chooser.md section 4.2). S4 adds Open With.
 {
     include: [
+        // New Window: the new instance is told where to open.
+        "//src/camellia/camellia_files_service/meta/document_handler.shard.cml",
         "//src/camellia/winit_fuchsia_runtime/meta/intl.shard.cml",
         "inspect/client.shard.cml",
         "syslog/client.shard.cml",

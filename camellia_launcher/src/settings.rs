@@ -11,6 +11,9 @@ use futures::channel::mpsc;
 use futures::{Stream, StreamExt};
 use serde::Deserialize;
 
+/// The category buttons in the widest language, Greek (about 615).
+const MIN_WIDTH: u32 = 640;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct LauncherSettings {
     /// Logical pixels.
@@ -24,7 +27,7 @@ pub struct LauncherSettings {
 
 impl Default for LauncherSettings {
     fn default() -> Self {
-        Self { width: 480.0, height: 520.0, radius: 16.0, background: None, border: None }
+        Self { width: 720.0, height: 520.0, radius: 16.0, background: None, border: None }
     }
 }
 
@@ -48,7 +51,7 @@ struct Section {
     border: String,
 }
 fn d_width() -> u32 {
-    480
+    720
 }
 fn d_height() -> u32 {
     520
@@ -100,7 +103,7 @@ pub fn parse(document: &str) -> (LauncherSettings, Option<String>) {
             };
             (
                 LauncherSettings {
-                    width: doc.launcher.width.clamp(240, 2000) as f32,
+                    width: doc.launcher.width.clamp(MIN_WIDTH, 2000) as f32,
                     height: doc.launcher.height.clamp(160, 2000) as f32,
                     radius: doc.launcher.radius.min(128) as f32,
                     background: colour("background", &doc.launcher.background),
@@ -216,11 +219,13 @@ mod tests {
 
     #[test]
     fn parses_the_section_and_defaults_the_rest() {
-        let (s, err) = parse("(launcher: (width: 700, radius: 8, background: \"#10203040\"))");
+        let (s, err) = parse("(launcher: (width: 800, radius: 8, background: \"#10203040\"))");
         assert_eq!(err, None);
-        assert_eq!((s.width, s.height, s.radius), (700.0, 520.0, 8.0));
+        assert_eq!((s.width, s.height, s.radius), (800.0, 520.0, 8.0));
         assert_eq!(s.background.map(|c| (c[3] * 255.0).round()), Some(64.0));
         assert_eq!(s.border, None);
+        let (s, _) = parse("(launcher: (width: 480))");
+        assert_eq!(s.width, 640.0, "the category buttons fit");
         let (s, _) = parse("(theme: ())");
         assert_eq!(s, LauncherSettings::default());
         let (_, err) = parse("garbage");

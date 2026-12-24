@@ -28,6 +28,10 @@ in `base_packages.gni`'s `camellia_cache_packages`, add the file to this
 crate's test list (`APP_RONS` in `src/lib.rs`, and BUILD.gn's `inputs`),
 and, for a place other than last, its id to `apps.ron`'s `order`.
 
+**Instances.** An app's second window from New Window is another instance, the
+element `<app id>.<n>`. `app_of(name)` gives the app of any element name, and is
+the only way to: storage, permissions and the dock all go by it.
+
 **N3: other languages.** `app.ron` may carry the name, the summary and the
 permission reasons in other languages; whatever is left out shows in English:
 
@@ -43,6 +47,11 @@ translations: {
 
 `de` also serves `de-AT`. `languages` is something else: what the app's own
 interface is translated into, for its Store page.
+
+**E4b: categories.** The launcher groups apps by `categories`, freedesktop's
+words for what an app is (`Office`, `AudioVideo`, `Network`, ...).
+`src/category.rs` maps them to the launcher's five; an app that names none of
+them is in Utilities. `search` is the launcher's search, best match first.
 
 **P7: permissions.** An app declares what it needs in `app.ron`, each
 with a reason the user is shown:

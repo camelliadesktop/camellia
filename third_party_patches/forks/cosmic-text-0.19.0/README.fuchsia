@@ -16,4 +16,9 @@ stays in that family, at its nearest weight, where upstream wants the exact
 weight and otherwise takes any font that has it; and the Han fallback reads the
 locale's subtags, so zh-Hant and yue-Hant get Traditional shapes
 (documentation/g8_n0_intl_design.md 27).
+Camellia (K11, src/swash.rs, src/glyph_cache.rs): `STEM_DARKENING`, a cache key
+flag that thickens a glyph's outline by a share of its size and corrects the
+blending of light text, as macOS does; without the flag every glyph is
+upstream's. `light_text_coverage` is that correction, for the code that blends
+(documentation/k11_stem_darkening.md).
 Blessed copy: //src/camellia/third_party_patches/forks/cosmic-text-0.19.0.

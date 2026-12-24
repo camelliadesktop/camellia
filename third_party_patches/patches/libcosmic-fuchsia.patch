@@ -512,7 +512,7 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
      #[allow(clippy::let_underscore_future)]
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/graphics/src/text.rs src/camellia/third_party_patches/forks/libcosmic/iced/graphics/src/text.rs
 --- src/camellia/third_party_patches/submodules/libcosmic/iced/graphics/src/text.rs	2026-11-30 22:19:38.019899651 +0200
-+++ src/camellia/third_party_patches/forks/libcosmic/iced/graphics/src/text.rs	2026-11-30 22:19:17.941454433 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/graphics/src/text.rs	2026-12-23 14:49:43.857920372 +0200
 @@ -123,7 +123,10 @@
  /// feature is enabled.
  ///
@@ -566,38 +566,46 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  }
  
  /// A version number.
-@@ -276,11 +304,32 @@
- 
- /// Returns the attributes of the given [`Font`].
- pub fn to_attributes(font: Font) -> cosmic_text::Attrs<'static> {
--    cosmic_text::Attrs::new()
-+    let attrs = cosmic_text::Attrs::new()
-         .family(to_family(font.family))
+@@ -281,6 +309,42 @@
          .weight(to_weight(font.weight))
          .stretch(to_stretch(font.stretch))
--        .style(to_style(font.style))
-+        .style(to_style(font.style));
-+    if HINTING.load(std::sync::atomic::Ordering::Relaxed) {
-+        attrs
-+    } else {
-+        attrs.cache_key_flags(cosmic_text::CacheKeyFlags::DISABLE_HINTING)
-+    }
+         .style(to_style(font.style))
++        .cache_key_flags(rendering_flags())
 +}
 +
-+/// Camellia K5: whether glyph outlines are hinted (snapped to the pixel grid,
-+/// the FreeType/Windows look) or rendered unhinted at their designed shapes
-+/// (the macOS look). Every paragraph, editor and canvas text builds its
-+/// attributes in [`to_attributes`], so this one flag covers all of them.
-+/// Smooth by default on Fuchsia, so iced-only clients that watch no settings
-+/// get it too; upstream behaviour everywhere else.
-+static HINTING: std::sync::atomic::AtomicBool =
-+    std::sync::atomic::AtomicBool::new(!cfg!(target_os = "fuchsia"));
++/// Camellia K5, K11: how glyphs are drawn, as a glyph cache key has it:
++/// hinted (snapped to the pixel grid, the FreeType/Windows look) or at their
++/// designed shapes, and then with or without stem darkening (the macOS look).
++/// Every paragraph, editor and canvas text builds its attributes in
++/// [`to_attributes`], so this one value covers all of them; an app that builds
++/// its own takes [`rendering_flags`]. Smooth and darkened by default on
++/// Fuchsia, so iced-only clients that watch no settings get it too; upstream
++/// behaviour everywhere else.
++static RENDERING: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(
++    cosmic_text::CacheKeyFlags::for_rendering(
++        !cfg!(target_os = "fuchsia"),
++        DEFAULT_STEM_DARKENING,
++    )
++    .bits(),
++);
 +
-+/// Camellia K5: set [`HINTING`]. Returns whether it changed; the caller then
-+/// bumps the [`FontSystem`] version so laid-out text re-shapes and picks up
-+/// the new flag (`FontSystem::bump_version`).
-+pub fn set_hinting(hinting: bool) -> bool {
-+    HINTING.swap(hinting, std::sync::atomic::Ordering::Relaxed) != hinting
++/// Camellia K11: see [`RENDERING`].
++const DEFAULT_STEM_DARKENING: bool = cfg!(target_os = "fuchsia");
++
++/// Camellia K5, K11: the flags text is drawn with now.
++pub fn rendering_flags() -> cosmic_text::CacheKeyFlags {
++    cosmic_text::CacheKeyFlags::from_bits_retain(
++        RENDERING.load(std::sync::atomic::Ordering::Relaxed),
++    )
++}
++
++/// Camellia K5, K11: choose how glyphs are drawn. Returns whether it changed;
++/// the caller then bumps the [`FontSystem`] version so laid-out text
++/// re-shapes and picks up the new flags (`FontSystem::bump_version`).
++pub fn set_rendering(hinting: bool, stem_darkening: bool) -> bool {
++    let flags =
++        cosmic_text::CacheKeyFlags::for_rendering(hinting, stem_darkening).bits();
++    RENDERING.swap(flags, std::sync::atomic::Ordering::Relaxed) != flags
  }
  
  fn to_family(family: font::Family) -> cosmic_text::Family<'static> {
@@ -761,6 +769,34 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
  }
  
  pub mod task {
+diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/tiny_skia/src/text.rs src/camellia/third_party_patches/forks/libcosmic/iced/tiny_skia/src/text.rs
+--- src/camellia/third_party_patches/submodules/libcosmic/iced/tiny_skia/src/text.rs	2026-11-30 22:19:38.023890743 +0200
++++ src/camellia/third_party_patches/forks/libcosmic/iced/tiny_skia/src/text.rs	2026-12-23 13:21:37.514836511 +0200
+@@ -289,6 +289,15 @@
+                 cosmic_text::SwashContent::Mask => {
+                     let mut i = 0;
+ 
++                    // Camellia K11: light text is blended a little heavier.
++                    let table = cosmic_text::light_text_coverage(
++                        cache_key.flags,
++                        cosmic_text::Color::rgb(r, g, b),
++                    );
++                    let coverage = |c: u8| {
++                        table.map_or(c, |table| table[usize::from(c)])
++                    };
++
+                     // TODO: Blend alpha
+ 
+                     for _y in 0..image.placement.height {
+@@ -298,7 +307,7 @@
+                                     b,
+                                     g,
+                                     r,
+-                                    image.data[i],
++                                    coverage(image.data[i]),
+                                 )
+                                 .premultiply(),
+                             );
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/iced/tiny_skia/src/window/compositor.rs src/camellia/third_party_patches/forks/libcosmic/iced/tiny_skia/src/window/compositor.rs
 --- src/camellia/third_party_patches/submodules/libcosmic/iced/tiny_skia/src/window/compositor.rs	2026-11-30 22:19:38.023890743 +0200
 +++ src/camellia/third_party_patches/forks/libcosmic/iced/tiny_skia/src/window/compositor.rs	2026-11-30 22:19:17.943954501 +0200
@@ -2812,34 +2848,6 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
 +        }
      }
  }
-diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/font.rs src/camellia/third_party_patches/forks/libcosmic/src/font.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/font.rs	2026-11-30 22:19:35.030479492 +0200
-+++ src/camellia/third_party_patches/forks/libcosmic/src/font.rs	2026-11-30 22:19:17.957517118 +0200
-@@ -11,6 +11,24 @@
-     Font::from(crate::config::interface_font())
- }
- 
-+/// The weight a widget's regular text takes.
-+///
-+/// Upstream hard-codes `Weight::Normal` in the button builders, so a button's
-+/// label stays at 400 whatever the interface font's own weight is. On
-+/// Fuchsia (Camellia C24) it is the interface font's configured weight, so one
-+/// setting governs all regular text; elsewhere it is upstream's `Normal`.
-+#[inline]
-+pub fn regular_weight() -> Weight {
-+    #[cfg(target_os = "fuchsia")]
-+    {
-+        default().weight
-+    }
-+    #[cfg(not(target_os = "fuchsia"))]
-+    {
-+        Weight::Normal
-+    }
-+}
-+
- #[inline]
- pub fn light() -> Font {
-     Font {
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/lib.rs src/camellia/third_party_patches/forks/libcosmic/src/lib.rs
 --- src/camellia/third_party_patches/submodules/libcosmic/src/lib.rs	2026-11-30 22:19:35.030479492 +0200
 +++ src/camellia/third_party_patches/forks/libcosmic/src/lib.rs	2026-11-30 22:19:17.957517118 +0200
@@ -3087,105 +3095,6 @@ diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia
          self.content.as_widget_mut().update(
              &mut tree.children[0],
              event,
-diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/icon.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/button/icon.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/icon.rs	2026-11-30 22:19:35.031925207 +0200
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/button/icon.rs	2026-11-30 22:19:17.958357495 +0200
-@@ -52,7 +52,7 @@
-             icon_size: if icon.handle.symbolic { 16 } else { 24 },
-             line_height: 20,
-             font_size: 14,
--            font_weight: Weight::Normal,
-+            font_weight: crate::font::regular_weight(),
-             class: ButtonClass::Icon,
-             variant: icon,
-         }
-@@ -64,7 +64,7 @@
-         let theme = guard.cosmic();
- 
-         self.font_size = 14;
--        self.font_weight = Weight::Normal;
-+        self.font_weight = crate::font::regular_weight();
-         self.icon_size = 16;
-         self.line_height = 20;
-         self.padding = Padding::from(theme.space_xxs());
-@@ -79,7 +79,7 @@
-         let theme = guard.cosmic();
- 
-         self.font_size = 24;
--        self.font_weight = Weight::Normal;
-+        self.font_weight = crate::font::regular_weight();
-         self.icon_size = 32;
-         self.line_height = 32;
-         self.padding = Padding::from(theme.space_xs());
-@@ -94,7 +94,7 @@
-         let theme = guard.cosmic();
- 
-         self.font_size = 28;
--        self.font_weight = Weight::Normal;
-+        self.font_weight = crate::font::regular_weight();
-         self.icon_size = 40;
-         self.line_height = 36;
-         self.padding = Padding::from(theme.space_xs());
-diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/image.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/button/image.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/image.rs	2026-11-30 22:19:35.031925207 +0200
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/button/image.rs	2026-11-30 22:19:17.958357495 +0200
-@@ -5,7 +5,6 @@
- use crate::Element;
- use crate::widget::image::Handle;
- use crate::widget::{self};
--use iced_core::font::Weight;
- use iced_core::widget::Id;
- use iced_core::{Length, Padding};
- use std::borrow::Cow;
-@@ -47,7 +46,7 @@
-             icon_size: 16,
-             line_height: 20,
-             font_size: 14,
--            font_weight: Weight::Normal,
-+            font_weight: crate::font::regular_weight(),
-             class: crate::theme::style::Button::Image,
-             variant,
-         }
-diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/link.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/button/link.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/link.rs	2026-11-30 22:19:35.031925207 +0200
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/button/link.rs	2026-11-30 22:19:17.958357495 +0200
-@@ -8,7 +8,6 @@
- use crate::prelude::*;
- use crate::widget::icon::{self, Handle};
- use crate::widget::{button, row, tooltip};
--use iced_core::font::Weight;
- use iced_core::text::LineHeight;
- use iced_core::widget::Id;
- use iced_core::{Alignment, Length, Padding};
-@@ -48,7 +47,7 @@
-             icon_size: 16,
-             line_height: 20,
-             font_size: 14,
--            font_weight: Weight::Normal,
-+            font_weight: crate::font::regular_weight(),
-             class: ButtonClass::Link,
-             variant: link,
-         }
-diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/text.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/button/text.rs
---- src/camellia/third_party_patches/submodules/libcosmic/src/widget/button/text.rs	2026-11-30 22:19:35.031925207 +0200
-+++ src/camellia/third_party_patches/forks/libcosmic/src/widget/button/text.rs	2026-11-30 22:19:17.958357495 +0200
-@@ -4,7 +4,6 @@
- use super::{Builder, ButtonClass};
- use crate::widget::{icon, row, tooltip};
- use crate::{Apply, Element};
--use iced_core::font::Weight;
- use iced_core::text::LineHeight;
- use iced_core::widget::Id;
- use iced_core::{Alignment, Length, Padding};
-@@ -79,7 +78,7 @@
-             icon_size: 16,
-             line_height: 20,
-             font_size: 14,
--            font_weight: Weight::Normal,
-+            font_weight: crate::font::regular_weight(),
-             class: ButtonClass::Standard,
-             variant: text,
-         }
 diff -ruN -x .git -x target -x .github -x BUILD.bazel -x Cargo.lock src/camellia/third_party_patches/submodules/libcosmic/src/widget/dropdown/multi/widget.rs src/camellia/third_party_patches/forks/libcosmic/src/widget/dropdown/multi/widget.rs
 --- src/camellia/third_party_patches/submodules/libcosmic/src/widget/dropdown/multi/widget.rs	2026-11-30 22:19:35.033978391 +0200
 +++ src/camellia/third_party_patches/forks/libcosmic/src/widget/dropdown/multi/widget.rs	2026-11-30 22:19:17.959282621 +0200

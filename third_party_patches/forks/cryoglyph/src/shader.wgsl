@@ -98,7 +98,7 @@ fn vs_main(in_vert: VertexInput) -> VertexOutput {
             dim = textureDimensions(color_atlas_texture);
             break;
         }
-        case 1u: {
+        case 1u, 2u: {
             dim = textureDimensions(mask_atlas_texture);
             break;
         }
@@ -112,6 +112,29 @@ fn vs_main(in_vert: VertexInput) -> VertexOutput {
     return vert_output;
 }
 
+// Camellia (K11): cosmic-text's `light_text_coverage` (src/swash.rs there has
+// the reasoning); keep the constants and the formula the same.
+const LIGHT_TEXT_GAMMA: f32 = 1.4;
+const MID_GREY: f32 = 130.0;
+
+fn light_text_coverage(color: vec3<f32>, coverage: f32) -> f32 {
+    let luminance = round(dot(color, vec3<f32>(0.2126, 0.7152, 0.0722)) * 255.0);
+    // Outside and inside the glyph there is nothing to correct, and pow(0, x)
+    // is left to the driver's exp2 and log2.
+    if luminance <= MID_GREY || coverage <= 0.0 || coverage >= 1.0 {
+        return coverage;
+    }
+    let t = luminance / 255.0;
+    let b = 1.0 - t;
+    // White text's opposite is black: b is 0.
+    var opposite = 0.0;
+    if b > 0.0 {
+        opposite = pow(b, LIGHT_TEXT_GAMMA);
+    }
+    let mixed = mix(opposite, pow(t, LIGHT_TEXT_GAMMA), coverage);
+    return clamp((pow(mixed, 1.0 / LIGHT_TEXT_GAMMA) - b) / (t - b), 0.0, 1.0);
+}
+
 @fragment
 fn fs_main(in_frag: VertexOutput) -> @location(0) vec4<f32> {
     switch in_frag.content_type {
@@ -120,6 +143,11 @@ fn fs_main(in_frag: VertexOutput) -> @location(0) vec4<f32> {
         }
         case 1u: {
             return vec4<f32>(in_frag.color.rgb, in_frag.color.a * textureSampleLevel(mask_atlas_texture, atlas_sampler, in_frag.uv, 0.0).x);
+        }
+        case 2u: {
+            // The mask first, then the text's own opacity, as the CPU does.
+            let coverage = textureSampleLevel(mask_atlas_texture, atlas_sampler, in_frag.uv, 0.0).x;
+            return vec4<f32>(in_frag.color.rgb, in_frag.color.a * light_text_coverage(in_frag.color.rgb, coverage));
         }
         default: {
             return vec4<f32>(0.0);

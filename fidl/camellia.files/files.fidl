@@ -35,6 +35,13 @@ open protocol DocumentHandler {
     flexible Open(resource struct {
         documents vector<Document>:64;
     }) -> ();
+
+    /// New Window: the app opens at `place`, a URL that another instance of
+    /// this app wrote. It grants nothing: the app reads it with its own
+    /// access. Replies once it is accepted.
+    flexible OpenPlace(struct {
+        place string:4096;
+    }) -> ();
 };
 
 type OpenWithError = flexible enum : uint32 {

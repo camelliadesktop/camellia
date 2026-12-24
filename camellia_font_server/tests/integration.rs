@@ -656,6 +656,108 @@ async fn variable_families_render_every_weight_from_one_file() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
+/// K11: stem darkening, in the real fonts. Text gains the same share of ink
+/// at every size, moves nowhere and keeps its advances; an emoji, which is not
+/// darkened, is the same picture in the same place.
+#[fuchsia::test]
+async fn stem_darkening_adds_ink_and_moves_nothing() {
+    use cosmic_text::{
+        Attrs, Buffer, CacheKeyFlags, Family, FontSystem, Metrics, Shaping, SwashCache, Weight,
+    };
+
+    let realm = start().await;
+    let exp = realm.root.connect_to_protocol_at_exposed_dir::<fonts_exp::ProviderProxy>().unwrap();
+    let library = camellia_fonts::fetch_library(&exp).await.unwrap();
+    let mut db = fontdb::Database::new();
+    camellia_fonts::install(&mut db, &library);
+    let mut fs = FontSystem::new_with_locale_and_db("en-US".to_string(), db);
+
+    struct Drawn {
+        width: f32,
+        ink: f64,
+        /// Meaningful for masks (one byte a pixel), not for an emoji.
+        middle: (f64, f64),
+        images: Vec<(i32, i32, Vec<u8>)>,
+    }
+    let mut draw = |text: &str, px: f32, flags: CacheKeyFlags| {
+        let mut swash = SwashCache::new();
+        let mut buffer = Buffer::new(&mut fs, Metrics::new(px, px * 1.4));
+        let attrs = Attrs::new()
+            .family(Family::Name("IBM Plex Sans"))
+            .weight(Weight(400))
+            .cache_key_flags(flags);
+        buffer.set_text(text, &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(&mut fs, false);
+        let mut drawn = Drawn { width: 0.0, ink: 0.0, middle: (0.0, 0.0), images: Vec::new() };
+        let mut keys = Vec::new();
+        for run in buffer.layout_runs() {
+            drawn.width = run.line_w;
+            keys.extend(run.glyphs.iter().map(|g| g.physical((0.0, 0.0), 1.0)));
+        }
+        for glyph in keys {
+            let Some(image) = swash.get_image(&mut fs, glyph.cache_key).as_ref() else { continue };
+            let place = image.placement;
+            for (i, &v) in image.data.iter().enumerate() {
+                let (col, row) = (i as i32 % place.width as i32, i as i32 / place.width as i32);
+                drawn.ink += f64::from(v);
+                drawn.middle.0 += f64::from(v) * f64::from(glyph.x + place.left + col);
+                drawn.middle.1 += f64::from(v) * f64::from(place.top - row);
+            }
+            drawn.images.push((place.left, place.top, image.data.clone()));
+        }
+        drawn.middle = (drawn.middle.0 / drawn.ink, drawn.middle.1 / drawn.ink);
+        drawn
+    };
+
+    let plain = CacheKeyFlags::for_rendering(false, false);
+    let darkened = CacheKeyFlags::for_rendering(false, true);
+    for px in [14.0, 19.0, 28.0, 40.0] {
+        let text = "The quick brown fox jumps over the lazy dog 0123456789";
+        let (a, b) = (draw(text, px, plain), draw(text, px, darkened));
+        let growth = b.ink / a.ink - 1.0;
+        log::info!("K11|{px}|growth={growth:.3}");
+        assert!((0.15..0.21).contains(&growth), "{px}: {growth}");
+        assert_eq!(a.width, b.width, "{px}");
+        let (a, b) = (draw("o", px, plain).middle, draw("o", px, darkened).middle);
+        assert!((a.0 - b.0).abs() < 0.05 && (a.1 - b.1).abs() < 0.05, "{px}: {a:?} {b:?}");
+    }
+    let (a, b) = (draw("\u{1f33a}", 19.0, plain), draw("\u{1f33a}", 19.0, darkened));
+    assert!(a.ink > 0.0, "the emoji is drawn");
+    assert_eq!(a.images, b.images, "an emoji is neither darkened nor moved");
+    // Hinted text is upstream's, whatever the darkening setting.
+    assert_eq!(CacheKeyFlags::for_rendering(true, true), CacheKeyFlags::empty());
+}
+
+/// K11: the light text table: nothing for dark text or without the flag, both
+/// ends fixed, never decreasing, lifting more the lighter the text -- and
+/// fading out towards mid-grey, so that greys near it do not jump in weight.
+#[fuchsia::test]
+fn light_text_is_lifted_smoothly_from_mid_grey() {
+    use cosmic_text::{CacheKeyFlags, Color, light_text_coverage};
+
+    let flags = CacheKeyFlags::for_rendering(false, true);
+    let plain = CacheKeyFlags::for_rendering(false, false);
+    assert!(light_text_coverage(plain, Color::rgb(255, 255, 255)).is_none());
+    let mut before = 128u8;
+    for grey in 0..=255u8 {
+        let table = light_text_coverage(flags, Color::rgb(grey, grey, grey));
+        if grey <= 128 {
+            assert!(table.is_none(), "{grey} is not light");
+        }
+        let half = table.map_or(128, |t| t[128]);
+        assert!(half >= before && half - before <= 2, "{grey}: from {before} to {half}");
+        before = half;
+        if let Some(t) = table {
+            assert_eq!((t[0], t[255]), (0, 255), "{grey}");
+            assert!(t.windows(2).all(|w| w[0] <= w[1]), "{grey}");
+        }
+    }
+    assert!((150..165).contains(&before), "white at half coverage: {before}");
+    // Red and blue differ in luminance: the caller must not exchange them.
+    let of = |r, g, b| light_text_coverage(flags, Color::rgb(r, g, b)).map(|t| t[128]);
+    assert_ne!(of(255, 160, 40), of(40, 160, 255));
+}
+
 /// N5: every language Settings offers draws its own name, at each weight the
 /// interface uses, with no tofu and in no serif font; and a script's text
 /// stays in the family chosen for it, at its nearest weight, with the Han

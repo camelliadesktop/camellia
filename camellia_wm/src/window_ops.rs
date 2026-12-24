@@ -72,23 +72,34 @@ pub(crate) fn extract_title(view_spec: &element::ViewSpec) -> Option<String> {
 
 /// P1a: a window's app id. The element's name, which Camellia's launchers
 /// set to the app id (the key of its storage), unless `element_manager`
-/// generated it; otherwise the component URL's resource leaf.
+/// generated it; otherwise the component URL's resource leaf. Every instance
+/// of an app has the app's id (New Window), so they share its dock icon.
 pub(crate) fn extract_app_id(view_spec: &element::ViewSpec) -> Option<String> {
-    let text = |key: &str| {
-        view_spec.annotations.as_ref()?.iter().find_map(|a| {
-            if a.key.namespace != element::MANAGER_NAMESPACE || a.key.value != key {
-                return None;
+    extract_element_name(view_spec).map(|n| camellia_apps::app_of(&n).to_string()).or_else(|| {
+        manager_text(view_spec, element::ANNOTATION_KEY_URL)
+            .as_deref()
+            .and_then(crate::snapshot::app_id_from_url)
+    })
+}
+
+/// New Window: the element's name, which tells an app's instances apart,
+/// unless `element_manager` generated it.
+pub(crate) fn extract_element_name(view_spec: &element::ViewSpec) -> Option<String> {
+    manager_text(view_spec, element::ANNOTATION_KEY_NAME).filter(|n| !is_generated_element_name(n))
+}
+
+/// `element_manager`'s own text annotation `key`.
+fn manager_text(view_spec: &element::ViewSpec, key: &str) -> Option<String> {
+    view_spec.annotations.as_ref()?.iter().find_map(|a| {
+        if a.key.namespace != element::MANAGER_NAMESPACE || a.key.value != key {
+            return None;
+        }
+        match a.value {
+            element::AnnotationValue::Text(ref t) if !t.trim().is_empty() => {
+                Some(t.trim().to_string())
             }
-            match a.value {
-                element::AnnotationValue::Text(ref t) if !t.trim().is_empty() => {
-                    Some(t.trim().to_string())
-                }
-                _ => None,
-            }
-        })
-    };
-    text(element::ANNOTATION_KEY_NAME).filter(|n| !is_generated_element_name(n)).or_else(|| {
-        text(element::ANNOTATION_KEY_URL).as_deref().and_then(crate::snapshot::app_id_from_url)
+            _ => None,
+        }
     })
 }
 
@@ -320,6 +331,7 @@ impl CamelliaWm {
         if !prepared.is_empty() && self.motion.tiling_mode {
             self.motion.z_pin = z_before;
         }
+        self.publish_desktop();
         self.layout_tiles()?;
         for (id, steps) in prepared {
             self.start_prepared_steps(&id, steps);
@@ -438,10 +450,15 @@ impl CamelliaWm {
     /// `AppActivator.ActivateApp` (P1a step 2): the app's most recently
     /// focused window, else any of its windows, activated as a dock click
     /// would. `false` when the app has no window (it is still starting; its
-    /// first window opens focused on the active workspace).
-    pub(crate) fn activate_app(&mut self, app_id: &str) -> Result<bool, Error> {
-        let is_app =
-            |id: &TileId| self.tiles.get(id).is_some_and(|t| t.app_id.as_deref() == Some(app_id));
+    /// first window opens focused on the active workspace). `instance`, if
+    /// any, is the only one of the app's elements that counts.
+    pub(crate) fn activate_app(&mut self, app_id: &str, instance: &str) -> Result<bool, Error> {
+        let is_app = |id: &TileId| {
+            self.tiles.get(id).is_some_and(|t| {
+                t.app_id.as_deref() == Some(app_id)
+                    && (instance.is_empty() || t.element.as_deref() == Some(instance))
+            })
+        };
         let target = self.focus.mru.ring(&is_app, None).into_iter().next().or_else(|| {
             let mut ids: Vec<&TileId> = self.tiles.keys().filter(|id| is_app(id)).collect();
             ids.sort();
@@ -454,6 +471,43 @@ impl CamelliaWm {
             }
             None => Ok(false),
         }
+    }
+
+    /// `WindowSelf.NewWindow`: the app host starts another instance of the
+    /// app `koid` is a window of. The caller names no app, so it can only ask
+    /// for its own, and one at a time: a request made before the last is
+    /// answered is dropped.
+    pub(crate) fn handle_new_window(&self, koid: u64, place: String) {
+        let app_id = self
+            .tile_for_koid(koid)
+            .and_then(|id| self.tiles.get(&id))
+            .and_then(|tile| tile.app_id.clone());
+        let Some(app_id) = app_id else {
+            warn!("NewWindow: koid {koid} is not an app's window; ignored");
+            return;
+        };
+        let starting = self.lifecycle.starting_another.clone();
+        if starting.borrow().contains(&app_id) {
+            info!("NewWindow: another {app_id} is already starting; ignored");
+            return;
+        }
+        let launcher = match fuchsia_component::client::connect_to_protocol::<
+            fidl_camellia_apps::LauncherMarker,
+        >() {
+            Ok(l) => l,
+            Err(e) => {
+                warn!("NewWindow: no camellia.apps.Launcher: {e:?}");
+                return;
+            }
+        };
+        starting.borrow_mut().insert(app_id.clone());
+        crate::scope::jobs().spawn_local(async move {
+            match launcher.launch_another(&app_id, &place).await {
+                Ok(Ok(())) => info!("NewWindow: started another {app_id}"),
+                other => warn!("NewWindow: another {app_id}: {other:?}"),
+            }
+            starting.borrow_mut().remove(&app_id);
+        });
     }
 
     /// `WindowManager.Minimize`, sharing the keyboard path's bookkeeping so
@@ -676,20 +730,6 @@ impl CamelliaWm {
     /// be moved or closed.
     pub(crate) fn decorations_of(&self, id: &TileId) -> crate::render::decorations::DecorationMode {
         self.tiles.get(id).map(|t| t.decorations).unwrap_or_default()
-    }
-
-    /// C20: the panel backdrop's alpha, 0..1, and whether it is Auto. A
-    /// pinned `panel.opacity` is honoured as is; Auto is the provider's
-    /// calculation, or the WM's own (`panel_floor`, the same function) when
-    /// no provider published one.
-    pub(crate) fn panel_opacity(&self) -> (f32, bool) {
-        match self.config.panel.opacity {
-            crate::config::PanelOpacity::Fixed(o) => (o.clamp(0.0, 1.0), false),
-            crate::config::PanelOpacity::Auto => {
-                let auto = self.visuals.theme_chrome.as_ref().and_then(|c| c.panel_auto_opacity);
-                (auto.unwrap_or(self.backdrop.panel_floor).clamp(0.0, 1.0), true)
-            }
-        }
     }
 
     /// The decoration mode that governs this window's **geometry and input**,

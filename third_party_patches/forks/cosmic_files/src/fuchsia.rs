@@ -16,7 +16,7 @@ use cosmic::iced::Limits;
 
 use crate::app::{App, Flags, Mode};
 use crate::config::{Config, Favorite, State};
-use crate::tab::Location;
+use crate::tab::{Location, SearchLocation};
 
 /// No `xdg-open` on Fuchsia. Opening a file with an app is Open With
 /// (`camellia.files.OpenWith`), which S4 wires into the menu.
@@ -127,8 +127,15 @@ fn prepare_dirs() {
         let text = "XDG_MUSIC_DIR=\"$HOME/Music\"\n\
                     XDG_PICTURES_DIR=\"$HOME/Pictures\"\n\
                     XDG_VIDEOS_DIR=\"$HOME/Videos\"\n";
-        if let Err(err) = std::fs::write(&user_dirs, text) {
-            log::warn!("failed to write {}: {err}", user_dirs.display());
+        // Another instance (New Window) may be reading it: replaced whole,
+        // and only if it differs.
+        if std::fs::read_to_string(&user_dirs).ok().as_deref() != Some(text) {
+            let new = user_dirs.with_extension(format!("{}.new", std::process::id()));
+            let written =
+                std::fs::write(&new, text).and_then(|()| std::fs::rename(&new, &user_dirs));
+            if let Err(err) = written {
+                log::warn!("failed to write {}: {err}", user_dirs.display());
+            }
         }
     }
     seed_recents();
@@ -181,11 +188,12 @@ static LIBRARY: LazyLock<tokio::sync::watch::Sender<Arc<camellia_apps::Library>>
     LazyLock::new(|| tokio::sync::watch::Sender::new(Arc::default()));
 
 /// The calls `camellia_files` installs: `open_with(app id, paths relative to
-/// files/)`, `set_default(mime, app id)`. Both answer later; failures are
-/// logged there.
+/// files/)`, `set_default(mime, app id)`, `new_window(place)`. They answer
+/// later or not at all; failures are logged there.
 pub struct Hooks {
     pub open_with: Box<dyn Fn(String, Vec<String>) + Send + Sync>,
     pub set_default: Box<dyn Fn(String, String) + Send + Sync>,
+    pub new_window: Box<dyn Fn(String) + Send + Sync>,
 }
 
 static HOOKS: OnceLock<Hooks> = OnceLock::new();
@@ -193,6 +201,34 @@ static HOOKS: OnceLock<Hooks> = OnceLock::new();
 /// Called by `camellia_files` before `run()`.
 pub fn set_hooks(hooks: Hooks) {
     let _ = HOOKS.set(hooks);
+}
+
+/// New Window: another instance of Files at `location` (upstream starts a
+/// process with these as arguments). A search opens where it was made.
+pub(crate) fn new_window(location: &Location) {
+    let place = match location {
+        Location::Desktop(path, ..)
+        | Location::Path(path)
+        | Location::Search(SearchLocation::Path(path), ..) => {
+            url::Url::from_file_path(path).map(String::from).unwrap_or_default()
+        }
+        Location::Recents | Location::Search(SearchLocation::Recents, ..) => "recents:".into(),
+        Location::Trash | Location::Search(SearchLocation::Trash, ..) => "trash:".into(),
+        Location::Network(..) => String::new(),
+    };
+    match HOOKS.get() {
+        Some(hooks) => (hooks.new_window)(place),
+        None => log::warn!("no New Window"),
+    }
+}
+
+/// The location `new_window` wrote, in the new instance.
+pub(crate) fn place(url: &url::Url) -> Option<Location> {
+    match url.scheme() {
+        "recents" => Some(Location::Recents),
+        "trash" => Some(Location::Trash),
+        _ => url.to_file_path().ok().filter(|p| p.is_dir()).map(Location::Path),
+    }
 }
 
 /// Called by `camellia_files` with every library snapshot (the first before

@@ -41,6 +41,7 @@ impl Zone {
 /// to it), with the title the page shows.
 pub const BUILTIN: &[(&str, fn() -> String, Zone, bool)] = &[
     ("clock", || fl!("applet-clock"), Zone::Center, true),
+    ("display", || fl!("applet-display"), Zone::End, true),
     ("audio", || fl!("applet-volume"), Zone::End, true),
     ("network", || fl!("applet-network"), Zone::End, true),
     ("power", || fl!("applet-battery"), Zone::End, true),
@@ -364,7 +365,7 @@ mod tests {
         let defaults = doc(include_str!("../../camellia_settings/data/defaults.ron"));
         let p = Placement::read(Some(&defaults), &weather());
         assert_eq!(p.center, ["clock"]);
-        assert_eq!(p.end, ["audio", "network", "power", "notifications"]);
+        assert_eq!(p.end, ["display", "audio", "network", "power", "notifications"]);
         assert_eq!(p.leading, ["org.example.Weather"], "a new applet comes first");
         let rows = p.rows(&weather());
         assert_eq!(rows.len(), 2, "no left group");
@@ -372,8 +373,8 @@ mod tests {
         let right = &rows[1].1;
         assert_eq!(right[0].title, "Weather");
         assert!(!right[0].up && right[0].down);
-        assert!(right[3].up && !right[3].down, "the battery cannot pass the bell");
-        assert!(!right[4].up && !right[4].down, "the bell is pinned");
+        assert!(right[4].up && !right[4].down, "the battery cannot pass the bell");
+        assert!(!right[5].up && !right[5].down, "the bell is pinned");
     }
 
     #[test]
@@ -381,12 +382,13 @@ mod tests {
         let mut p = Placement::read(None, &weather());
         p.toggle("network", false, &weather());
         p.toggle("org.example.Weather", false, &weather());
-        assert_eq!(p.end, ["audio", "power", "notifications"]);
+        assert_eq!(p.end, ["display", "audio", "power", "notifications"]);
         assert_eq!(p.off, ["org.example.Weather"]);
         let right = &p.rows(&weather())[1].1;
         assert_eq!(
             names(right),
             [
+                ("display", true),
                 ("audio", true),
                 ("power", true),
                 ("notifications", true),
@@ -399,7 +401,11 @@ mod tests {
         let fragment = p.fragment();
         assert_eq!(Placement::read(Some(&doc(&fragment)), &weather()), p);
         p.toggle("network", true, &weather());
-        assert_eq!(p.end, ["audio", "power", "network", "notifications"], "back before the bell");
+        assert_eq!(
+            p.end,
+            ["display", "audio", "power", "network", "notifications"],
+            "back before the bell"
+        );
         p.toggle("org.example.Weather", true, &weather());
         assert_eq!(p.leading, ["org.example.Weather"]);
         assert!(p.off.is_empty());
@@ -416,15 +422,22 @@ mod tests {
     fn moving_within_a_zone() {
         let mut p = Placement::read(None, &weather());
         p.shift("power", true);
-        assert_eq!(p.end, ["audio", "power", "network", "notifications"]);
+        assert_eq!(p.end, ["display", "audio", "power", "network", "notifications"]);
         assert_eq!(p.leading, ["org.example.Weather"], "untouched by a move past it");
         p.shift("network", false);
-        assert_eq!(p.end, ["audio", "power", "network", "notifications"], "never past the bell");
+        assert_eq!(
+            p.end,
+            ["display", "audio", "power", "network", "notifications"],
+            "never past the bell"
+        );
         p.shift("notifications", true);
         assert_eq!(p.end.last().unwrap(), "notifications");
-        p.shift("audio", true);
+        p.shift("display", true);
         assert!(p.leading.is_empty(), "a move in the right group places the new applet");
-        assert_eq!(p.end, ["audio", "org.example.Weather", "power", "network", "notifications"]);
+        assert_eq!(
+            p.end,
+            ["display", "org.example.Weather", "audio", "power", "network", "notifications"]
+        );
         let written = Placement::read(Some(&doc(&p.fragment())), &weather());
         assert_eq!(written, p);
     }
